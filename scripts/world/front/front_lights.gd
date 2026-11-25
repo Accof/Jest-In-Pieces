@@ -46,6 +46,9 @@ var _lantern_flames: Array[Transform3D] = []
 var _lantern_phases: Array[float] = []
 
 
+var crackles := 0                          ## (tests) fires that crackle
+
+
 func setup(m: FrontMaze, seed_: int, at_light: int) -> void:
 	maze = m
 	light = at_light as FrontVariant.Light
@@ -247,6 +250,24 @@ func _commit_lanterns() -> void:
 
 
 # --- braziers --------------------------------------------------------------------------
+## (experimental/battle) a fire crackles: a looping recording at it, heard
+## within `reach` metres, started at a random point so neighbours differ.
+func _crackle(at: Vector3, db: float, reach: float) -> void:
+	var st := SfxSynth.stream("fire_loop")
+	if st == null:
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.stream = st
+	p.volume_db = db
+	p.unit_size = 2.5
+	p.max_distance = reach
+	p.pitch_scale = 0.85 + 0.27 * fposmod(at.x * 0.731 + at.z * 0.379, 1.0)     # (not from _rng: placement stays as it was)
+	p.position = at
+	add_child(p)
+	p.play(fposmod(at.x * 0.53 + at.z * 0.29, 2.0))
+	crackles += 1
+
+
 func _braziers() -> void:
 	for side: Dictionary in [maze.ours, maze.theirs]:
 		var want := _rng.randi_range(BRAZIERS_PER_SIDE.x, BRAZIERS_PER_SIDE.y)
@@ -309,6 +330,7 @@ func _brazier(at: Vector3) -> void:
 	var omni := _omni(FIRE_COLOUR, 6.0, 12.0, 1.4)
 	omni.position = at + Vector3.UP * 1.3
 	_lights.append([omni, omni.light_energy, _rng.randf() * TAU, "brazier"])
+	_crackle(omni.global_position if omni.is_inside_tree() else omni.position, -14.0, 9.0)
 	braziers += 1
 
 
@@ -400,6 +422,7 @@ func _wreck(at: Vector3) -> void:
 	var omni := _omni(FIRE_COLOUR, 9.0, 20.0, 1.3)
 	omni.position = at + Vector3.UP * 1.6
 	_lights.append([omni, omni.light_energy, _rng.randf() * TAU, "wreck"])
+	_crackle(omni.global_position if omni.is_inside_tree() else omni.position, -8.0, 16.0)
 	wreck_fires += 1
 
 

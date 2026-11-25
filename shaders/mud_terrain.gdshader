@@ -66,6 +66,14 @@ uniform float puddles = 0.55;
 uniform float puddle_rough = 0.13;        // the field's standing water: how glassy (the Front's dawn/night raise it, or a low sun's glint blows out)
 uniform float floor_water_rough = 0.035;  // the trench floor's pools: glassy by default
 uniform bool debug_grey = false;
+// (experimental/battle, 25 Nov) churned, shell-torn earth on the open field
+// (the Front sets 1): the scanned mud and rocks across the field instead of
+// the even procedural ground, clod-scale relief in the light, and wet clod
+// tops in patches glossy enough to catch the bright sky (Battlefield 1's
+// soaked earth). 0 = as before.
+uniform float churned = 0.0;
+uniform float churn_relief = 0.9;     // how hard the clods bend the light
+uniform float churn_gloss = 0.32;     // roughness of the wettest clod tops
 uniform int debug_view = 0;               // 1: show the shading normal (world, 0.5 + n/2) instead of the surface
 
 varying vec3 wpos;
@@ -154,6 +162,8 @@ void fragment() {
 	float fr = texture(firm_r, uv * 0.8 + 0.71).r;
 	vec3 fn = top_n(firm_n, uv * 0.8 + 0.71);
 	float firm = smoothstep(2.5, 7.0, sd + (nz.r - 0.5) * 6.0) * (1.0 - on_floor);
+	// churned: most of the field is thrown-up earth, the firm ground only in patches
+	firm *= 1.0 - churned * smoothstep(0.25, 0.7, nz2.a + 0.25);
 	vec3 alb = mix(ea, fa, firm);
 	float rough = mix(eard.g, fr, firm);
 	vec3 tn = normalize(mix(en, fn, firm));
@@ -169,6 +179,14 @@ void fragment() {
 	rough = mix(rough, rard.g, rk);
 	tn = normalize(mix(tn, top_n(rocks_n, ruv), rk));
 	ao = mix(ao, rard.r, rk);
+	// churned: more stones out in the open
+	if (churned > 0.0) {
+		float scat = smoothstep(0.55, 0.85, nz2.g * 0.6 + texture(noise_tex, wpos.xz * 0.37).r * 0.55) * churned * (1.0 - on_floor) * smoothstep(1.0, 3.0, sd);
+		float rk2 = smoothstep(0.0, 0.25, scat * 1.3 - (1.0 - rard.b) * 0.5);
+		alb = mix(alb, texture(rocks_a, ruv).rgb * rock_darkness * 0.85, rk2);
+		rough = mix(rough, rard.g, rk2);
+		tn = normalize(mix(tn, top_n(rocks_n, ruv), rk2));
+	}
 	// --- walls: the brown mud, mapped on X or Z by which way the wall faces
 	float wall = smoothstep(0.35, 0.65, 1.0 - n.y);
 	vec3 an = abs(n);
@@ -217,6 +235,23 @@ void fragment() {
 	// --- wetness: everything soaked, darker and glossier the wetter
 	alb *= brightness * mix(1.0, 0.8, wet);
 	rough = max(mix(rough, rough * 0.6, wet), 0.24);
+	// --- churned: clods in the light, and the wet tops of them glinting
+	if (churned > 0.0) {
+		float open_ = (1.0 - on_floor) * (1.0 - wall) * smoothstep(0.6, 2.5, sd);
+		float e1 = 0.9, e2 = 3.3;
+		vec2 p1 = wpos.xz * e1 * 0.11, p2 = wpos.xz * e2 * 0.11 + 0.5;
+		float o = 0.004;
+		float h0 = texture(noise_tex, p1).r * 0.7 + texture(noise_tex, p2).g * 0.3;
+		float hx = texture(noise_tex, p1 + vec2(o, 0.0)).r * 0.7 + texture(noise_tex, p2 + vec2(o, 0.0)).g * 0.3;
+		float hz = texture(noise_tex, p1 + vec2(0.0, o)).r * 0.7 + texture(noise_tex, p2 + vec2(0.0, o)).g * 0.3;
+		vec3 cn = normalize(vec3(-(hx - h0), o * 1.4, -(hz - h0)));
+		wn_world = normalize(mix(wn_world, normalize(wn_world + (cn - vec3(0.0, 1.0, 0.0)) * churn_relief), open_ * churned));
+		// the crests lighter and the hollows darker (light caught on the lumps)
+		alb *= mix(1.0, mix(0.72, 1.12, smoothstep(0.35, 0.7, h0)), open_ * churned);
+		// wet clod tops glossy, in patches: they catch the sky
+		float gloss = smoothstep(0.55, 0.75, h0) * smoothstep(0.4, 0.7, nz2.r * 0.7 + wet * 0.5) * open_ * churned;
+		rough = mix(rough, churn_gloss, gloss);
+	}
 	// --- the trench floor: the scanned mud, given depth by parallax
 	float fw = floor_scan ? on_floor * (1.0 - wall) : 0.0;
 	vec3 f_alb = vec3(0.0);

@@ -25,7 +25,7 @@ const PROFILES := {
 	# (noise_cells < 0: no noise_at)
 	"shell": {radius = 6.0, player_damage = 60.0, power = 0.9, fling = 0.8, shake = 0.5, light = 12.0, light_range = 12.0,
 		fire = 8, smoke = 16, dust = 18, sparks = 30, shards = 0, frags = 14, scorch = 2.6, chain = 0.6, noise_cells = -1,
-		weapon = "Shell", sound = "grenade_boom"},
+		weapon = "Shell", sound = "shell_boom", plume = 1.0},       # (experimental/battle) its own recordings: crack, body, earth falling
 }
 const LAYER_WORLD := 1
 const TEX := "res://art/level/"
@@ -105,6 +105,8 @@ func _go() -> void:
 		_debris()
 	else:
 		_fragments(int(profile.frags))
+	if float(profile.get("plume", 0.0)) > 0.0 and OS.get_environment("SHELL_PLUME") != "0":
+		_earth_plume(float(profile.plume))
 	_scorch()
 	# (M5) what the ground under it is made of: a plume of mud, a sheet of water, dust off concrete
 	if get_node_or_null("/root/Impacts"):
@@ -156,15 +158,23 @@ func _process(delta: float) -> void:
 			continue
 		alive = true
 		var vel: Vector3 = p[1]
-		vel *= exp(-delta * (5.0 if p[6] == "fire" else 2.6 if p[6] == "dust" else 1.6))
+		vel *= exp(-delta * (5.0 if p[6] == "fire" else 2.6 if p[6] == "dust" else 0.75 if p[6] == "earth" else 0.35 if p[6] == "blacksmoke" else 1.6))
 		if p[6] == "smoke" or p[6] == "grime":
 			vel += Vector3.UP * (0.5 if p[6] == "smoke" else 0.3) * delta
 		elif p[6] == "dust":
 			vel += Vector3.DOWN * 0.15 * delta              # dust settles
+		elif p[6] == "earth":
+			vel += Vector3.DOWN * 7.5 * delta               # the column falls back
+		elif p[6] == "blacksmoke":
+			vel += (Vector3.UP * 0.35 + WIND * 0.6) * delta
 		p[1] = vel
 		node.position += vel * delta
 		node.scale = Vector3.ONE * lerpf(p[4], p[5], 1.0 - pow(1.0 - k, 3.0))
 		var a := (1.0 - k) if p[6] == "fire" else sin(k * PI) * (0.75 if p[6] == "smoke" else 0.85 if p[6] == "grime" else 0.6)
+		if p[6] == "earth":
+			a = (1.0 - pow(k, 1.6)) * 0.95                  # solid at once, thinning as it falls
+		elif p[6] == "blacksmoke":
+			a = minf(k * 6.0, 1.0) * (1.0 - k) * 0.8
 		node.set_instance_shader_parameter(&"fade", a)
 	for s: Array in _sparks:
 		if not is_instance_valid(s[0]):
@@ -183,8 +193,109 @@ func _process(delta: float) -> void:
 		if v.length() > 0.1:
 			node.look_at(node.global_position + v, Vector3.UP if absf(v.normalized().y) < 0.95 else Vector3.RIGHT)
 		node.scale = Vector3(1, 1, clampf(v.length() * 0.6, 1.0, 6.0))
+	for c: Array in _clods:
+		if not is_instance_valid(c[0]):
+			continue
+		var node: MeshInstance3D = c[0]
+		c[2] -= delta
+		if c[2] <= 0.0:
+			node.queue_free()
+			continue
+		alive = true
+		var v: Vector3 = c[1]
+		if c[3]:
+			continue                                     # landed: lies where it fell until it goes
+		v += Vector3.DOWN * 9.8 * delta
+		v *= exp(-delta * 0.25)
+		c[1] = v
+		node.position += v * delta
+		node.rotate(c[4], delta * 9.0)
+		if node.global_position.y < c[5] and v.y < 0.0:
+			c[3] = true
+			node.global_position.y = c[5]
 	if not alive and _t > 1.5:
 		queue_free()
+
+
+## (experimental/battle, 25 Nov) A shell landing in the mud, as in the BF1
+## clip Andrew sent: a column of black earth punching 10-15 m up and opening
+## out at the top, clods flung out on arcs, a short hard flash in it, then
+## black smoke that hangs and drifts for the best part of ten seconds.
+## SHELL_PLUME=0 for the old grenade-sized burst.
+const WIND := Vector3(0.6, 0.0, 0.15)
+var _clods: Array = []         ## [mesh, vel, life, landed, spin axis, ground y]
+
+
+func _earth_plume(k: float) -> void:
+	var g := _ground_y()
+	# the column: fast earth straight up in a narrow cone, the outer parts slower and wider
+	for i in int(34 * k):
+		var core := i < int(18 * k)
+		var spread := 0.1 if core else 0.45
+		var dir := Vector3(randf_range(-spread, spread), 1.0, randf_range(-spread, spread)).normalized()
+		# the core: a spread of speeds so the column is a column, bottom to top, not a ball
+		var speed := randf_range(10.0, 34.0) if core else randf_range(6.0, 13.0)
+		_puff("earth", Vector3.UP * randf_range(0.2, 0.8) + dir * randf_range(0.0, 0.4), dir * speed, randf_range(1.8, 2.8), randf_range(0.7, 1.2) if core else randf_range(0.9, 1.5), randf_range(2.2, 3.8) if core else randf_range(3.0, 5.0))
+	# a skirt of earth thrown out low all round
+	for i in int(16 * k):
+		var a := TAU * (i + randf_range(-0.3, 0.3)) / (16.0 * k)
+		var dir := Vector3(cos(a), randf_range(0.25, 0.6), sin(a)).normalized()
+		_puff("earth", Vector3.UP * 0.4, dir * randf_range(6.0, 11.0), randf_range(1.0, 1.7), randf_range(0.8, 1.3), randf_range(2.2, 3.6))
+	# the flash inside it
+	for i in 8:
+		var dir := Vector3(randf_range(-1, 1), randf_range(0.2, 1.0), randf_range(-1, 1)).normalized()
+		_puff("fire", Vector3.UP * 0.6 + dir * 0.3, dir * randf_range(4.0, 9.0), randf_range(0.12, 0.25), randf_range(0.8, 1.4), randf_range(2.0, 3.5))
+	# clods flung out on arcs, landing round the hole
+	var lump := _clod_mesh()
+	for i in int(36 * k):
+		var m := MeshInstance3D.new()
+		m.mesh = lump
+		m.material_override = _mat("clod")
+		var s := randf_range(0.08, 0.32)
+		m.scale = Vector3(s * randf_range(0.8, 1.4), s, s * randf_range(0.8, 1.3))
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+		m.position = Vector3.UP * randf_range(0.3, 1.2)
+		var a := randf() * TAU
+		var up := randf_range(0.6, 2.4)
+		var v := Vector3(cos(a), up, sin(a)).normalized() * randf_range(7.0, 19.0)
+		_clods.append([m, v, randf_range(9.0, 14.0), false, Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized(), g])
+	# and the smoke that hangs over it after
+	for i in int(9 * k):
+		var dir := Vector3(randf_range(-0.5, 0.5), 1.0, randf_range(-0.5, 0.5)).normalized()
+		_puff("blacksmoke", Vector3.UP * randf_range(1.0, 5.0) + dir * randf_range(0.5, 2.0), dir * randf_range(1.5, 4.0), randf_range(7.0, 11.0), randf_range(2.5, 4.0), randf_range(7.0, 11.0))
+
+
+func _ground_y() -> float:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 2.0, global_position + Vector3.DOWN * 6.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return (hit.position as Vector3).y if not hit.is_empty() else global_position.y
+
+
+static var _lump_mesh: ArrayMesh
+static func _clod_mesh() -> ArrayMesh:
+	if _lump_mesh:
+		return _lump_mesh
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 6
+	sm.rings = 4
+	var arr := sm.get_mesh_arrays()
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19
+	for i in v.size():
+		v[i] *= rng.randf_range(0.7, 1.3)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = null
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var st := SurfaceTool.new()
+	st.create_from(am, 0)
+	st.generate_normals()
+	_lump_mesh = st.commit()
+	return _lump_mesh
 
 
 func _puff(kind: String, at: Vector3, vel: Vector3, life: float, s0: float, s1: float) -> void:
@@ -334,7 +445,7 @@ static func _mat(kind: String) -> Material:
 		return _mats[kind]
 	var m: Material
 	match kind:
-		"fire", "smoke", "dust", "grime":
+		"fire", "smoke", "dust", "grime", "earth", "blacksmoke":
 			var sm := ShaderMaterial.new()
 			sm.shader = load("res://shaders/fx_puff.gdshader")
 			sm.set_shader_parameter("tex", load(TEX + ("fx_fire.png" if kind == "fire" else "fx_smoke.png")))
@@ -343,6 +454,10 @@ static func _mat(kind: String) -> Material:
 				sm.set_shader_parameter("tint", Vector3(0.62, 0.52, 0.40))     # earth thrown up
 			elif kind == "grime":
 				sm.set_shader_parameter("tint", Vector3(0.42, 0.40, 0.37))     # dirty grey-brown smoke
+			elif kind == "earth":
+				sm.set_shader_parameter("tint", Vector3(0.11, 0.095, 0.08))    # (experimental/battle) black wet earth
+			elif kind == "blacksmoke":
+				sm.set_shader_parameter("tint", Vector3(0.13, 0.13, 0.13))     # the shell's smoke, near black
 			m = sm
 		"frag":
 			var s := StandardMaterial3D.new()
@@ -352,7 +467,7 @@ static func _mat(kind: String) -> Material:
 			m = s
 		"clod":
 			var s := StandardMaterial3D.new()
-			s.albedo_color = Color(0.22, 0.17, 0.12)
+			s.albedo_color = Color(0.09, 0.08, 0.07)          # (experimental/battle) wet black earth, was dry brown
 			s.roughness = 1.0
 			m = s
 		"spark":

@@ -50,6 +50,18 @@ var _t_ghost := 160.0
 var _t_rattle := 12.0
 var _t_slosh := 6.0
 var _t_whistle := 90.0
+## (experimental/battle, 25 Nov) The Front is a battle, not a quiet sector:
+## `battle` > 1 brings the far shells, machine guns and rifles closer together
+## (FrontArt sets it), and on the Front only there are crows, gusts of wind
+## and, now and then, the roar of men going over somewhere down the line.
+## Their own numbers, so nothing the tests count moves.
+var battle := 1.0
+var front := false
+var _rng_c := RandomNumberGenerator.new()
+var _t_crows := 20.0
+var _t_gust := 8.0
+var _t_charge := 45.0
+var charges := 0
 var _stride := 0.0
 var _last := Vector3.INF
 var _ripples: Array[MeshInstance3D] = []
@@ -112,7 +124,9 @@ func _process(delta: float) -> void:
 	_t_rattle -= delta
 	_t_slosh -= delta
 	_t_whistle -= delta
-	var spaced := calm * (1.0 + 1.6 * muffle)
+	var spaced := calm * (1.0 + 1.6 * muffle) / maxf(battle, 0.1)
+	if front:
+		_front_extras(at, delta)
 	var hush := -11.0 * muffle
 	if _rumble:
 		_rumble.volume_db = -21.0 - 7.0 * muffle
@@ -166,6 +180,57 @@ func _process(delta: float) -> void:
 		_t_whistle = _rng_b.randf_range(90.0, 200.0)
 		_far_sound("whistle_far", at, 300.0, -26.0)
 	_footsteps(at, delta)
+
+
+func _front_extras(at: Vector3, delta: float) -> void:
+	_t_crows -= delta
+	_t_gust -= delta
+	_t_charge -= delta
+	if _t_crows <= 0.0:
+		_t_crows = _rng_c.randf_range(28.0, 70.0)
+		_far_sound("crows", at, 60.0, -20.0 - 8.0 * muffle)
+	if _t_gust <= 0.0:
+		_t_gust = _rng_c.randf_range(14.0, 34.0)
+		var p := AudioStreamPlayer.new()
+		p.stream = SfxSynth.stream("wind_gust")
+		if p.stream:
+			p.volume_db = -16.0 - 10.0 * muffle
+			p.pitch_scale = _rng_c.randf_range(0.85, 1.1)
+			add_child(p)
+			p.finished.connect(p.queue_free)
+			p.play()
+	if _t_charge <= 0.0:
+		_t_charge = _rng_c.randf_range(55.0, 120.0) * (1.0 + 1.6 * muffle)
+		_charge_far(at)
+
+
+## Men going over the top somewhere down the line: the whistles, then the
+## roar swelling and dying away under a thickening of rifles and guns.
+func _charge_far(at: Vector3) -> void:
+	charges += 1
+	_far_sound("whistle_far", at, 200.0, -18.0)
+	var p := AudioStreamPlayer3D.new()
+	p.stream = SfxSynth.stream("crowd_far")
+	if p.stream == null:
+		return
+	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	p.volume_db = -60.0
+	add_child(p)
+	var a := _rng_c.randf() * TAU
+	p.global_position = at + Vector3(cos(a), 0.2, sin(a)) * 40.0
+	p.play(_rng_c.randf_range(0.0, 12.0))
+	var peak := -17.0 - 9.0 * muffle
+	var tw := create_tween()
+	tw.tween_interval(1.2)
+	tw.tween_property(p, "volume_db", peak, 2.5).set_trans(Tween.TRANS_SINE)
+	tw.tween_interval(_rng_c.randf_range(3.0, 6.0))
+	tw.tween_property(p, "volume_db", -60.0, 4.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(p.queue_free)
+	# the fire that meets them
+	for k in 6:
+		get_tree().create_timer(1.5 + k * _rng_c.randf_range(0.8, 1.6), false).timeout.connect(func() -> void:
+			if is_inside_tree():
+				_far_sound("mg_far" if k % 2 == 0 else "rifle_far", at, 150.0, -13.0 - 9.0 * muffle))
 
 
 ## A shell somewhere far off: a flash low on the horizon, the boom arriving

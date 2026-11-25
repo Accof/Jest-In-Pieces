@@ -133,8 +133,9 @@ static func make_environment(light: int = 0) -> Environment:
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.1
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.66
-	env.adjustment_contrast = 1.1
+	# (experimental/battle) the BF1 clip is all but monochrome: grey sky, black earth
+	env.adjustment_saturation = 0.42
+	env.adjustment_contrast = 1.16
 	env.adjustment_color_correction = make_grade()
 	return env
 

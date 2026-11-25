@@ -12,7 +12,7 @@ const LAYER_RAGDOLL := 1 << 2
 const LAYER_RAMP := 1 << 4
 
 const WEAPONS := [
-	{name = "Pistol", damage = 34.0, pellets = 1, spread = 0.0, impulse = 14.0, heavy = false, can_dismember = false, cooldown = 0.22, falloff = 60.0, mag = 17},
+	{name = "Pistol", shot_sfx = "pistol_shot", damage = 34.0, pellets = 1, spread = 0.0, impulse = 14.0, heavy = false, can_dismember = false, cooldown = 0.22, falloff = 60.0, mag = 17},
 	{name = "Shotgun", damage = 16.0, pellets = 9, spread = 4.5, impulse = 16.0, heavy = true, can_dismember = true, cooldown = 0.8, falloff = 9.0, mag = 6, shells = true},
 	{name = "SMG", damage = 21.0, pellets = 1, spread = 1.8, impulse = 8.0, heavy = false, can_dismember = false, cooldown = 0.085, falloff = 28.0, mag = 32},
 	# the crossbow (the old stake gun's slot): one bolt, spanned by hand. Its damage is

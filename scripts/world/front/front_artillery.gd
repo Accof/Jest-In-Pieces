@@ -42,6 +42,19 @@ var windows: Array[float] = []              ## the lulls as they happen
 var _last_land_t := -1.0
 var _last_salvo_end := -1.0
 var _clock := 0.0
+## (experimental/battle, 25 Nov) The barrage: apart from the dangerous
+## salvos above (unchanged, fair as ever), shells land on the field every few
+## seconds, as in Andrew's BF1 clip - never within BARRAGE_CLEAR of the
+## player when they are fired, so they shake the screen and throw the earth
+## up without being able to hurt him; whoever else is out there is fair game.
+## BARRAGE=0 for the old quiet between salvos.
+const BARRAGE_EVERY := Vector2(3.0, 8.0)
+const BARRAGE_CLEAR := 28.0
+const BARRAGE_REACH := 85.0
+static var barrage_on := OS.get_environment("BARRAGE") != "0"
+var barrage := 0                            ## (tests) barrage shells landed
+var _barrage_t := 6.0
+var _barrage_pending: Array = []
 
 
 func setup(m: FrontMaze, p: FpsPlayer, seed_: int) -> void:
@@ -58,6 +71,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_clock += delta
 	var now := _clock
+	if barrage_on:
+		_barrage_tick(delta)
 	# the shells in the air
 	for s: Dictionary in _pending.duplicate():
 		s.t -= delta
@@ -150,6 +165,37 @@ func _land(at: Vector3) -> void:
 
 func _in_zone(p: Vector3) -> bool:
 	return p.z > z_min - 10.0 and p.z < z_max + 10.0
+
+
+func _barrage_tick(delta: float) -> void:
+	for s: Dictionary in _barrage_pending.duplicate():
+		s.t -= delta
+		if s.t <= 0.0:
+			_barrage_pending.erase(s)
+			barrage += 1
+			var ex := Explosion.detonate(get_parent(), s.at, "shell")
+			if ex:
+				ex.set_meta(&"artillery", true)
+	_barrage_t -= delta
+	if _barrage_t > 0.0:
+		return
+	_barrage_t = _rng.randf_range(BARRAGE_EVERY.x, BARRAGE_EVERY.y)
+	var pp := player.global_position
+	for attempt in 10:
+		var a := _rng.randf() * TAU
+		var r := _rng.randf_range(BARRAGE_CLEAR, BARRAGE_REACH)
+		var p := pp + Vector3(cos(a), 0, sin(a)) * r
+		p.x = clampf(p.x, -20.0, maze.w * maze.cell + 20.0)
+		p.z = clampf(p.z, z_min - 30.0, z_max)
+		if Vector2(p.x - pp.x, p.z - pp.z).length() < BARRAGE_CLEAR:
+			continue
+		# not into a trench the player could be in (only out on the field, or over their lines)
+		if maze.open_cells.has(maze.cell_of(p)) and p.z > z_min:
+			continue
+		p.y = maze.ground_height(p.x, p.z)
+		_barrage_pending.append({at = p, t = 1.2})
+		SfxSynth.play(self, "shell_whistle", p + Vector3.UP * 25.0, -2.0, _rng.randf_range(0.9, 1.15), 25.0, 300.0)
+		break
 
 
 ## Seconds until the next salvo starts (tests, the director later).

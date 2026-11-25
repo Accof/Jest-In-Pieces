@@ -607,7 +607,7 @@ func _impact_fx(at: Vector3) -> void:
 func _crack(bone: String, big: bool) -> void:
 	cracks += 1
 	var at := _bone_pos(bone)
-	_sfx(("metal_snap" if _c.mechanical else ("crack_big" if big else "crack")), at, 0.0 if big else -4.0, _rng.randf_range(0.9, 1.08))
+	_sfx(("metal_snap" if _c.mechanical else ("bone_crack_big" if big else "bone_crack")), at, 0.0 if big else -4.0, _rng.randf_range(0.9, 1.08))
 	if _c.mechanical:
 		MechFx.sparks(_c, at, Vector3.UP, 0.4 if big else 0.25)
 		if big:

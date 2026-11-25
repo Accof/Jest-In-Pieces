@@ -322,7 +322,9 @@ func _mark_fire(head: Vector3, d: float) -> void:
 	var from := clown.muzzle_position()
 	clown.fired()
 	# the crack carries a long way (where it came from is how you find him)
-	SfxSynth.play(clown, "rifle_shot", from, 4.0, randf_range(0.92, 1.05), 18.0, 220.0)
+	# (experimental/battle) a rifle across the field is its far roll, not the crack beside you
+	var far := brain.player != null and from.distance_to(brain.player.global_position) > 40.0
+	SfxSynth.play(clown, "rifle_far" if far else "rifle_shot", from, 8.0 if far else 4.0, randf_range(0.92, 1.05), 18.0, 260.0)
 	var pl := brain.player
 	var chance := clampf(MARK_CHANCE.x - d * MARK_CHANCE.y, MARK_CHANCE.z, MARK_CHANCE.x)
 	if pl.velocity.length() > 2.0:

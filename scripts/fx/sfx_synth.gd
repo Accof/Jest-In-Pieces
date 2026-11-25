@@ -10,19 +10,79 @@ const RATE := 22050
 static var _cache := {}
 
 
-## The clip called `name`: a recording from res://art/zornhauptmann/sfx/ if
-## there is one, otherwise the synthesised placeholder (null if unknown).
+## (experimental/battle, 25 Nov 2026) Real recordings: res://audio/sfx/
+## holds takes cut from CC0 / CC BY packs (tools/build_sfx.sh; every source
+## and licence in docs/SOUND_CREDITS.md) as <name>_1.ogg, <name>_2.ogg ...
+## or a single <name>.ogg. Several takes play through an AudioStreamRandomizer:
+## a different take and a slightly different pitch and level every time, so
+## the 200th rifle shot of a fight is not the same sound as the first.
+## RECORDINGS=0 in the environment plays the old placeholders (A/B).
+const SFX_DIR := "res://audio/sfx/"
+static var use_recordings := OS.get_environment("RECORDINGS") != "0"
+## Names that loop (ambience beds).
+const LOOPS := ["wind", "rumble", "crowd_far", "fire_loop", "plane_drone"]
+## A name with no recording and no placeholder of its own sounds like this one.
+const ALIAS := {"bone_crack": "crack", "bone_crack_big": "crack_big", "flesh_hit": "",
+		"pistol_shot": "revolver_shot", "shell_boom": "grenade_boom", "wind_gust": "wind",
+		"crows": "", "crowd_far": "", "fire_loop": "", "flare_launch": "whoosh"}
+## How much each take may wander: [pitch spread, volume spread dB].
+const VARY := {"mg_shot": [0.05, 1.5], "scream": [0.06, 2.0], "fs_mud": [0.1, 3.0], "imp_mud": [0.1, 2.0]}
+
+
+## The clip called `name`: the recorded takes in res://audio/sfx/ if there
+## are any (several -> a randomizer), else a .wav in
+## res://art/zornhauptmann/sfx/, else the synthesised placeholder, else its
+## ALIAS (null if nothing).
 static func stream(name: String) -> AudioStream:
 	if _cache.has(name):
 		return _cache[name]
-	var path := "res://art/zornhauptmann/sfx/%s.wav" % name
 	var s: AudioStream = null
-	if ResourceLoader.exists(path):
+	if use_recordings:
+		s = _recorded(name)
+	var path := "res://art/zornhauptmann/sfx/%s.wav" % name
+	if s == null and ResourceLoader.exists(path):
 		s = load(path)
-	else:
+	if s == null:
 		s = _make(name)
+	if s == null and ALIAS.has(name) and ALIAS[name] != "":
+		s = stream(ALIAS[name])
 	_cache[name] = s
 	return s
+
+
+## The takes of `name` in res://audio/sfx/, or null.
+static func _recorded(name: String) -> AudioStream:
+	var takes: Array[AudioStream] = []
+	if ResourceLoader.exists(SFX_DIR + name + ".ogg"):
+		takes.append(load(SFX_DIR + name + ".ogg"))
+	var i := 1
+	while ResourceLoader.exists("%s%s_%d.ogg" % [SFX_DIR, name, i]):
+		takes.append(load("%s%s_%d.ogg" % [SFX_DIR, name, i]))
+		i += 1
+	if takes.is_empty():
+		return null
+	if name in LOOPS:
+		for t in takes:
+			if t is AudioStreamOggVorbis:
+				(t as AudioStreamOggVorbis).loop = true
+	if takes.size() == 1:
+		return takes[0]
+	var r := AudioStreamRandomizer.new()
+	r.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	var v: Array = VARY.get(name, [0.03, 1.0])
+	r.random_pitch = 1.0 + float(v[0])
+	r.random_volume_offset_db = float(v[1])
+	for t in takes:
+		r.add_stream(-1, t)
+	return r
+
+
+## How many recorded takes `name` has (tests, the credits check).
+static func takes(name: String) -> int:
+	var s := _recorded(name)
+	if s == null:
+		return 0
+	return (s as AudioStreamRandomizer).streams_count if s is AudioStreamRandomizer else 1
 
 
 ## Play `name` once at `at` (world); the player frees itself.
@@ -43,7 +103,8 @@ static func play(parent: Node, name: String, at: Vector3, db := 0.0, pitch := 1.
 	p.finished.connect(p.queue_free)
 	p.play()
 	var wr: WeakRef = weakref(p)
-	parent.get_tree().create_timer(stream.get_length() / maxf(p.pitch_scale, 0.1) + 0.5).timeout.connect(func() -> void:
+	var length := stream.get_length() if stream.get_length() > 0.0 else 6.0     # a randomizer reports 0
+	parent.get_tree().create_timer(length / maxf(p.pitch_scale, 0.1) + 0.5).timeout.connect(func() -> void:
 		var node: Variant = wr.get_ref()
 		if node:
 			(node as Node).queue_free())
@@ -51,7 +112,8 @@ static func play(parent: Node, name: String, at: Vector3, db := 0.0, pitch := 1.
 
 ## Whether `name` is a real recording rather than a placeholder.
 static func recorded(name: String) -> bool:
-	return ResourceLoader.exists("res://art/zornhauptmann/sfx/%s.wav" % name)
+	return (use_recordings and (ResourceLoader.exists(SFX_DIR + name + ".ogg") or ResourceLoader.exists(SFX_DIR + name + "_1.ogg"))) \
+			or ResourceLoader.exists("res://art/zornhauptmann/sfx/%s.wav" % name)
 
 
 static func _make(name: String) -> AudioStreamWAV:

@@ -17,12 +17,24 @@ var crater_water_meshes := 0          ## (M12) merged water meshes, for the test
 var lights: FrontLights                 ## (24 Nov) the lanterns and fires at dawn and night, else null
 ## The Front's weather and the one visibility model (M4).
 var atmosphere: FrontAtmosphere
+var battlefield: FrontBattlefield         ## (experimental/battle) the BF1 set dressing, or null
+
+
+## (experimental/battle) how much busier the far war is than the legacy trench's
+const BATTLE_AMBIENCE := 2.2
 
 
 func build(m: TrenchMaze) -> void:
 	front = m as FrontMaze
 	super.build(m)
 	if front:
+		# (experimental/battle) the far war is a battle: twice as busy, and
+		# the Front-only crows, gusts and distant charges
+		var amb := get_node_or_null("Ambience") as TrenchAmbience
+		if amb:
+			amb.front = true
+			amb.battle = BATTLE_AMBIENCE
+			amb._rng_c.seed = rng.seed + 31337          # (not a draw from rng: every later choice stays as it was)
 		atmosphere = FrontAtmosphere.new()
 		atmosphere.name = "Atmosphere"
 		add_child(atmosphere)
@@ -53,18 +65,28 @@ func build(m: TrenchMaze) -> void:
 			lights.name = "Lights"
 			add_child(lights)
 			lights.setup(front, rng.randi(), front.light)
+		# (experimental/battle) the battlefield of the BF1 clip over the field
+		if FrontBattlefield.enabled():
+			battlefield = FrontBattlefield.new()
+			battlefield.name = "Battlefield"
+			add_child(battlefield)
+			battlefield.setup(self, front, rng.seed + 4242)
 		# (M4) the far battle's smoke columns: half as many billows, paler, so
-		# they are shapes in the haze and not the picture
+		# they are shapes in the haze and not the picture. (experimental/battle:
+		# not any more - the clip's columns are black and stand up out of the haze)
+		# (experimental/battle: the far ones only a little lighter - the clip's distant
+		# columns are dark, but there are still openings of grey sky between them)
 		for c in get_children():
 			if c is CPUParticles3D and c.position.distance_to(Vector3(maze.w * maze.cell * 0.5, 0, maze.d * maze.cell * 0.5)) > 100.0:
 				var cp := c as CPUParticles3D
-				cp.amount = maxi(int(cp.amount * 0.5), 4)
+				cp.amount = maxi(int(cp.amount * (0.7 if FrontBattlefield.enabled() else 0.5)), 4)
 				cp.scale_amount_max *= 0.75
 				if cp.color_ramp:
 					var g := cp.color_ramp.duplicate() as Gradient
 					for i in g.get_point_count():
 						var col := g.get_color(i)
-						g.set_color(i, Color(col.r * 1.25, col.g * 1.25, col.b * 1.2, col.a * 0.7))
+						var k := 1.0 if FrontBattlefield.enabled() else 1.25
+						g.set_color(i, Color(col.r * k, col.g * k, col.b * k * 0.96, col.a * (0.85 if FrontBattlefield.enabled() else 0.7)))
 					cp.color_ramp = g
 
 
@@ -76,6 +98,7 @@ func ground_material() -> ShaderMaterial:
 	var mat := super.ground_material()
 	if front and not had:
 		mat.set_shader_parameter("dry_ground", 0.12)
+		mat.set_shader_parameter("churned", 1.0 if OS.get_environment("FRONT_CHURN") != "0" else 0.0)       # (experimental/battle)
 		mat.set_shader_parameter("puddles", 0.95)
 		mat.set_shader_parameter("earth_darkness", 0.34)
 		mat.set_shader_parameter("wall_tint", Color(0.62, 0.55, 0.49))       # brown, not olive

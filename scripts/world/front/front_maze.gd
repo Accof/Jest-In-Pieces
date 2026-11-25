@@ -646,6 +646,23 @@ func _carve() -> void:
 	var slump := FastNoiseLite.new()
 	slump.seed = rng.randi()
 	slump.frequency = 0.5
+	# (experimental/battle, 25 Nov) churned earth: the field in Andrew's
+	# Battlefield 1 clip is lumps on lumps - broken ridges of earth a few
+	# metres across and clods on those - where this was a slow swell with a
+	# 4 cm ripple. Ridged noise for the lumps, finer for the clods, faded in
+	# from the trench edges so parapets, steps and ramps keep their shapes.
+	# Physical: the collision is the same heights. FRONT_CHURN=0 for the old.
+	# (seeded off the map's seed without drawing from rng: every later choice
+	# - nests, lamps, routes - stays what it was)
+	var lumps := FastNoiseLite.new()
+	lumps.seed = int(rng.seed % 1000003) + 7919
+	lumps.frequency = 0.3
+	lumps.fractal_octaves = 3
+	var clods := FastNoiseLite.new()
+	clods.seed = int(rng.seed % 1000003) + 104729
+	clods.frequency = 1.6
+	clods.fractal_octaves = 2
+	var churn_k := CHURN if OS.get_environment("FRONT_CHURN") != "0" else 0.0
 	for c: Vector2i in open_cells:
 		depth[c] += ground.get_noise_2d((c.x + 0.5) * cell, (c.y + 0.5) * cell) * 0.35
 	for iz in hz:
@@ -656,6 +673,16 @@ func _carve() -> void:
 			var g := ground.get_noise_2d(x, z) * 0.35 + fine.get_noise_2d(x, z) * 0.04 + holes[i]
 			var near := _nearest(x, z)
 			var sd: float = near.d
+			if churn_k > 0.0:
+				var away := smoothstep(1.2, 4.5, sd)
+				# rounded lumps (|noise| shaped soft, never a knife ridge); out of the
+				# shell holes, whose walls are already as steep as a man can climb
+				var ln := lumps.get_noise_2d(x, z)
+				var lump := (ln * ln * signf(ln) * 0.6 + ln * 0.4) * 0.34
+				var clod := clods.get_noise_2d(x, z) * 0.05
+				var bowl := holes[i] - lips[i]            # the hole's own depth here (lips were added in)
+				var in_hole := clampf(-bowl / 0.12 + lips[i] / 0.02, 0.0, 1.0)
+				g += (lump + clod) * away * churn_k * (1.0 - in_hole)
 			var h := g
 			var wetness := 0.5 + clampf(-g * 0.7, 0.0, 0.35)      # (M4: soaked, water in the low places)
 			if sd < 3.0:
@@ -696,6 +723,10 @@ func _carve() -> void:
 	_lay_duckboards()
 	_lay_water()
 	_bake_puddles()
+
+
+## (experimental/battle) how churned the open ground is (0 = the M4 field)
+const CHURN := 1.0
 
 
 func wall_w() -> Dictionary:

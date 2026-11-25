@@ -306,6 +306,10 @@ func hit(info: Dictionary) -> void:
 	gore.add_wound(bone, info.position, raw)
 	var blood_zone := "head" if zone == &"Neck" else ("limb" if zone in [&"UpperArm", &"LowerArm", &"Hand", &"UpperLeg", &"LowerLeg", &"Foot"] else "")
 	Blood.spawn_hit(info.position, dir, amount, mechanical, blood_zone, String(info.get("weapon", "")), int(info.get("shot_id", -1)))
+	# (experimental/battle) the round going in: a wet thud (once per shotgun charge)
+	if not mechanical and int(info.get("shot_id", -1)) != _last_flesh_shot:
+		_last_flesh_shot = int(info.get("shot_id", -1))
+		SfxSynth.play(get_parent(), "flesh_hit", info.position, -6.0 + 4.0 * clampf(amount - 0.5, 0.0, 1.0), randf_range(0.9, 1.1), 3.0, 30.0)
 
 	# Shotgun-class shots add up across their pellets. Enough of them on one
 	# part blows it open; on a limb or (sometimes) the head, takes it off.
@@ -3423,6 +3427,7 @@ var _bolt: Node3D
 var _shot_t := 99.0               # seconds since the last shot
 var _cased := true                # this cycle's empty case already thrown out
 var _sfx: Array[AudioStreamPlayer3D] = []
+var _last_flesh_shot := -2
 var _sfx_next := 0
 var _muzzle: Node3D
 var _rifle: Node3D
