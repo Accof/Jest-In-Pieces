@@ -991,6 +991,7 @@ static func one_shot(parent: Node, stream: AudioStream, at: Vector3, db := 0.0, 
 	if parent == null or not parent.is_inside_tree():
 		return
 	var p := AudioStreamPlayer3D.new()
+	SfxSynth.air(p)
 	p.stream = stream
 	p.unit_size = 5.0
 	p.max_distance = 45.0

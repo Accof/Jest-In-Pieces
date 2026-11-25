@@ -83,6 +83,30 @@ def tail_reverb(x, seconds=2.2, mix=0.45, seed=3):
 
 
 END_DB = -52.0
+LOUD = None
+UNDER = None
+UNDER_DB = -6.0
+
+
+def _loudest(x):
+    w = int(0.05 * SR)
+    if len(x) <= w:
+        return float(np.sqrt(np.mean(x ** 2)) + 1e-9)
+    return float(max(np.sqrt(np.mean(x[i:i + w] ** 2)) for i in range(0, len(x) - w, w // 2)) + 1e-9)
+
+
+def with_under(x):
+    """Mix UNDER under x at its start, its loudest 50 ms UNDER_DB below x's:
+    the punch of a gun fired beside you, under the real recording's crack
+    and air."""
+    if UNDER is None:
+        return x
+    u = UNDER * (_loudest(x) / _loudest(UNDER)) * 10 ** (UNDER_DB / 20)
+    n = max(len(x), len(u))
+    out = np.zeros(n, np.float32)
+    out[: len(x)] += x
+    out[: len(u)] += u
+    return out
 
 
 def trim_and_fade(x, end_db=None, max_len=None, fade=0.08):
@@ -104,8 +128,49 @@ def trim_and_fade(x, end_db=None, max_len=None, fade=0.08):
 
 
 def normalise(x, peak_db=-1.0):
-    m = np.max(np.abs(x)) + 1e-9
-    return (x / m * 10 ** (peak_db / 20)).astype(np.float32)
+    """Loudness, not peak (25 Nov, Andrew: "every sound sounds like it's a
+    million miles away"): with LOUD set (--loud DB) the take's loudest 50 ms
+    is brought to DB dBFS - the level the game's mix was set for with the
+    placeholders - and a fast look-ahead limiter holds the transient under
+    the ceiling. A raw gunshot's spike is 13-18 dB above its body, so peak
+    normalising left every recorded shot ~10 dB quieter than the synth it
+    replaced. Without LOUD: the old peak normalise."""
+    if LOUD is None:
+        m = np.max(np.abs(x)) + 1e-9
+        return (x / m * 10 ** (peak_db / 20)).astype(np.float32)
+    w = int(0.05 * SR)
+    r = max(np.sqrt(np.mean(x[i:i + w] ** 2)) for i in range(0, max(1, len(x) - w), max(1, w // 2))) if len(x) > w else np.sqrt(np.mean(x ** 2))
+    ceiling = 10 ** (peak_db / 20)
+    y = x
+    gain = 10 ** (LOUD / 20) / (r + 1e-9)
+    # the limiter takes some of the body back with it: re-measure and push
+    # again until the loudest 50 ms sits within 0.5 dB of LOUD (max +18 dB)
+    for _ in range(6):
+        y = limit(x * gain, ceiling)
+        miss = LOUD - 20 * np.log10(_loudest(y))
+        if miss < 0.5 or gain > 10 ** (40 / 20):
+            break
+        gain *= 10 ** (miss / 20)
+    return y
+
+
+def limit(x, ceiling, look=0.0015, release=0.012):
+    """Look-ahead peak limiter: gain never lets |x| past `ceiling`; attack
+    over `look` s ahead of the peak, release over `release` s."""
+    n = len(x)
+    need = np.minimum(1.0, ceiling / (np.abs(x) + 1e-9))
+    la = max(1, int(look * SR))
+    # the gain must already be down when the peak arrives: running min over the next `la` samples
+    from scipy.ndimage import minimum_filter1d
+    g = minimum_filter1d(need, size=2 * la + 1, origin=0)
+    # release: the gain recovers smoothly
+    a = np.exp(-1.0 / (release * SR))
+    out = np.empty_like(g)
+    cur = 1.0
+    for i in range(n):
+        cur = g[i] if g[i] < cur else a * cur + (1 - a) * g[i]
+        out[i] = cur
+    return (x * out).astype(np.float32)
 
 
 def write_ogg(x, path, q=6):
@@ -156,7 +221,7 @@ def cmd_cut(a):
         e = int((later[0] - 0.01) * SR) if later and not a.overlap else len(x)
         e = min(e, s + int(a.tail * SR))
         seg = x[s:e]
-        seg = shape(seg, a)
+        seg = with_under(shape(seg, a))
         seg = trim_and_fade(seg, max_len=a.tail + (a.far_tail if a.far else 0), fade=a.fade)
         seg = normalise(seg, a.gain)
         path = os.path.join(OUT, "%s_%d.ogg" % (a.name, n0 + len(made) + 1))
@@ -199,7 +264,7 @@ def cmd_whole(a):
         if a.speed and a.speed != 1.0:
             from scipy.signal import resample
             x = resample(x, int(len(x) / a.speed)).astype(np.float32)
-        x = shape(x, a)
+        x = with_under(shape(x, a))
         x = trim_and_fade(x, max_len=a.tail + (a.far_tail if a.far else 0), fade=a.fade)
         x = normalise(x, a.gain)
         path = os.path.join(OUT, "%s_%d.ogg" % (a.name, n0 + i + 1))
@@ -326,8 +391,15 @@ if __name__ == "__main__":
     l.add_argument("--lp", type=float); l.add_argument("--hp", type=float); l.add_argument("--gain", type=float, default=-3.0)
     for sp in (c, w, y, t, l):
         sp.add_argument("--end_db", type=float, default=-52.0)
+        sp.add_argument("--loud", type=float, help="loudest 50 ms to this dBFS (then a limiter at --gain)")
+        sp.add_argument("--under", help="file@db: mixed under every take at its onset (close-up punch)")
     a = ap.parse_args()
     END_DB = a.end_db
+    LOUD = a.loud
+    if a.under:
+        f, db = a.under.split("@")
+        UNDER = decode(f)
+        UNDER_DB = float(db)
     if a.cmd == "plot":
         cmd_plot(a.files, a.out)
     elif a.cmd == "cut":

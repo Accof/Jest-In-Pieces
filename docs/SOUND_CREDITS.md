@@ -61,6 +61,7 @@ Suggested credits-screen text:
 | Sound | How |
 |---|---|
 | `plane_drone` | synthesised by `tools/synth_plane_drone.py` (no free recording of a WW1 aero engine was reachable) |
+| player gun layer | the old synthesised shots (`tools/synth_under/`, own work) mixed 6–8 dB under `rifle_shot`, `revolver_shot`, `pistol_shot`, `mp18_shot`, `shotgun_shot` |
 | every other sound with no file in `audio/sfx/` | the original placeholders synthesised in `scripts/fx/sfx_synth.gd` |
 
 ## Downloaded, not used yet

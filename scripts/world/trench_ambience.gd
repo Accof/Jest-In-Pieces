@@ -210,6 +210,7 @@ func _charge_far(at: Vector3) -> void:
 	charges += 1
 	_far_sound("whistle_far", at, 200.0, -18.0)
 	var p := AudioStreamPlayer3D.new()
+	SfxSynth.air(p)
 	p.stream = SfxSynth.stream("crowd_far")
 	if p.stream == null:
 		return
@@ -274,6 +275,7 @@ func _far_sound(name_: String, at: Vector3, dist: float, db: float) -> void:
 	far_sounds += 1
 	var a := rng.randf() * TAU
 	var p := AudioStreamPlayer3D.new()
+	SfxSynth.air(p)
 	p.stream = SfxSynth.stream(name_)
 	if p.stream == null:
 		return

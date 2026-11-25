@@ -257,6 +257,7 @@ func _crackle(at: Vector3, db: float, reach: float) -> void:
 	if st == null:
 		return
 	var p := AudioStreamPlayer3D.new()
+	SfxSynth.air(p)
 	p.stream = st
 	p.volume_db = db
 	p.unit_size = 2.5

@@ -62,6 +62,7 @@ func _ready() -> void:
 	for i in 3:
 		_build_locker(i)
 	_audio = AudioStreamPlayer3D.new()
+	SfxSynth.air(_audio)
 	_audio.unit_size = 3.0
 	_audio.max_distance = 30.0
 	_audio.position = _locker_x(maxi(joker_index, 0)) + Vector3(0, 1.4, D * 0.5)
@@ -168,6 +169,7 @@ func _sound(name_: String, db := 0.0, at: Vector3 = Vector3.INF) -> void:
 	var p := _audio
 	if at != Vector3.INF:
 		p = AudioStreamPlayer3D.new()
+		SfxSynth.air(p)
 		p.unit_size = 3.0
 		add_child(p)
 		p.global_position = at

@@ -135,3 +135,24 @@ moments). Suites run (25 Nov): front 0 failed, director 0, blast 0, impacts 0, r
 blood 0, death 0; trench_level 2 ("a man up top fires down into the trench" / "and not the men far
 off": one top rifleman holding his aim with the cooldown expired - an AI timing case; the suite is on
 M13's known-flaky list and nothing on this branch touches the AI).
+
+## Sound fix: "every sound sounds like it's a million miles away" (25 Nov)
+
+Three causes, all fixed:
+
+1. **Levels.** The import peak-normalised each take. A real gunshot's spike is
+   13–18 dB above its body, so every recorded shot played ~10 dB quieter than
+   the placeholder it replaced (rifle body -14 dBFS vs the synth's -5.5).
+   `tools/sfx_import.py --loud DB` now sets each take's loudest 50 ms to the
+   level the mix was tuned for, with a look-ahead limiter (1.5 ms, 12 ms
+   release) holding peaks at -1 dBFS. Close guns now sit at -6 to -9 dBFS.
+2. **Engine distance filter.** Godot's `AudioStreamPlayer3D` defaults to a
+   -24 dB cut above 5 kHz scaled by distance (~12 dB of crack gone at 10 m).
+   `SfxSynth.air(p)` sets -6 dB above 9 kHz on every 3D player in the game;
+   the `*_far` takes carry their own distance colouring.
+3. **The close machine gun was built as a far sound** (low-pass + reverb).
+   Now dry; `mg_far` is still the distant one.
+
+The player's guns also get the old synthesised shot mixed 6–8 dB under the
+recording (`--under`, `tools/synth_under/`, own work) for the punch of a gun
+going off beside your head.

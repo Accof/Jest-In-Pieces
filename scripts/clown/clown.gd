@@ -3541,6 +3541,7 @@ func play_sfx(sound: String, at: Vector3, db := 0.0, pitch := 1.0) -> void:
 	if _sfx.is_empty():
 		for i in 3:
 			var p := AudioStreamPlayer3D.new()
+			SfxSynth.air(p)
 			p.unit_size = 6.0
 			p.max_distance = 60.0
 			add_child(p)

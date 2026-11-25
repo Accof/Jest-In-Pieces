@@ -540,6 +540,7 @@ func _fly_plane() -> void:
 	var st := SfxSynth.stream("plane_drone")
 	if st:
 		var p := AudioStreamPlayer3D.new()
+		SfxSynth.air(p)
 		p.stream = st
 		p.unit_size = 40.0
 		p.max_distance = 600.0
@@ -592,6 +593,7 @@ func _fires() -> void:
 		var crackle := SfxSynth.stream("fire_loop")
 		if crackle:
 			var a := AudioStreamPlayer3D.new()
+			SfxSynth.air(a)
 			a.stream = crackle
 			a.volume_db = -6.0
 			a.unit_size = 3.0

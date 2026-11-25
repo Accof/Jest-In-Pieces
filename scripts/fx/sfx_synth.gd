@@ -96,6 +96,7 @@ static func play(parent: Node, name: String, at: Vector3, db := 0.0, pitch := 1.
 	p.stream = stream
 	p.unit_size = unit
 	p.max_distance = max_dist
+	air(p)
 	p.volume_db = db
 	p.pitch_scale = pitch * randf_range(0.96, 1.04)
 	parent.add_child(p)
@@ -108,6 +109,18 @@ static func play(parent: Node, name: String, at: Vector3, db := 0.0, pitch := 1.
 		var node: Variant = wr.get_ref()
 		if node:
 			(node as Node).queue_free())
+
+
+## Godot's 3D player cuts everything above 5 kHz by up to 24 dB with
+## distance by default: at 10 m a shot had lost ~12 dB of its crack, which
+## put every real recording "a million miles away" (Andrew, 25 Nov). The
+## *_far takes carry their own distance colouring, so the engine only adds
+## a little air loss on top.
+const AIR_DB := -6.0
+const AIR_HZ := 9000.0
+static func air(p: AudioStreamPlayer3D) -> void:
+	p.attenuation_filter_db = AIR_DB
+	p.attenuation_filter_cutoff_hz = AIR_HZ
 
 
 ## Whether `name` is a real recording rather than a placeholder.
