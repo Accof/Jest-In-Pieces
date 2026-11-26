@@ -53,19 +53,24 @@ func setup(m: FrontMaze, p: FpsPlayer, seed_: int, spawn_soldier: Callable) -> v
 
 ## Where a gun could go: their fire bays facing us with a clear view over the
 ## parapet, best first, spaced apart.
-func nest_sites() -> Array:
+## (the war) `theirs` false: the same on OUR fire trench, facing them (the
+## light's gun), with its own `rng` so their nests come out as before.
+func nest_sites(theirs := true, rng: RandomNumberGenerator = null) -> Array:
+	if rng == null:
+		rng = _rng
 	var cands: Array = []
-	var fire_row := maze.their_row0 + TrenchMaze.GRID_D - 1 - TrenchMaze.FIRE_ROW
+	var fire_row := maze.their_row0 + TrenchMaze.GRID_D - 1 - TrenchMaze.FIRE_ROW if theirs else maze.our_row0 + TrenchMaze.FIRE_ROW
+	var sgn := 1 if theirs else -1
 	var w := maze.w * maze.cell
-	for c: Vector2i in maze.theirs.keys():
+	for c: Vector2i in (maze.theirs.keys() if theirs else maze.ours.keys()):
 		if maze.kind.get(c, "") != "fire" and maze.kind.get(c, "") != "op":
 			continue
 		if c.y != fire_row and maze.kind.get(c, "") != "op":
 			continue
 		var f := maze.facing_of(c)
-		if f != 1:
+		if f != sgn:
 			continue
-		var fd := Vector2i(0, 1)
+		var fd := Vector2i(0, sgn)
 		if maze.open_cells.has(c + fd):
 			continue                                   # not a front wall
 		var centre := maze.cell_center(c)
@@ -75,16 +80,16 @@ func nest_sites() -> Array:
 		var batter: float = 0.0
 		for v in maze.wall_w().values():
 			batter = maxf(batter, float(v))
-		var lip := Vector3(centre.x, 0, (c.y + 1) * maze.cell + batter + 0.7)
+		var lip := Vector3(centre.x, 0, (c.y + 1) * maze.cell + batter + 0.7) if theirs else Vector3(centre.x, 0, c.y * maze.cell - batter - 0.7)
 		var top := maze.ground_height(lip.x, lip.z)
 		var at := Vector3(lip.x, top + 0.06, lip.z)
-		var stand := Vector3(centre.x, floor_y + TrenchMaze.FIRE_STEP_H, (c.y + 1) * maze.cell - 0.45)
+		var stand := Vector3(centre.x, floor_y + TrenchMaze.FIRE_STEP_H, (c.y + 1) * maze.cell - 0.45 if theirs else c.y * maze.cell + 0.45)
 		stand.y = maxf(stand.y, maze.floor_height(stand) + 0.05)
 		# a view: from the muzzle height, out over the field, clear at 25 and 50 m
 		var view := 0.0
 		for dist: float in [25.0, 50.0]:
 			for side: float in [-0.5, 0.0, 0.5]:
-				var dir := Vector3(side, 0, 1).normalized()
+				var dir := Vector3(side, 0, sgn).normalized()
 				var to: Vector3 = at + dir * dist
 				to.y = maze.ground_height(to.x, to.z) + 1.2
 				if _clear(at + Vector3.UP * 0.42, to):
@@ -93,7 +98,7 @@ func nest_sites() -> Array:
 			continue
 		# away from the edges of the field
 		var edge := minf(centre.x, w - centre.x)
-		cands.append({at = at, stand = stand, facing = Vector3(0, 0, 1), cell = c, score = view * 10.0 + minf(edge, 12.0) + _rng.randf() * 3.0})
+		cands.append({at = at, stand = stand, facing = Vector3(0, 0, sgn), cell = c, score = view * 10.0 + minf(edge, 12.0) + rng.randf() * 3.0})
 	cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.score > b.score)
 	var picked: Array = []
 	for cd: Dictionary in cands:

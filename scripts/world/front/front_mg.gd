@@ -31,6 +31,13 @@ const MECHANISM_HP := 420.0
 
 var maze: TrenchMaze
 var player: FpsPlayer
+## (the war) Whose gun: &"dark" (theirs), &"light" (ours), or none (the old
+## Front: it fires at the player only). With a side its rounds that find a
+## man of the other side hit him (Clown.hit, the gore and the ragdoll as
+## the player's rounds do); a man of its own side in the way stops the round
+## and is not hurt (FrontWar points it; it never aims at its own).
+var side: StringName = &""
+var hits_on_men := 0                         ## tests
 var facing := Vector3.FORWARD                ## straight ahead, horizontal
 var gun: MountedGun
 var gunner: Clown
@@ -263,14 +270,17 @@ var _aim_at := Vector3.ZERO
 var _engage_left := 0
 var _engage_at := Vector3.ZERO
 var engaged := 0                     ## bursts fired on the director's word
+var _engage_war := false              ## the current engagement is FrontWar's
 
 
 ## (M9) Work over `at` with `n` bursts, when idle and the point is in the arc
 ## and in range. The player seen puts a stop to it (TRACK wins). Returns false
 ## when the gun cannot: silent, busy with him, or the point out of its reach.
-func engage(at: Vector3, n: int) -> bool:
-	if not alive() or state != State.IDLE or _engage_left > 0:
+func engage(at: Vector3, n: int, by_war := false) -> bool:
+	# (the war) FrontWar's work over a man gives way to the director's word
+	if not alive() or state != State.IDLE or (_engage_left > 0 and (by_war or not _engage_war)):
 		return false
+	_engage_war = by_war
 	if not _in_arc(at) or global_position.distance_to(at) > RANGE:
 		return false
 	_engage_at = at
@@ -309,8 +319,11 @@ func _round() -> void:
 	# the gun will not swing past its traverse or dip below its elevation
 	dir = _clamp_to_arc(dir)
 	var to := from + dir * RANGE
-	var q := PhysicsRayQueryParameters3D.create(from, to, FpsPlayer.LAYER_WORLD | (1 << 1))
-	q.exclude = [gun.get_rid()]
+	var q := PhysicsRayQueryParameters3D.create(from, to, FpsPlayer.LAYER_WORLD | (1 << 1) | (ClownRagdoll.LAYER_RAGDOLL if self.side != &"" else 0))
+	var ex: Array[RID] = [gun.get_rid()]
+	if self.side != &"" and gunner and is_instance_valid(gunner):
+		ex.append_array(gunner.hitbox_rids())
+	q.exclude = ex
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var end := to
 	if not hit.is_empty():
@@ -321,6 +334,15 @@ func _round() -> void:
 			var d := from.distance_to(hit.position)
 			var dmg := lerpf(DAMAGE.x, DAMAGE.y, clampf((d - 40.0) / (RANGE - 40.0), 0.0, 1.0))
 			player.take_damage(dmg, dir)
+		elif c is PhysicalBone3D and (c as Node).has_meta(&"clown"):
+			# (the war) a man: of the other side (dead or alive) he takes it
+			var man := (c as Node).get_meta(&"clown") as Clown
+			if man and man.side != self.side:
+				hits_on_men += 1
+				_men_ids += 1
+				man.hit({collider = c, position = hit.position, direction = dir, damage = 55.0, impulse = 14.0,
+					react = 55.0, heavy = false, can_dismember = false, shot_id = _men_ids, blood = 1.0,
+					dist = from.distance_to(hit.position), weapon = "Maxim", shooter = gunner if is_instance_valid(gunner) else null})
 		else:
 			Impacts.bullet(hit, dir, {name = "Maxim", damage = 60.0}, 1.6)
 	# a round that goes close past him
@@ -350,6 +372,9 @@ func _round() -> void:
 	if rounds_fired % 3 == 0:
 		gun._tracer(from, end)
 	fired.emit(from, end)
+
+
+static var _men_ids := 2000000
 
 
 func _sees_target_cheap() -> bool:

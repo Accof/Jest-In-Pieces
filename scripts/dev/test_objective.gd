@@ -214,7 +214,13 @@ func _survival() -> void:
 	var gunners: int = game.clowns.filter(func(c: Clown) -> bool: return c.has_meta(&"mg_gunner")).size()
 	# the enemy count is what it was: mini(int(mini(4 + 3 * 2, 18) * 1.5), 26) = 15, plus an
 	# officer if none rolled, plus (M6) a gunner on each of the Front's machine guns
-	_check(n - gunners >= 15 and n - gunners <= 16 and gunners == FrontThreats.NESTS, "%d enemies (15 as before, 16 with the guaranteed officer, + %d MG gunners)" % [n, gunners])
+	# (experimental/battle) plus the war's men: both garrisons and the light's own gun
+	var war_men := 0
+	var war_guns := 0
+	if game.front_war:
+		war_men = int(game.front_war.put_in.light + game.front_war.put_in.dark) - game.front_war.light_nests.size()
+		war_guns = game.front_war.light_nests.size()
+	_check(n - gunners - war_men >= 15 and n - gunners - war_men <= 16 and gunners == FrontThreats.NESTS + war_guns, "%d enemies (15 as before, 16 with the guaranteed officer, + %d MG gunners, + %d the war's)" % [n, gunners, war_men])
 	_check(game.clowns.any(func(c: Clown) -> bool: return c is Zornhauptmann), "an officer among them")
 	_check(game.remaining == n, "remaining still counts them (%d)" % game.remaining)
 	_check(game.battle == null, "no legacy battle on the Front (its director is Milestones 6-9)")

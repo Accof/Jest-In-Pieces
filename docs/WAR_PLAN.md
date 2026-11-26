@@ -18,6 +18,12 @@ looking odd. I'm considering pitting them against the darker."*
   side unless the player is close (12 m), has shot at or near him in the last
   10 s, or is the only enemy he can see. Then the player is the priority.
 - **Branch:** `experimental/battle`.
+- **The armies (26 Nov, "option 1 for now, I'll add more white variants
+  later"):** the light army is ordinary troops - light WitzSoldats only, every
+  role by kit and job (riflemen, clubmen, a Maxim crew); the dark army is
+  dark WitzSoldats plus every special (officer, Rattlejack, Klappersoldat,
+  trench clowns). A light variant of a special can join the light side later:
+  set its `side` to `&"light"` where it is spawned.
 
 ## Phases (one at a time, each on his word)
 
@@ -29,6 +35,7 @@ looking odd. I'm considering pitting them against the darker."*
 2. **A real exchange of fire** — riflemen on each fire step shoot at real men
    on the opposite parapet; machine guns sweep No Man's Land; the men in No
    Man's Land belong to a side; men die on both sides all the time.
+   **Built 26 Nov** (below).
 3. **Attacks** — one side goes over the top in waves; the other side's
    rifles and MG cut them down; survivors reach the wire and the trench;
    counter-attacks; the front sways.
@@ -59,3 +66,47 @@ looking odd. I'm considering pitting them against the darker."*
 - `alerted` (the director's "player seen") only when the foe is the player.
 - `near_miss(..., by_player)`: the player's rounds make him the threat.
 - `scenes/test_sides.tscn`: 8 checks.
+
+## Phase 2 as built (26 Nov)
+
+- **Who's who** (`game.gd`): on the Front with the war on, a man spawned in
+  our network is a light WitzSoldat (rifle or club); in theirs, as before
+  but WitzSoldats dark and every special `side = dark`; the officer is put
+  in their network; their Maxim gunners dark. `FrontWar.side_at()`: our side
+  of the middle of No Man's Land is light. The director's spawns take the
+  side of where they are put (`spawn_soldier_side`, `_soldier_for`).
+- **`FrontWar`** (`scripts/world/front/front_war.gd`): `GARRISON` 7
+  riflemen a side on FRONTLINE duty on their fire steps, 3.5 m apart; a dead
+  man's place taken again after 14-32 s at a fire step the player cannot
+  see (`POOL` 36 a side a floor); the light's own Maxim on our parapet
+  (`LIGHT_NESTS` 1, `FrontThreats.nest_sites(false, rng)`); every gun with a
+  side, when idle, `engage()`s a man of the other side it has a line to.
+  `step_post()`: the real top of the Front's fire step (the director's spot
+  is 0.45 m back on the slope - eye under the lip).
+- **The fire step** (`BattleDuty` FRONTLINE): a man with a side picks the
+  nearest of the other side with a clear line from his eye (1.76 m: the
+  WitzSoldat's eyes) in his 60° cone within 140 m and fires real rounds
+  (`ClownBrain.shoot_soldier`): chance 0.55 less 0.0045/m (least 0.1), times
+  0.25-1 by the mist (it does not stop the shot - he knows where their line
+  is - it makes a hit rarer; a flare lifts it). A miss near the man makes
+  him duck. No one in view: the old cosmetic shot out at the field.
+- **The lines hold** (`ClownBrain`): a man on a duty takes up a fight with
+  the other side only inside `DUTY_ENGAGE` 30 m; hit or near-missed from
+  further off by the other side (a rifle, a gun, a shell) he keeps his head
+  down and does not leave the trench (`hit_by_player` marks the player's
+  own rounds).
+- **The guns** (`FrontMg.side`): their rays find men; a man of the other
+  side (alive or dead) takes the round (55); its own side is not hurt.
+- `NO_WAR=1` (or the maze knob `war=false`): the Front as it was.
+- `scenes/test_war.tscn [-- seconds=N]`: 14 checks. 120 s at seed 1916:
+  light 84 / dark 112 rounds at men, 8 hits, 7 men killed by the other
+  side's fire, 7 refills, 136 gun bursts on men, none strayed, no friendly
+  hits.
+
+### Known (Phase 2)
+- The light die faster (7 to 1 in that run): the dark's fire steps sit
+  higher in the ground (their eyes see more) and they have two Maxims to the
+  light's one. The dark are meant to be the harder side; balance is Phase 5.
+- The Front's mist hides ~everything at 100 m (visibility ~0.00), so the
+  exchange is slow attrition by design; the attacks (Phase 3) are where the
+  killing is.

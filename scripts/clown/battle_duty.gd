@@ -253,7 +253,81 @@ func _frontline(delta: float) -> void:
 
 
 func _pick_target() -> void:
-	_aim_at = post + Vector3(randf_range(-18.0, 18.0), randf_range(1.6, 2.6), -randf_range(45.0, 95.0))
+	_target = null
+	if clown.side != &"":
+		_target = _enemy_in_view()
+		if _target != null:
+			_aim_at = _target_point(_target)
+			return
+	# (the old floors, or nobody of theirs showing) a shot out at No Man's
+	# Land: toward the front this post faces (the Front's war has fire
+	# steps facing both ways)
+	var out := Vector3(face.x, 0, face.z).normalized() if face.length() > 0.1 else Vector3.FORWARD
+	var across := out.cross(Vector3.UP)
+	_aim_at = post + across * randf_range(-18.0, 18.0) + Vector3.UP * randf_range(1.6, 2.6) + out * randf_range(45.0, 95.0)
+
+
+# --- the war (experimental/battle, Phase 2) -------------------------------------
+## A FRONTLINE man of a side shoots at real men of the other side: the
+## nearest few he could see from up on the step (a line from his eye to
+## their head, in his forward cone, through the fog), a real round (a ray
+## against the hitboxes, ClownBrain.shoot_soldier) when he fires. His chance
+## falls with the range; a miss goes on and lands (and makes the man duck).
+const WAR_RANGE := 140.0
+const WAR_CONE := 60.0                     ## degrees either side of his front
+const WAR_CHANCE := Vector3(0.55, 0.0045, 0.1)    ## at 0 m, lost per metre, the least
+const WAR_FOG := 0.25                      ## the chance's factor in mist he cannot see through
+var _fog_vis := 1.0
+var war_shots := 0                         ## tests: real rounds at men
+var war_hits := 0
+var _target: Clown = null
+
+
+func _target_point(c: Clown) -> Vector3:
+	var head := c.bone_body(&"Neck")
+	if head and c.crouch_amount < 0.5:
+		return head.global_position
+	var chest := c.bone_body(&"Chest")
+	return chest.global_position if chest else c.global_position + Vector3.UP * 1.3
+
+
+## His eye up on the step: the WitzSoldat stands 1.93 m to the helmet top,
+## his eyes ~1.76 m up (1.6 put them under the churned field's knee-high
+## lumps: nothing over there could be seen).
+const WAR_EYE := 1.76
+
+
+func _enemy_in_view() -> Clown:
+	var eye := clown.global_position + Vector3.UP * WAR_EYE
+	var fwd := Vector3(face.x, 0, face.z).normalized()
+	var near: Array = []
+	for n in get_tree().get_nodes_in_group(Clown.side_group(Clown.other_side(clown.side))):
+		var c := n as Clown
+		if c == null or c.dead or not c.is_inside_tree():
+			continue
+		var to := c.global_position - post
+		var d := to.length()
+		if d > WAR_RANGE or d < 2.0:
+			continue
+		if fwd.dot(Vector3(to.x, 0, to.z).normalized()) < cos(deg_to_rad(WAR_CONE)):
+			continue
+		near.append([d, c])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	# (the mist) it does not stop him firing at the line over there - he
+	# knows where it is, he fires at the heads and the flashes - it makes a
+	# hit far less likely (WAR_FOG: the chance at no visibility at all)
+	var fog := get_tree().get_first_node_in_group(&"fog")
+	var checked := 0
+	for e: Array in near:
+		if checked >= 4:
+			break
+		checked += 1
+		var c: Clown = e[1]
+		var at := _target_point(c)
+		if brain._clear(eye, at):
+			_fog_vis = fog.visibility(eye, at) if fog and fog.has_method("visibility") else 1.0
+			return c
+	return null
 
 
 func _fire() -> void:
@@ -273,6 +347,25 @@ func _one_round() -> void:
 		return
 	var from := clown.muzzle_position()
 	clown.fired()
+	if _target != null and is_instance_valid(_target) and not _target.dead:
+		# (the war) a real round at a real man
+		war_shots += 1
+		var at := _target_point(_target)
+		var d := from.distance_to(at)
+		var chance := clampf(WAR_CHANCE.x - d * WAR_CHANCE.y, WAR_CHANCE.z, WAR_CHANCE.x) * lerpf(WAR_FOG, 1.0, clampf(_fog_vis, 0.0, 1.0))
+		var aim := at
+		if randf() >= chance:
+			aim = at + Vector3(randf_range(-0.9, 0.9), randf_range(-0.5, 0.7), randf_range(-0.9, 0.9)) * clampf(d / 40.0, 0.6, 2.0)
+		if brain.shoot_soldier(_target, from, aim, ClownBrain.SOLDIER_ROUND):
+			war_hits += 1
+		else:
+			var tb := _target.get_node_or_null("Brain") as ClownBrain
+			if tb and aim.distance_to(at) < 2.5:
+				tb.near_miss(from, aim.distance_to(at) * 0.5, aim)
+		brain._tracer(from, from + (aim - from).normalized() * (d + 3.0))
+		if randf() < 0.35:
+			_pick_target()                     # another face over there, or the same
+		return
 	var spread := Vector3(randf_range(-1.5, 1.5), randf_range(-0.5, 0.8), 0)
 	brain._tracer(from, from + (_aim_at + spread - from).normalized() * 60.0)
 

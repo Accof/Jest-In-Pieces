@@ -122,6 +122,8 @@ const BODIES := {
 ## Who fired the round that hit him last: a Clown of the other side, or null
 ## (the player, a blast, the world).
 var last_shooter: Node = null
+## The last hit was the player's round.
+var hit_by_player := false
 static var friendly_hits := 0          ## tests: rounds from a man of one's own side
 
 
@@ -322,8 +324,12 @@ func hit(info: Dictionary) -> void:
 	var pb := info.collider as PhysicalBone3D
 	if pb == null:
 		return
-	last_shooter = info.get("shooter", null)
-	if last_shooter is Clown and side != &"" and (last_shooter as Clown).side == side:
+	var sh: Variant = info.get("shooter", null)
+	last_shooter = sh if sh != null and is_instance_valid(sh) else null
+	# the player's own rounds (his weapons give a shot_id and no shooter; a
+	# blast, a shell, the world's own do not count as him)
+	hit_by_player = sh == null and info.has("shot_id") and not info.get("blast", false) and not info.get("shell", false)
+	if last_shooter != null and last_shooter is Clown and side != &"" and (last_shooter as Clown).side == side:
 		friendly_hits += 1
 	if bleeding_out:
 		_throat_hit(info)

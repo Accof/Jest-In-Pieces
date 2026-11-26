@@ -296,11 +296,19 @@ func next_floor() -> void:
 	# A table or two in the side rooms with some of them sat round it.
 	var seated := _place_tables(soldier_share) if not outdoor else 0
 	_clear_drums.call_deferred()
+	# (experimental/battle, the war) on the Front two armies: the light
+	# WitzSoldats hold our network - every man of them a WitzSoldat, rifle or
+	# club (no light officer, gunner or clockwork man yet: Andrew will add
+	# white variants later); the dark hold theirs, with every special.
+	war = maze is FrontMaze and FrontWar.enabled_for(maze as FrontMaze)
 	for i in maxi(count - seated, 0):
 		var cell: Vector2i = cells[rng.randi() % cells.size()]
 		var c: Clown
 		var roll := rng.randf()
-		if roll < klapper_share:
+		var sd: StringName = FrontWar.side_at(maze as FrontMaze, maze.cell_center(cell)) if war else &""
+		if sd == &"light":
+			c = _spawn_clown(true, false, "witzsoldat", sd)
+		elif roll < klapper_share:
 			c = spawn_klapper()
 		elif roll < klapper_share + rattle_share:
 			c = spawn_rattlejack()
@@ -308,7 +316,9 @@ func next_floor() -> void:
 			c = spawn_zornhauptmann()
 		else:
 			var soldier := rng.randf() < soldier_share
-			c = _spawn_clown(soldier, not soldier and rng.randf() < gun_share)
+			c = _spawn_clown(soldier, not soldier and rng.randf() < gun_share, "witzsoldat_dark" if sd == &"dark" and soldier else "", sd)
+		if sd != &"" and c.side == &"":
+			c.side = sd
 		c.global_position = maze.cell_center(cell) + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8)) * maze.scale()
 		c.global_position.y = maze.floor_height(c.global_position)
 		c.rotation.y = rng.randf() * TAU
@@ -316,6 +326,12 @@ func next_floor() -> void:
 		# a trench has an officer
 		var z := spawn_zornhauptmann()
 		var zc: Vector2i = cells[rng.randi() % cells.size()]
+		if war:
+			# (the war) the officer is theirs: a cell of their network
+			var theirs: Array = cells.filter(func(cc: Vector2i) -> bool: return FrontWar.side_at(maze as FrontMaze, maze.cell_center(cc)) == &"dark")
+			if not theirs.is_empty():
+				zc = theirs[rng.randi() % theirs.size()]
+			z.side = &"dark"
 		z.global_position = maze.cell_center(zc)
 	battle = null
 	threats = null
@@ -327,7 +343,8 @@ func next_floor() -> void:
 		threats.name = "Threats"
 		_world.add_child(threats)
 		threats.setup(maze as FrontMaze, player, rng.randi(), func() -> Clown:
-			var g := _spawn_clown(true, false)
+			# their guns: their men
+			var g := _spawn_clown(true, false, "witzsoldat_dark" if war else "", &"dark" if war else &"")
 			if not g.has_rifle:
 				g.give_rifle()
 			return g)
@@ -342,6 +359,22 @@ func next_floor() -> void:
 			return g)
 		for mg in threats.nests:
 			mg.fired.connect(func(from: Vector3, _to: Vector3) -> void: director.note("mg_round", from, 1.0))
+		front_war = null
+		if war:
+			director.spawn_soldier_side = func(sd_: StringName) -> Clown:
+				var g := _spawn_clown(true, false, "witzsoldat" if sd_ == &"light" else "witzsoldat_dark", sd_)
+				if not g.has_rifle:
+					g.give_rifle()
+				return g
+			for mg in threats.nests:
+				mg.side = &"dark"
+				if mg.gunner:
+					mg.gunner.side = &"dark"
+			# the war itself: both fire trenches manned, the guns on real men
+			front_war = FrontWar.new()
+			front_war.name = "War"
+			_world.add_child(front_war)
+			front_war.setup(maze as FrontMaze, player, self, director, threats, rng.seed + 60606)
 	if outdoor and not (maze is FrontMaze):
 		# the battle going on round you: the soldiers at their posts, the enemy
 		# over there. (The Front gets its battlefield director in Milestones
@@ -370,11 +403,20 @@ func next_floor() -> void:
 		print("Drowned Front (%s crossing): %d x %d cells, %d m of No Man's Land between the fire trenches, route %d cells, built in %s ms" % [FrontVariant.NAMES[maze.variant], maze.w, maze.d, int((maze.our_row0 + TrenchMaze.FIRE_ROW - (maze.their_row0 + TrenchMaze.GRID_D - 1 - TrenchMaze.FIRE_ROW)) * maze.cell), maze.route.size(), str(maze.timing)])
 
 
-func _spawn_clown(soldier: bool, gun: bool) -> Clown:
+## (experimental/battle) the Front's war is on this floor.
+var war := false
+var front_war: FrontWar = null
+
+
+## `look`: a WitzSoldat's look ("" at random); `side_`: his army in the
+## Front's war (&"" none).
+func _spawn_clown(soldier: bool, gun: bool, look := "", side_ := &"") -> Clown:
 	var c := Clown.new()
 	c.max_health = 100.0 * (1.0 + 0.1 * (floor_number - 1))
 	if soldier:
 		c.body = "witzsoldat"
+		c.look = look
+	c.side = side_
 	_world.add_child(c)
 	# one WitzSoldat in four leaves the rifle behind and comes at you with a club;
 	# the trench clown always carries one, unless he is one of the few with a pistol

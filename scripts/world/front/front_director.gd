@@ -73,6 +73,16 @@ var _found_bodies := {}
 var verbose := OS.get_cmdline_user_args().has("director_log")   ## print the log as it is written
 var auto_events := true               ## the tick picks events itself (tests turn it off and call run_event)
 var spawn_soldier: Callable           ## Game's: a WitzSoldat with a rifle, in the world and in game.clowns
+## (the war) Game's, when the Front's war is on: a WitzSoldat of a side (the
+## light or the dark, by where he is put) - takes the side.
+var spawn_soldier_side: Callable
+
+
+## A soldier for `at`: of the side whose ground it is, in the war.
+func _soldier_for(at: Vector3) -> Clown:
+	if spawn_soldier_side.is_valid():
+		return spawn_soldier_side.call(FrontWar.side_at(maze, at))
+	return spawn_soldier.call()
 var active: Array = []                ## {name, soldiers: Array[Clown], duties, born, point, cosmetic}
 var events_run := {}                  ## name -> times
 const CATALOGUE := {
@@ -550,7 +560,7 @@ func _remove_soldier(c: Clown) -> void:
 ## A WitzSoldat put at `at`, facing `face`, with duty `d` (attached as the
 ## legacy battle does it), out of the player's sight.
 func _make_man(at: Vector3, face: Vector3, d: BattleDuty) -> Clown:
-	var c: Clown = spawn_soldier.call()
+	var c: Clown = _soldier_for(at)
 	if c == null:
 		return null
 	if not c.has_rifle:
@@ -1003,7 +1013,7 @@ func _ev_aftermath(n: int) -> Dictionary:
 	for i in 2:
 		if corpses.size() >= CORPSE_CAP:
 			break
-		var c: Clown = spawn_soldier.call()
+		var c: Clown = _soldier_for(at)
 		if c == null:
 			break
 		if "clowns" in game:
@@ -1244,7 +1254,7 @@ func overlay_text() -> String:
 		+ "events: %s\n" % _events_text()
 		+ "region: %s  muffle %.2f  foreground %.2f  voices %d   crossing: %s\n" % [Sector.keys()[sector_of(player.global_position)] if is_instance_valid(player) else "-", region_muffle, region_foreground, voices_played, str(maze.knobs.get("name", "base"))]
 		+ "frame %.1f ms   fps %d   exit %s   points %d\n" % [_frame_ms, Engine.get_frames_per_second(), exit_state, points.size()]
-		+ "F3 overlay  F4 director on/off  F5 force the next event")
+		+ "F3 overlay  F4 director on/off  F5 force the next event  F6 a flare (flare crossing)")
 
 
 func _events_text() -> String:
@@ -1311,6 +1321,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_log("toggle", "director %s" % ("on" if enabled else "off"))
 		elif event.keycode == KEY_F5:
 			force_event()
+		elif event.keycode == KEY_F6:
+			# (M11) a flare now - on the flare crossing, where there are flares
+			if "threats" in game and game.threats != null and game.threats.flares != null:
+				game.threats.flares.launch_now()
+				_log("forced", "flare launched")
+			else:
+				_log("forced", "no flares on this crossing (run with variant=flare)")
 
 
 ## Development: place the next event now - the gap and the cooldowns waived,

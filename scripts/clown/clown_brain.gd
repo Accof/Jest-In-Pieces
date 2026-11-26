@@ -101,6 +101,11 @@ const PLAYER_CLOSE := 12.0
 ## How often he looks round for who to fight (s), and how far.
 const FOE_EVERY := Vector2(0.35, 0.55)
 const FOE_RANGE := 80.0
+## (Phase 2) A man on a duty (a fire step, a guard post) takes up a fight
+## with the other side only inside this: further off they are his rifle's
+## business from his post (BattleDuty), not a reason to leave the trench and
+## go after them across No Man's Land. The lines hold.
+const DUTY_ENGAGE := 30.0
 ## The nearest few of the other side he checks for a line of sight each look.
 const FOE_LOOKS := 3
 ## A rifle round into a man (his gun_damage is set against the player's
@@ -225,7 +230,7 @@ func _ready() -> void:
 
 # --- awareness ------------------------------------------------------------------
 ## Become aware of the player. `where` is the best guess at their position.
-func alert(where: Vector3, startled: bool = true, firsthand: bool = true) -> void:
+func alert(where: Vector3, startled: bool = true, firsthand: bool = true, about_player := true) -> void:
 	_last_known = where
 	# heard or told: it knows where to go, not where the player is now (it
 	# hunts "blind" to that spot until it sees them for itself)
@@ -238,7 +243,7 @@ func alert(where: Vector3, startled: bool = true, firsthand: bool = true) -> voi
 			_cover_cooldown = 0.0
 		if startled:
 			_react = randf_range(0.25, 0.6)
-		if foe == player:
+		if foe == player and about_player:
 			alerted.emit(where, firsthand)     # (sides) the director hears only about the player
 
 
@@ -256,10 +261,25 @@ func hear(where: Vector3, extra_cells: int = 0) -> void:
 ## This clown was shot: it knows, and so does any clown close enough to see it happen.
 func _on_hurt(_c: Clown) -> void:
 	# (sides) who fired: a man of the other side, or the player
-	var by: Node = clown.last_shooter
-	if by != null and is_instance_valid(by) and by is Clown and not (by as Clown).dead and clown.side != &"" and (by as Clown).side != clown.side:
+	var by: Variant = clown.last_shooter      # (may since have been freed: not a typed var)
+	if clown.side != &"" and not clown.hit_by_player and not (by != null and is_instance_valid(by) and by is Clown and clown.global_position.distance_to((by as Clown).global_position) <= DUTY_ENGAGE):
+		# (Phase 2) hit from across the field (a rifle over there, their gun,
+		# a shell): he takes it and keeps his head down; he does not leave the
+		# line to go after it
+		if weighty:
+			suppression = minf(suppression + 0.5, 1.5)
+			if _aim_t > 0.0:
+				_aim_t = minf(_aim_t, aim_time * 0.3)
+		return
+	var by_man := by != null and is_instance_valid(by) and by is Clown and clown.side != &"" and (by as Clown).side != clown.side
+	if by_man and (by as Clown).dead:
+		# shot by a man of theirs who has died since: nobody to go after
+		if weighty:
+			suppression = minf(suppression + 0.5, 1.5)
+		return
+	if by_man:
 		_set_foe(by as Clown)
-	elif by == null:
+	elif clown.hit_by_player:
 		player_threat = PLAYER_THREAT_TIME
 		if clown.side != &"" and player:
 			_set_foe(player)
@@ -269,8 +289,9 @@ func _on_hurt(_c: Clown) -> void:
 		suppression = minf(suppression + 0.5, 1.5)
 		if _aim_t > 0.0:
 			_aim_t = minf(_aim_t, aim_time * 0.3)      # knocked off his aim
+	var about_player := foe == player
 	if not clown.dead:
-		alert(foe.global_position, false)
+		alert(foe.global_position, false, true, about_player)
 	for o in others:
 		if not is_instance_valid(o) or o == clown or o.dead:
 			continue
@@ -278,7 +299,7 @@ func _on_hurt(_c: Clown) -> void:
 		if b == null or b.mind == Mind.HUNT:
 			continue
 		if o.global_position.distance_to(clown.global_position) <= witness_range and _clear(o.global_position + Vector3.UP * 1.5, clown.global_position + Vector3.UP * 1.0):
-			b.alert(foe.global_position)
+			b.alert(foe.global_position, true, true, about_player)
 
 
 func _can_see_player() -> bool:
@@ -1251,7 +1272,9 @@ func near_miss(from: Vector3, closest: float, passed := Vector3.INF, by_player :
 	clown.flinch_away(away.normalized(), 0.25 + 0.3 * power)
 	if _aim_t > 0.0:
 		_aim_t = minf(_aim_t, aim_time * 0.4)
-	if mind != Mind.HUNT and foe:
+	if clown.side != &"" and not by_player and from.distance_to(clown.global_position) > DUTY_ENGAGE:
+		pass                                     # (Phase 2) the other side's fire from over there: heads down, the line holds
+	elif mind != Mind.HUNT and foe:
 		alert(from, true, false)                 # he knows which way it came from, not where you are
 	elif use_cover and _cover_state == 0 and suppression > 0.7 and _cover_cooldown <= 0.0 and foe and clown.global_position.distance_to(foe.global_position) > 4.5:
 		_find_cover()
@@ -1694,6 +1717,7 @@ func _choose_foe(delta: float) -> void:
 		return
 	_foe_t = randf_range(FOE_EVERY.x, FOE_EVERY.y)
 	var here := clown.global_position
+	var reach := DUTY_ENGAGE if duty != null and mind != Mind.HUNT else FOE_RANGE
 	# the player first, if he has made himself the threat
 	var pl_ok := _foe_ok(player)
 	var pl_d := here.distance_to(player.global_position) if pl_ok else INF
@@ -1709,7 +1733,7 @@ func _choose_foe(delta: float) -> void:
 		if c == null or c.dead or not c.is_inside_tree():
 			continue
 		var d := here.distance_squared_to(c.global_position)
-		if d < FOE_RANGE * FOE_RANGE:
+		if d < reach * reach:
 			near.append([d, c])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	# keep fighting the one he has while he can still see him
