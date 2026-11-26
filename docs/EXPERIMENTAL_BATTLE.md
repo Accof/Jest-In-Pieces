@@ -173,3 +173,24 @@ going off beside your head.
   in the call. (The takes themselves were checked: every one reaches its
   full bang within 10 ms; `--attack` in the import trims each to start 2 ms
   before it anyway.)
+
+## 26 Nov (later): shots skipping; gore sounds; ragdolls
+
+- **"Some shots still skip"** (revolver, shotgun). Recorded the real mix
+  in-game (`scenes/rec_shots.tscn`, a recorder on the master bus, real time)
+  and in an empty scene: through Godot's `AudioStreamRandomizer` about half
+  the shots played a 20 ms blip and then near silence (-36 dB against a
+  -6 dB bang); the same take played directly was whole every time.
+  SfxSynth no longer uses the randomizer: it picks the take itself (never the
+  same twice running, its own RNG) and adds the pitch/level wobble in
+  `play()`/`play_local()`. Measured after: 16/16 isolated shots and 10/10
+  in-game shots whole (-4 to -8 dB). `SfxSynth.streams(name)` lists every
+  take (test_trench_level's sound checks use it).
+- The build numbered appended takes `_9`, `_10` (it counted `.import`
+  files), so only 2 of the 4 revolver/shotgun takes ever loaded. Fixed.
+- **Gore sound**: `flesh_hit` only on headshots (the `Neck` zone, as the
+  blood's head tier), 4 dB quieter.
+- **Ragdolls**: unchanged by this branch. Against main, the only ragdoll /
+  clown changes are sound calls (bone-crack name in marionette.gd, the hit
+  thud in clown.gd, the far rifle in battle_duty.gd) and the explosion's
+  earth/clods/sound; no forces, joints or death code.

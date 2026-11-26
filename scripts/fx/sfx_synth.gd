@@ -13,9 +13,13 @@ static var _cache := {}
 ## (experimental/battle, 25 Nov 2026) Real recordings: res://audio/sfx/
 ## holds takes cut from CC0 / CC BY packs (tools/build_sfx.sh; every source
 ## and licence in docs/SOUND_CREDITS.md) as <name>_1.ogg, <name>_2.ogg ...
-## or a single <name>.ogg. Several takes play through an AudioStreamRandomizer:
-## a different take and a slightly different pitch and level every time, so
+## or a single <name>.ogg. With several takes each play is a different take
+## (never the same twice running) at a slightly different pitch and level, so
 ## the 200th rifle shot of a fight is not the same sound as the first.
+## (26 Nov) Not through an AudioStreamRandomizer: with these OGG takes it
+## played about half the shots as a 20 ms blip and then near silence
+## (measured: -6 dB bangs vs -36 dB), Andrew's "shots skip". The take is
+## picked here, from SfxSynth's own RNG (the game's randf untouched).
 ## RECORDINGS=0 in the environment plays the old placeholders (A/B).
 const SFX_DIR := "res://audio/sfx/"
 static var use_recordings := OS.get_environment("RECORDINGS") != "0"
@@ -34,11 +38,18 @@ const VARY := {"mg_shot": [0.05, 1.5], "scream": [0.06, 2.0], "fs_mud": [0.1, 3.
 ## res://art/zornhauptmann/sfx/, else the synthesised placeholder, else its
 ## ALIAS (null if nothing).
 static func stream(name: String) -> AudioStream:
+	if _takes.has(name):
+		return _pick(name)
 	if _cache.has(name):
 		return _cache[name]
 	var s: AudioStream = null
 	if use_recordings:
-		s = _recorded(name)
+		var t := _load_takes(name)
+		if t.size() > 1:
+			_takes[name] = t
+			return _pick(name)
+		if t.size() == 1:
+			s = t[0]
 	var path := "res://art/zornhauptmann/sfx/%s.wav" % name
 	if s == null and ResourceLoader.exists(path):
 		s = load(path)
@@ -50,39 +61,57 @@ static func stream(name: String) -> AudioStream:
 	return s
 
 
-## The takes of `name` in res://audio/sfx/, or null.
-static func _recorded(name: String) -> AudioStream:
-	var takes: Array[AudioStream] = []
+static var _takes := {}            # name -> Array of takes (more than one)
+static var _last_take := {}        # name -> index of the take played last
+static var _rng := RandomNumberGenerator.new()
+
+
+## The takes of `name` in res://audio/sfx/ (empty if none).
+static func _load_takes(name: String) -> Array:
+	var takes: Array = []
 	if ResourceLoader.exists(SFX_DIR + name + ".ogg"):
 		takes.append(load(SFX_DIR + name + ".ogg"))
 	var i := 1
 	while ResourceLoader.exists("%s%s_%d.ogg" % [SFX_DIR, name, i]):
 		takes.append(load("%s%s_%d.ogg" % [SFX_DIR, name, i]))
 		i += 1
-	if takes.is_empty():
-		return null
 	if name in LOOPS:
 		for t in takes:
 			if t is AudioStreamOggVorbis:
 				(t as AudioStreamOggVorbis).loop = true
-	if takes.size() == 1:
-		return takes[0]
-	var r := AudioStreamRandomizer.new()
-	r.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	return takes
+
+
+## One of `name`'s takes, not the one played last.
+static func _pick(name: String) -> AudioStream:
+	var t: Array = _takes[name]
+	var last: int = _last_take.get(name, -1)
+	var i := _rng.randi() % t.size()
+	if i == last:
+		i = (i + 1 + _rng.randi() % (t.size() - 1)) % t.size()
+	_last_take[name] = i
+	return t[i]
+
+
+## Every stream `name` can play as (tests: is this player playing `name`?).
+static func streams(name: String) -> Array:
+	stream(name)
+	if _takes.has(name):
+		return _takes[name]
+	return [_cache[name]] if _cache.get(name) != null else []
+
+
+## How a take of `name` wanders each time: [pitch factor, dB offset].
+static func _vary(name: String) -> Vector2:
+	if not _takes.has(name):
+		return Vector2(1.0, 0.0)
 	var v: Array = VARY.get(name, [0.03, 1.0])
-	r.random_pitch = 1.0 + float(v[0])
-	r.random_volume_offset_db = float(v[1])
-	for t in takes:
-		r.add_stream(-1, t)
-	return r
+	return Vector2(1.0 + _rng.randf_range(-1.0, 1.0) * float(v[0]), _rng.randf_range(-1.0, 1.0) * float(v[1]))
 
 
 ## How many recorded takes `name` has (tests, the credits check).
 static func takes(name: String) -> int:
-	var s := _recorded(name)
-	if s == null:
-		return 0
-	return (s as AudioStreamRandomizer).streams_count if s is AudioStreamRandomizer else 1
+	return _load_takes(name).size() if use_recordings else 0
 
 
 ## Play `name` once at `at` (world); the player frees itself.
@@ -97,14 +126,15 @@ static func play(parent: Node, name: String, at: Vector3, db := 0.0, pitch := 1.
 	p.unit_size = unit
 	p.max_distance = max_dist
 	air(p)
-	p.volume_db = db
-	p.pitch_scale = pitch * randf_range(0.96, 1.04)
+	var v := _vary(name)
+	p.volume_db = db + v.y
+	p.pitch_scale = pitch * randf_range(0.96, 1.04) * v.x
 	parent.add_child(p)
 	p.global_position = at
 	p.finished.connect(p.queue_free)
 	p.play()
 	var wr: WeakRef = weakref(p)
-	var length := stream.get_length() if stream.get_length() > 0.0 else 6.0     # a randomizer reports 0
+	var length := stream.get_length() if stream.get_length() > 0.0 else 6.0
 	parent.get_tree().create_timer(length / maxf(p.pitch_scale, 0.1) + 0.5).timeout.connect(func() -> void:
 		var node: Variant = wr.get_ref()
 		if node:
@@ -124,8 +154,9 @@ static func play_local(parent: Node, name: String, db := 0.0, pitch := 1.0) -> v
 		return
 	var p := AudioStreamPlayer.new()
 	p.stream = stream
-	p.volume_db = db
-	p.pitch_scale = pitch * randf_range(0.96, 1.04)
+	var v := _vary(name)
+	p.volume_db = db + v.y
+	p.pitch_scale = pitch * randf_range(0.96, 1.04) * v.x
 	parent.add_child(p)
 	p.finished.connect(p.queue_free)
 	p.play()

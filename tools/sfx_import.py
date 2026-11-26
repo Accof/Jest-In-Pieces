@@ -225,7 +225,10 @@ def cmd_cut(a):
     ons = onsets(x, thresh_db=a.thresh, min_gap=a.gap)
     ons = ons[a.skip:]
     made = []
-    existing = sorted(f for f in os.listdir(OUT) if f.startswith(a.name + "_")) if os.path.isdir(OUT) else []
+    # takes only (not Godot's .import files: counting those numbered appended
+    # takes _9, _10 and the game, which loads _1, _2, _3 ... in order, never
+    # found them)
+    existing = sorted(f for f in os.listdir(OUT) if f.startswith(a.name + "_") and f.endswith(".ogg")) if os.path.isdir(OUT) else []
     n0 = len(existing) if a.append else 0
     for k, t in enumerate(ons[: a.max]):
         s = max(0, int((t - 0.004) * SR))

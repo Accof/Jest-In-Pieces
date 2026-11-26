@@ -806,9 +806,11 @@ func _suspense() -> void:
 	var pace := {changes = 0, lull = 0.0, surge = 0.0, flashes_lull = 0, flashes_norm = 0, t_lull = 0.0, t_norm = 0.0}
 	var snd := {steps = 0, steps_sourced = 0, calls = 0, calls_ok = 0, screams = 0, screams_out = 0, rattles = 0}
 	var fs := ["fs_mud", "fs_wood", "fs_water", "fs_earth", "bridge_step"]
-	var fs_streams := fs.map(func(n: String) -> AudioStream: return SfxSynth.stream(n))
-	var shout := SfxSynth.stream("shout")
-	var scream := SfxSynth.stream("scream")
+	var fs_streams := []
+	for n: String in fs:
+		fs_streams.append_array(SfxSynth.streams(n))
+	var shout := SfxSynth.streams("shout")
+	var scream := SfxSynth.streams("scream")
 	for sd in [4242, 1001, 777]:
 		trench_seed = sd
 		await _new_game(3)
@@ -829,13 +831,13 @@ func _suspense() -> void:
 						if c != null and is_instance_valid(c) and Vector2(c.global_position.x - at.x, c.global_position.z - at.z).length() < 1.2:
 							snd.steps_sourced += 1
 							break
-				elif ap.stream == shout:
+				elif shout.has(ap.stream):
 					snd.calls += 1
 					for c in bt._all:
 						if is_instance_valid(c) and c.global_position.distance_to(at) < 2.0:
 							snd.calls_ok += 1
 							break
-				elif ap.stream == scream:
+				elif scream.has(ap.stream):
 					snd.screams += 1
 					if at.z < -4.0:
 						snd.screams_out += 1).call_deferred()
