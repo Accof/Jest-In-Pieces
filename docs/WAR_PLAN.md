@@ -151,3 +151,34 @@ looking odd. I'm considering pitting them against the darker."*
 - So far every wave dies at the enemy's lip (none got into the trench in the
   test). Real for 1916, but a breakthrough now and then is Phase 5's
   balance (wave size, covering fire, smoke).
+
+## 26 Nov (evening): "I didn't see any soldiers attempting to fight on no man's land"
+
+Probed (`scenes/probe_nml.tscn`: the player standing mid-field on the
+crossing route, who is near him every 10 s): nothing in the field for the
+first 75 s; the waves - 8 over the whole 64 m front, one man per 8 m in the
+mist - walked at *him*: "fighting men" 0 the whole run, "hunting me" up to
+6; the next attack 2.5 minutes later. The causes and the fixes:
+
+- **The player was every crossing man's only enemy in reach.** A man going
+  over the top (`ClownBrain.busy_with_war()`) now ignores the player unless
+  he is within 6 m (`BUSY_PLAYER_CLOSE`) or has shot at him; lets him go
+  again once he is 12 m off; and no alert can turn him on the player
+  (`alert()` guard) - shells going off by him, getting up again, a shout
+  all used to hunt `foe`, by default the player.
+- **The war's events no longer raise alerts at all**: a near miss from the
+  other side is heads down (whoever fired it is found by sight); a comrade
+  shot by the other side is not news about the player (`about_player`).
+- **Attacks sooner, bigger, nearer**: first at 20-35 s, then every 40-75 s,
+  `WAVE` 10, over a 36 m front (`FRONTAGE`) centred 12-20 m beside the
+  player when he is out in the field or at a fire trench (the fight goes
+  past him, inside what the mist lets him see; he chooses to join it),
+  anywhere otherwise; half the time both sides go over at once
+  (`BOTH_CHANCE` 0.5) and meet in the field.
+- **Shell kills are the war's** (`Clown.caught_in_blast` with "Shell"): not
+  the player's kills (they were, on the old Front too).
+- `test_war` "the player out in No Man's Land": both sides over beside him,
+  75 s: most men within 35 m at once 18, most fighting each other near him
+  at once 12-14, 19 killed by each other within 40 m, attackers hunting him
+  unprovoked from beyond 12 m: 0 (twice). Attacks now break in: 2-4 of a
+  dark wave into the light trench, 3 of a light one in one run.

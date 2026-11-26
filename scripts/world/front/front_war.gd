@@ -35,9 +35,18 @@ const TICK := 0.5
 ## line, the first ATTACK_FIRST s in, then one every ATTACK_EVERY s, the
 ## sides taking turns (each attack answered by the other side's). ATTACKS=0
 ## in the environment: none.
-const WAVE := 8
-const ATTACK_FIRST := Vector2(50.0, 80.0)
-const ATTACK_EVERY := Vector2(100.0, 160.0)
+## (26 Nov, after Andrew out in No Man's Land saw nobody fighting: the first
+## attack came at 75 s, waves of 8 over a 64 m front were one man per 8 m in
+## the mist, and the next came 2.5 minutes later.) Sooner, more, closer:
+const WAVE := 10
+const ATTACK_FIRST := Vector2(20.0, 35.0)
+const ATTACK_EVERY := Vector2(40.0, 75.0)
+## The front a wave goes over on (m wide), centred near the player when he
+## is out on the field or in a fire trench (the battle is where he is),
+## anywhere along the line otherwise.
+const FRONTAGE := 36.0
+## The chance both sides go over at once: the waves meet in the field.
+const BOTH_CHANCE := 0.5
 const ATTACK_LIFE := 150.0           ## s before an attack is over whatever is left of it
 static var auto_attacks := not OS.has_environment("ATTACKS") or OS.get_environment("ATTACKS") != "0"
 
@@ -301,9 +310,30 @@ func _attacks_tick() -> void:
 		if alive == 0 or _clock - float(a.t0) > ATTACK_LIFE:
 			a.over = true
 	if auto_attacks and _clock >= _next_attack:
-		if launch_attack(_next_side).ok:
+		var cx := _frontage_centre()
+		if launch_attack(_next_side, WAVE, cx).ok:
+			if _rng.randf() < BOTH_CHANCE:
+				launch_attack(Clown.other_side(_next_side), WAVE, cx)     # both over at once: they meet out there
 			_next_side = Clown.other_side(_next_side)
 		_next_attack = _clock + _rng.randf_range(ATTACK_EVERY.x, ATTACK_EVERY.y)
+
+
+## Where along the line the next wave goes over: near the player if he is out
+## on the field or up at a fire trench, else anywhere.
+func _frontage_centre() -> float:
+	var w := maze.w * maze.cell
+	var z_theirs := float(maze.their_row0 + TrenchMaze.GRID_D) * maze.cell
+	var z_ours := float(maze.our_row0) * maze.cell
+	var pz := player.global_position.z
+	if pz > z_theirs - 14.0 and pz < z_ours + 14.0:
+		# beside him, not on him: inside what the mist lets him see, the fight
+		# going past him (he chooses whether to join it), not running him over
+		var off := _rng.randf_range(12.0, 20.0) * (1.0 if _rng.randf() < 0.5 else -1.0)
+		var cx := player.global_position.x + off
+		if cx < FRONTAGE * 0.5 or cx > w - FRONTAGE * 0.5:
+			cx = player.global_position.x - off
+		return clampf(cx, FRONTAGE * 0.5, w - FRONTAGE * 0.5)
+	return _rng.randf_range(FRONTAGE * 0.5, w - FRONTAGE * 0.5)
 
 
 ## The front belt of `sd`'s wire (the one along its fire trench).
@@ -318,7 +348,7 @@ func _front_belt(sd: StringName) -> Dictionary:
 ## Over the top: WAVE men of `sd` out in No Man's Land just beyond their own
 ## wire (where the player cannot see them come), whistles along their line,
 ## each for a bay of the other side's fire trench. {ok, why, attack}
-func launch_attack(sd: StringName, n := WAVE) -> Dictionary:
+func launch_attack(sd: StringName, n := WAVE, centre_x := NAN) -> Dictionary:
 	var belt := _front_belt(sd)
 	if belt.is_empty():
 		return {ok = false, why = "no wire line"}
@@ -336,7 +366,8 @@ func launch_attack(sd: StringName, n := WAVE) -> Dictionary:
 		tries += 1
 		if put_in[String(sd)] >= POOL:
 			break
-		var p := Vector3(_rng.randf_range(6.0, w - 6.0), 0, z0 + toward * _rng.randf_range(0.0, 4.0))
+		var px := _rng.randf_range(6.0, w - 6.0) if is_nan(centre_x) else clampf(centre_x + _rng.randf_range(-FRONTAGE * 0.5, FRONTAGE * 0.5), 4.0, w - 4.0)
+		var p := Vector3(px, 0, z0 + toward * _rng.randf_range(0.0, 4.0))
 		var cell := maze.cell_of(p)
 		if not maze.top_cells.has(cell) or maze.wire_at(p.x, p.z):
 			continue
@@ -344,7 +375,7 @@ func launch_attack(sd: StringName, n := WAVE) -> Dictionary:
 			continue
 		var spaced := true
 		for m: Clown in men:
-			if absf(m.global_position.x - p.x) < 2.5:
+			if absf(m.global_position.x - p.x) < 1.8:
 				spaced = false
 				break
 		if not spaced:

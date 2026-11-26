@@ -111,11 +111,13 @@ func _run() -> void:
 	_check(mg_engaged > 0, "the guns work over men of the other side")
 	_check(Clown.friendly_hits == 0, "nobody's round hurts his own side")
 	_check(strayed == 0, "the lines hold: no fire-step man goes out into No Man's Land")
-	_check(war.dead.light + war.dead.dark == 0 or war.refills > 0 or secs < 60, "a dead man's place on the step is taken again")
+	var overdue: int = war._refill_due.filter(func(e: Array) -> bool: return float(e[1]) + 10.0 < war._clock).size()
+	_check(overdue == 0 and (war.dead.light + war.dead.dark == 0 or war.refills > 0 or not war._refill_due.is_empty()), "a dead man's place on the step is taken again (refills %d, waiting %d, overdue %d)" % [war.refills, war._refill_due.size(), overdue])
 	_check(game.kills == 0 and game.war_deaths > 0, "the war's dead are not the player's kills (kills %d, the war's %d)" % [game.kills, game.war_deaths])
 	if not "noattack" in OS.get_cmdline_user_args():
 		for sd: StringName in [&"dark", &"light"]:
 			await _attack(war, m, sd)
+		await _field(war, m, pl)
 	print("WAR: %d failed" % failed)
 	get_tree().quit()
 
@@ -175,3 +177,65 @@ func _attack(war: FrontWar, m: FrontMaze, sd: StringName) -> void:
 	_check(shot_down >= 2, "the other side's fire cuts them down (%d)" % shot_down)
 	_check(a.reached > 0 or a.killed == men.size() or hunted > 0, "it ends in their trench, in a fight with them, or with all of them dead")
 	_check(Clown.friendly_hits == 0, "nobody's round hurts his own side")
+
+
+## (26 Nov, Andrew: "I didn't see any soldiers attempting to fight on no man's
+## land at all when I was out there") The player out in the middle of the
+## field, both sides going over beside him: they fight each other near him,
+## and the waves do not turn on him unless he is close or has shot at them.
+func _field(war: FrontWar, m: FrontMaze, pl: FpsPlayer) -> void:
+	print("-- the player out in No Man's Land")
+	var z_theirs := float(m.their_row0 + TrenchMaze.GRID_D) * m.cell
+	var z_ours := float(m.our_row0) * m.cell
+	var at := Vector3(m.w * m.cell * 0.5, 0, (z_theirs + z_ours) * 0.5)
+	for c: Vector2i in m.route:
+		var q := m.cell_center(c)
+		if m.top_cells.has(c) and absf(q.z - at.z) < absf(at.z - (z_theirs + z_ours) * 0.5) + 0.01 + 3.0:
+			at = q
+			break
+	at.y = m.ground_height(at.x, at.z) + 0.1
+	pl.global_position = at
+	await get_tree().physics_frame
+	var cx := war._frontage_centre()
+	var a := war.launch_attack(&"light", FrontWar.WAVE, cx)
+	var b := war.launch_attack(&"dark", FrontWar.WAVE, cx)
+	_check(a.ok and b.ok, "both sides go over beside him")
+	var wave: Array = (a.attack.men if a.ok else []) + (b.attack.men if b.ok else [])
+	var most_fighting := 0
+	var near_most := 0
+	var far_on_me := 0
+	var kills_near := 0
+	var counted := {}
+	for f in 60 * 75:
+		await get_tree().physics_frame
+		if f % 30 != 0:
+			continue
+		var fighting := 0
+		var near := 0
+		for c: Clown in wave:
+			if not is_instance_valid(c):
+				continue
+			var d := c.global_position.distance_to(pl.global_position)
+			if c.dead:
+				if not counted.has(c) and d < 40.0 and c.war_hit:
+					counted[c] = true
+					kills_near += 1
+				continue
+			if d < 35.0:
+				near += 1
+			var br := c.get_node_or_null("Brain") as ClownBrain
+			if br == null:
+				continue
+			if br.mind == ClownBrain.Mind.HUNT and br.foe is Clown and d < 40.0:
+				fighting += 1
+			if br.mind == ClownBrain.Mind.HUNT and br.foe == pl and d > 12.0 and br.player_threat <= 0.0 and not br.pinned:
+				far_on_me += 1
+				var du := c.get_node_or_null("Duty") as BattleDuty
+				print("      far on him: %s d %.1f duty %s busy %s hiding %s cover %d unseen %.1f told %s" % [c.side, d, BattleDuty.NAMES[du.kind] if du else "-", br.busy_with_war(), br.hiding, br._cover_state, br._unseen, br.has_meta(&"director_told")])
+		most_fighting = maxi(most_fighting, fighting)
+		near_most = maxi(near_most, near)
+	print("   most men near him at once %d; most fighting each other near him at once %d; men killed by the other side within 40 m %d; wave men hunting him unprovoked from beyond 12 m (samples) %d" % [near_most, most_fighting, kills_near, far_on_me])
+	_check(near_most >= 6, "the battle is around him (%d men within 35 m at once)" % near_most)
+	_check(most_fighting >= 3, "they fight each other near him (%d at once)" % most_fighting)
+	_check(kills_near >= 3, "men die by each other's hands near him (%d)" % kills_near)
+	_check(far_on_me == 0, "the waves do not turn on him from afar unprovoked")

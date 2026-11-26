@@ -1296,6 +1296,13 @@ func _bone_world(bone: StringName) -> Vector3:
 ## and how badly bones break (1: a fuel drum), `fling` how hard bodies are
 ## thrown and how often a body is torn in half; `weapon` names it for the records.
 func caught_in_blast(center: Vector3, radius: float, power: float = 1.0, fling_k: float = 1.0, weapon: String = "") -> void:
+	# (the war) a shell is the war's, not the player's: a man it kills is no
+	# kill of his (a grenade or a drum he set off stays his)
+	if weapon == "Shell":
+		war_hit = true
+		hit_by_player = false
+	elif side != &"":
+		war_hit = false
 	if executing and _bone_world(&"Chest").distance_to(center) < radius:
 		var m := get_node_or_null("Marionette") as Marionette
 		if m:

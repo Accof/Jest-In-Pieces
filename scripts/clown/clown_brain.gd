@@ -106,6 +106,16 @@ const FOE_RANGE := 80.0
 ## business from his post (BattleDuty), not a reason to leave the trench and
 ## go after them across No Man's Land. The lines hold.
 const DUTY_ENGAGE := 30.0
+## (26 Nov, Andrew: "I didn't see any soldiers attempting to fight on no man's
+## land") A man going over the top has a job: the player out in the field is
+## no reason to stop, unless he is this close or has shot at him. (Before,
+## the player - the only enemy in a crossing man's 30 m - drew every wave.)
+const BUSY_PLAYER_CLOSE := 6.0
+
+
+## Over the top (an ASSAULT duty): busy with the other side.
+func busy_with_war() -> bool:
+	return clown.side != &"" and duty != null and duty.kind == BattleDuty.Kind.ASSAULT
 ## The nearest few of the other side he checks for a line of sight each look.
 const FOE_LOOKS := 3
 ## A rifle round into a man (his gun_damage is set against the player's
@@ -231,6 +241,13 @@ func _ready() -> void:
 # --- awareness ------------------------------------------------------------------
 ## Become aware of the player. `where` is the best guess at their position.
 func alert(where: Vector3, startled: bool = true, firsthand: bool = true, about_player := true) -> void:
+	# (the war) a man going over the top is not turned on the player by a
+	# shell going off by him, getting up again, a shout: only by the player
+	# close, or shooting at him. (Every alert hunts `foe`, by default the
+	# player.)
+	if busy_with_war() and foe == player and player_threat <= 0.0 and player != null \
+			and clown.global_position.distance_to(player.global_position) > BUSY_PLAYER_CLOSE:
+		return
 	_last_known = where
 	# heard or told: it knows where to go, not where the player is now (it
 	# hunts "blind" to that spot until it sees them for itself)
@@ -299,6 +316,8 @@ func _on_hurt(_c: Clown) -> void:
 		if b == null or b.mind == Mind.HUNT:
 			continue
 		if o.global_position.distance_to(clown.global_position) <= witness_range and _clear(o.global_position + Vector3.UP * 1.5, clown.global_position + Vector3.UP * 1.0):
+			if b.clown.side != &"" and not about_player:
+				continue                         # (the war) a comrade shot by the other side: he finds that man himself, by sight
 			b.alert(foe.global_position, true, true, about_player)
 
 
@@ -496,6 +515,9 @@ func _think(delta: float) -> void:
 			_perceive_t = perceive_every
 			_seen_last = _can_see_player()
 		seen = _seen_last
+	if seen and foe == player and busy_with_war() and player_threat <= 0.0 and mind != Mind.HUNT \
+			and clown.global_position.distance_to(player.global_position) > BUSY_PLAYER_CLOSE:
+		seen = false                             # going over the top: the player in the field is not his business
 	if seen:
 		_notice += delta
 		if _notice > 0.3 or mind == Mind.HUNT:
@@ -1272,8 +1294,11 @@ func near_miss(from: Vector3, closest: float, passed := Vector3.INF, by_player :
 	clown.flinch_away(away.normalized(), 0.25 + 0.3 * power)
 	if _aim_t > 0.0:
 		_aim_t = minf(_aim_t, aim_time * 0.4)
-	if clown.side != &"" and not by_player and from.distance_to(clown.global_position) > DUTY_ENGAGE:
-		pass                                     # (Phase 2) the other side's fire from over there: heads down, the line holds
+	if clown.side != &"" and not by_player:
+		# (the war) the other side's round: heads down. If the man who fired
+		# it is near enough to see, picking a foe finds him; an alert here
+		# would only send him after whoever his foe was - by default the player.
+		pass
 	elif mind != Mind.HUNT and foe:
 		alert(from, true, false)                 # he knows which way it came from, not where you are
 	elif use_cover and _cover_state == 0 and suppression > 0.7 and _cover_cooldown <= 0.0 and foe and clown.global_position.distance_to(foe.global_position) > 4.5:
@@ -1718,10 +1743,17 @@ func _choose_foe(delta: float) -> void:
 	_foe_t = randf_range(FOE_EVERY.x, FOE_EVERY.y)
 	var here := clown.global_position
 	var reach := DUTY_ENGAGE if duty != null and mind != Mind.HUNT else FOE_RANGE
+	var busy := busy_with_war()
 	# the player first, if he has made himself the threat
 	var pl_ok := _foe_ok(player)
 	var pl_d := here.distance_to(player.global_position) if pl_ok else INF
-	if pl_ok and (player_threat > 0.0 or pl_d < PLAYER_CLOSE) and _sight_of(player):
+	# going over the top: once the player is behind him again (and has not
+	# shot at him) he lets him be and gets on with the attack
+	if busy and foe == player and player_threat <= 0.0 and pl_d > BUSY_PLAYER_CLOSE * 2.0:
+		foe = null
+		if mind != Mind.IDLE:
+			mind = Mind.IDLE
+	if pl_ok and (player_threat > 0.0 or pl_d < (BUSY_PLAYER_CLOSE if busy else PLAYER_CLOSE)) and _sight_of(player):
 		_set_foe(player)
 		return
 	# the nearest of the other side he can see
@@ -1753,13 +1785,17 @@ func _choose_foe(delta: float) -> void:
 	# last saw him), not turning on the player over it
 	if had != null:
 		return
-	# nobody of theirs about: the player, if he can see him
-	if pl_ok and _sight_of(player):
+	# nobody of theirs about: the player, if he can see him (not a man going
+	# over the top: he has somewhere to be)
+	if pl_ok and not busy and _sight_of(player):
 		_set_foe(player)
 		return
 	if foe == null:
 		# nothing to fight in sight: the player stands as the one to notice
 		foe = player if pl_ok else (near[0][1] if not near.is_empty() else null)
+		# going over the top, his man down: back to the attack, not on to the player
+		if busy and foe == player and mind != Mind.IDLE and player_threat <= 0.0 and pl_d > BUSY_PLAYER_CLOSE:
+			mind = Mind.IDLE
 
 
 ## A line of sight to `t` (range and the fog as for the player; no arc - he
