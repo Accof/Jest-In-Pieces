@@ -33,9 +33,24 @@ extends Node
 ##              like any other.
 ##   TRENCH_PATROL  walks a beat of three or four places along the trenches,
 ##              round the bends, stopping to listen.
-enum Kind { FRONTLINE, GUARD, RUNNER, PATROL, TOP_RIFLE, SENTRY, MARKSMAN, TRENCH_PATROL }
+##   ASSAULT    (the Front's war) over the top at the other side's line: by
+##              rushes across No Man's Land - up and running a few seconds,
+##              down on a knee, a round at whoever shows over there, up
+##              again - for `objective` (a bay of their fire trench), by the
+##              maze's way (the gaps in the wire, a ramp down). There he holds
+##              (a GUARD where he stands); within 30 m of them his brain
+##              fights them (ClownBrain.DUTY_ENGAGE).
+enum Kind { FRONTLINE, GUARD, RUNNER, PATROL, TOP_RIFLE, SENTRY, MARKSMAN, TRENCH_PATROL, ASSAULT }
 
-const NAMES := ["frontline", "guard", "runner", "patrol", "top_rifle", "sentry", "marksman", "trench_patrol"]
+const NAMES := ["frontline", "guard", "runner", "patrol", "top_rifle", "sentry", "marksman", "trench_patrol", "assault"]
+
+## ASSAULT: where he is going, and how a rush goes (s running, s down).
+var objective := Vector3.INF
+const RUSH := Vector2(3.0, 6.0)
+const HALT := Vector2(1.2, 2.6)
+var arrived := false                       ## tests: got to the objective
+var progress := 0.0                        ## tests: metres made toward it
+var _start := Vector3.INF
 
 ## MARKSMAN: how far he will shoot, how long he must see the head first, the
 ## wait between rounds, the damage of a hit, and his chance (at 0 m, lost per
@@ -190,6 +205,8 @@ func tick(delta: float) -> bool:
 				_travel(delta, brain.move_speed * 0.55, 2.0, 6.0)
 		Kind.MARKSMAN:
 			_marksman(delta)
+		Kind.ASSAULT:
+			_assault(delta)
 	return true
 
 
@@ -300,6 +317,8 @@ const WAR_EYE := 1.76
 func _enemy_in_view() -> Clown:
 	var eye := clown.global_position + Vector3.UP * WAR_EYE
 	var fwd := Vector3(face.x, 0, face.z).normalized()
+	if kind == Kind.ASSAULT and objective != Vector3.INF:
+		fwd = _flat(objective - clown.global_position).normalized()
 	var near: Array = []
 	for n in get_tree().get_nodes_in_group(Clown.side_group(Clown.other_side(clown.side))):
 		var c := n as Clown
@@ -368,6 +387,57 @@ func _one_round() -> void:
 		return
 	var spread := Vector3(randf_range(-1.5, 1.5), randf_range(-0.5, 0.8), 0)
 	brain._tracer(from, from + (_aim_at + spread - from).normalized() * 60.0)
+
+
+func _assault(delta: float) -> void:
+	if _start == Vector3.INF:
+		_start = clown.global_position
+		_phase = 0
+		_t = randf_range(0.2, 1.2)              # not all off the mark at once
+	var to := _flat(objective - clown.global_position)
+	progress = maxf(progress, _flat(_start - objective).length() - to.length())
+	if to.length() < 2.5:
+		# there: he holds the trench he came for
+		arrived = true
+		kind = Kind.GUARD
+		post = clown.global_position
+		face = _flat(objective - _start).normalized() if _flat(objective - _start).length() > 0.1 else face
+		face_b = -face
+		_phase = 0
+		_on_duty_senses()
+		return
+	_t -= delta
+	match _phase:
+		0:  # the rush
+			clown.aim_amount = move_toward(clown.aim_amount, 0.3, delta * 3.0)
+			brain._go_to(objective, delta, brain.run_speed * 0.85)
+			clown.walk_amount = move_toward(clown.walk_amount, 1.0, delta * 3.0)
+			clown.run_amount = move_toward(clown.run_amount, 1.0, delta * 3.0)
+			# not getting anywhere: give the maze's way a moment, then on regardless
+			if _last_pos != Vector3.INF and clown.global_position.distance_to(_last_pos) < 0.3 * delta:
+				_stuck += delta
+			else:
+				_stuck = maxf(_stuck - delta, 0.0)
+			_last_pos = clown.global_position
+			if _t <= 0.0:
+				_phase = 1
+				_t = randf_range(HALT.x, HALT.y) * (1.6 if brain.suppression > 0.8 else 1.0)
+				_shots_left = 1
+				_pick_target()
+		1:  # down on a knee, a round at them, up again
+			brain._settle(delta, false)
+			brain.crouch_want = 0.55
+			var look := _aim_at - clown.global_position if _target != null else _flat(objective - clown.global_position)
+			brain._face(look, delta, 5.0)
+			if _target != null:
+				clown.aim_amount = move_toward(clown.aim_amount, 1.0, delta * 3.5)
+				clown.aim_point = _aim_at
+				if _shots_left > 0 and _t < 0.6 and clown.aim_amount > 0.8:
+					_shots_left = 0
+					_one_round()
+			if _t <= 0.0:
+				_phase = 0
+				_t = randf_range(RUSH.x, RUSH.y)
 
 
 func _marksman(delta: float) -> void:
@@ -530,6 +600,10 @@ func _on_duty_senses() -> void:
 		Kind.TRENCH_PATROL:
 			brain.sight_half_angle = 60.0
 			brain.sense_range = 2.0
+		Kind.ASSAULT:
+			brain.sight_half_angle = 65.0
+			brain.sense_range = 2.5
+			brain.sight_range = maxf(float(_senses.sight_range), 35.0)
 
 
 func _on_alerted(where: Vector3, firsthand: bool) -> void:

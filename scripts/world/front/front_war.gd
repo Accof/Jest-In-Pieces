@@ -25,12 +25,21 @@ extends Node3D
 ## the Front as it was.
 
 const GARRISON := 7                  ## riflemen a side on the fire steps
-const POOL := 36                     ## men a side the war may put in over a floor
+const POOL := 70                     ## men a side the war may put in over a floor (garrison, refills, waves)
 const REFILL_AFTER := Vector2(14.0, 32.0)    ## s before a dead man's place is taken again
 const SPACING := 3.5                 ## m between garrison posts along the line
 const LIGHT_NESTS := 1
 const GUN_LOOK_EVERY := 1.6          ## s between a gun's looks for a man to work over
 const TICK := 0.5
+## (Phase 3) Attacks: a wave of WAVE men over the top at the other side's
+## line, the first ATTACK_FIRST s in, then one every ATTACK_EVERY s, the
+## sides taking turns (each attack answered by the other side's). ATTACKS=0
+## in the environment: none.
+const WAVE := 8
+const ATTACK_FIRST := Vector2(50.0, 80.0)
+const ATTACK_EVERY := Vector2(100.0, 160.0)
+const ATTACK_LIFE := 150.0           ## s before an attack is over whatever is left of it
+static var auto_attacks := not OS.has_environment("ATTACKS") or OS.get_environment("ATTACKS") != "0"
 
 var maze: FrontMaze
 var player: FpsPlayer
@@ -51,6 +60,10 @@ var _clock := 0.0
 var _tick := 0.0
 var _gun_t := {}
 var _counted := {}
+## The attacks so far: {side, men: Array[Clown], t0, whistles, reached, killed, over}
+var attacks: Array = []
+var _next_attack := 0.0
+var _next_side: StringName = &""
 
 
 static func enabled_for(m: FrontMaze) -> bool:
@@ -92,6 +105,8 @@ func setup(m: FrontMaze, p: FpsPlayer, g: Node, d: FrontDirector, t: FrontThreat
 	for sd: StringName in [&"light", &"dark"]:
 		for b: Dictionary in _bays(sd, GARRISON, false):
 			_man_bay(sd, b)
+	_next_attack = _rng.randf_range(ATTACK_FIRST.x, ATTACK_FIRST.y)
+	_next_side = &"dark" if _rng.randf() < 0.5 else &"light"
 
 
 func _soldier(sd: StringName) -> Clown:
@@ -213,6 +228,7 @@ func _physics_process(delta: float) -> void:
 		if _man_bay(e[0], bays[0]) != null:
 			refills += 1
 	_guns(delta)
+	_attacks_tick()
 
 
 ## The guns with a side, not busy with the player: on a man of the other side
@@ -261,5 +277,112 @@ func _gun_target(mg: FrontMg) -> Vector3:
 
 ## A line for the overlay / the log.
 func summary() -> String:
-	return "war: light %d in (%d dead), dark %d in (%d dead); killed by the other side: light %d, dark %d; refills %d" % [
-		put_in.light, dead.light, put_in.dark, dead.dark, killed_by_other.light, killed_by_other.dark, refills]
+	var at := ""
+	for a: Dictionary in attacks:
+		at += " [%s x%d: %d down, %d in%s]" % [a.side, a.men.size(), a.killed, a.reached, "" if a.over else ", going"]
+	return "war: light %d in (%d dead), dark %d in (%d dead); killed by the other side: light %d, dark %d; refills %d; attacks%s" % [
+		put_in.light, dead.light, put_in.dark, dead.dark, killed_by_other.light, killed_by_other.dark, refills, at if at != "" else " none"]
+
+
+# --- attacks (Phase 3) ------------------------------------------------------------
+func _attacks_tick() -> void:
+	for a: Dictionary in attacks:
+		if a.over:
+			continue
+		var alive := 0
+		for c: Clown in a.men:
+			if is_instance_valid(c) and not c.dead:
+				alive += 1
+				var d := c.get_node_or_null("Duty") as BattleDuty
+				if d and d.arrived and not a.got.has(c):
+					a.got[c] = true
+					a.reached += 1
+		a.killed = a.men.size() - alive
+		if alive == 0 or _clock - float(a.t0) > ATTACK_LIFE:
+			a.over = true
+	if auto_attacks and _clock >= _next_attack:
+		if launch_attack(_next_side).ok:
+			_next_side = Clown.other_side(_next_side)
+		_next_attack = _clock + _rng.randf_range(ATTACK_EVERY.x, ATTACK_EVERY.y)
+
+
+## The front belt of `sd`'s wire (the one along its fire trench).
+func _front_belt(sd: StringName) -> Dictionary:
+	var f := -1 if sd == &"light" else 1
+	for b: Dictionary in maze.wire_belts:
+		if int(b.f) == f and int(b.rows) == 2:
+			return b
+	return {}
+
+
+## Over the top: WAVE men of `sd` out in No Man's Land just beyond their own
+## wire (where the player cannot see them come), whistles along their line,
+## each for a bay of the other side's fire trench. {ok, why, attack}
+func launch_attack(sd: StringName, n := WAVE) -> Dictionary:
+	var belt := _front_belt(sd)
+	if belt.is_empty():
+		return {ok = false, why = "no wire line"}
+	var band: Vector2 = maze.belt_band(belt)
+	var toward := -1.0 if sd == &"light" else 1.0        # the way to the other side, in z
+	var z0 := (band.x - 1.5) if sd == &"light" else (band.y + 1.5)
+	var other := Clown.other_side(sd)
+	var targets := director.pick_points("bay", FrontDirector.Sector.OURS if other == &"light" else FrontDirector.Sector.THEIRS, 0.0, 1000.0, false)
+	if targets.is_empty():
+		return {ok = false, why = "no bay of theirs to go for"}
+	var w := maze.w * maze.cell
+	var men: Array[Clown] = []
+	var tries := 0
+	while men.size() < n and tries < n * 12:
+		tries += 1
+		if put_in[String(sd)] >= POOL:
+			break
+		var p := Vector3(_rng.randf_range(6.0, w - 6.0), 0, z0 + toward * _rng.randf_range(0.0, 4.0))
+		var cell := maze.cell_of(p)
+		if not maze.top_cells.has(cell) or maze.wire_at(p.x, p.z):
+			continue
+		if p.distance_to(player.global_position) < 28.0 and director.visible_to_player(p):
+			continue
+		var spaced := true
+		for m: Clown in men:
+			if absf(m.global_position.x - p.x) < 2.5:
+				spaced = false
+				break
+		if not spaced:
+			continue
+		p.y = maze.ground_height(p.x, p.z) + 0.05
+		var c := _soldier(sd)
+		if c == null:
+			break
+		if not c.has_rifle:
+			c.give_rifle()
+		var brain := c.get_node("Brain") as ClownBrain
+		var d := BattleDuty.new(BattleDuty.Kind.ASSAULT)
+		# the bay of theirs nearest in x (men go roughly straight across)
+		var best: Dictionary = targets[0]
+		for b: Dictionary in targets:
+			if absf(float(b.pos.x) - p.x) < absf(float(best.pos.x) - p.x):
+				best = b
+		d.objective = best.pos
+		d.post = p
+		d.face = Vector3(0, 0, toward)
+		d.name = "Duty"
+		c.add_child(d)
+		d.attach(brain)
+		c.global_position = p
+		c.rotation.y = atan2(0.0, toward)
+		brain._wander_to = Vector3.INF
+		men.append(c)
+	if men.is_empty():
+		return {ok = false, why = "nowhere to put them"}
+	# the whistles: along their line
+	var mid := Vector3(w * 0.5, maze.ground_height(w * 0.5, z0) + 1.5, z0)
+	for i in 3:
+		var at := mid + Vector3(_rng.randf_range(-w * 0.35, w * 0.35), 0, 0)
+		get_tree().create_timer(i * _rng.randf_range(0.35, 0.8)).timeout.connect(func() -> void:
+			if is_inside_tree():
+				SfxSynth.play(self, "whistle_far", at, 8.0, _rng.randf_range(0.95, 1.05), 30.0, 400.0))
+	var a := {side = sd, men = men, t0 = _clock, reached = 0, killed = 0, over = false, got = {}, whistles = 3}
+	attacks.append(a)
+	if director:
+		director._log("war", "%s attack: %d men over the top at z %.0f" % [sd, men.size(), z0])
+	return {ok = true, why = "", attack = a}

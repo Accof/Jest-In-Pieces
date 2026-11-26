@@ -49,6 +49,7 @@ func _run() -> void:
 		return
 	var pl: FpsPlayer = game.player
 	pl.set_physics_process(false)
+	FrontWar.auto_attacks = false             # the attacks are their own section, below
 	Clown.friendly_hits = 0
 	# who is where
 	var wrong := 0
@@ -111,5 +112,65 @@ func _run() -> void:
 	_check(Clown.friendly_hits == 0, "nobody's round hurts his own side")
 	_check(strayed == 0, "the lines hold: no fire-step man goes out into No Man's Land")
 	_check(war.dead.light + war.dead.dark == 0 or war.refills > 0 or secs < 60, "a dead man's place on the step is taken again")
+	if not "noattack" in OS.get_cmdline_user_args():
+		for sd: StringName in [&"dark", &"light"]:
+			await _attack(war, m, sd)
 	print("WAR: %d failed" % failed)
 	get_tree().quit()
+
+
+## Phase 3: one side over the top at the other.
+func _attack(war: FrontWar, m: FrontMaze, sd: StringName) -> void:
+	print("-- attack: %s" % sd)
+	Clown.friendly_hits = 0
+	var r := war.launch_attack(sd)
+	_check(r.ok, "the %s go over the top (%s)" % [sd, r.get("why", "")])
+	if not r.ok:
+		return
+	var a: Dictionary = r.attack
+	var men: Array = a.men
+	var belt := war._front_belt(sd)
+	var band: Vector2 = m.belt_band(belt)
+	var beyond := 0
+	for c: Clown in men:
+		var z := c.global_position.z
+		if (sd == &"light" and z < band.x) or (sd == &"dark" and z > band.y):
+			beyond += 1
+	_check(men.size() == FrontWar.WAVE and beyond == men.size(), "a wave of %d out in No Man's Land beyond their own wire (%d/%d)" % [FrontWar.WAVE, beyond, men.size()])
+	var shot_down := 0
+	var counted := {}
+	var hunted := 0
+	var seen_hunt := {}
+	for f in 60 * 100:
+		await get_tree().physics_frame
+		if f % 30 == 0:
+			for c: Clown in men:
+				if not is_instance_valid(c):
+					continue
+				if c.dead and not counted.has(c):
+					counted[c] = true
+					var by: Variant = c.last_shooter
+					if by != null and is_instance_valid(by) and by is Clown and (by as Clown).side != sd:
+						shot_down += 1
+				var b := c.get_node_or_null("Brain") as ClownBrain
+				if b and not c.dead and b.mind == ClownBrain.Mind.HUNT and b.foe is Clown and not seen_hunt.has(c):
+					seen_hunt[c] = true
+					hunted += 1
+		if a.over:
+			break
+	var prog: Array = []
+	for c: Clown in men:
+		if is_instance_valid(c):
+			var d := c.get_node_or_null("Duty") as BattleDuty
+			if d:
+				prog.append(d.progress)
+	prog.sort()
+	var best: float = prog.back() if not prog.is_empty() else 0.0
+	var med: float = prog[prog.size() / 2] if not prog.is_empty() else 0.0
+	print("   %s attack: %d men; progress best %.0f m, median %.0f m; %d down (%d by the other side's fire); %d into their trench; %d fought men up close; friendly hits %d" % [
+		sd, men.size(), best, med, a.killed, shot_down, a.reached, hunted, Clown.friendly_hits])
+	print("   %s" % war.summary())
+	_check(best > 30.0 and med > 12.0, "they cross the field (best %.0f m, median %.0f m)" % [best, med])
+	_check(shot_down >= 2, "the other side's fire cuts them down (%d)" % shot_down)
+	_check(a.reached > 0 or a.killed == men.size() or hunted > 0, "it ends in their trench, in a fight with them, or with all of them dead")
+	_check(Clown.friendly_hits == 0, "nobody's round hurts his own side")

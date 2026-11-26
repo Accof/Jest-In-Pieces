@@ -38,7 +38,7 @@ looking odd. I'm considering pitting them against the darker."*
    **Built 26 Nov** (below).
 3. **Attacks** — one side goes over the top in waves; the other side's
    rifles and MG cut them down; survivors reach the wire and the trench;
-   counter-attacks; the front sways.
+   counter-attacks; the front sways. **Built 26 Nov** (below).
 4. **Each side's artillery** on the other side's lines (it kills there), and
    the director's pacing tied to the real fight (lulls, build-ups, attacks).
 5. **The player's place in it, and tuning** — performance (far men cheaper,
@@ -110,3 +110,37 @@ looking odd. I'm considering pitting them against the darker."*
 - The Front's mist hides ~everything at 100 m (visibility ~0.00), so the
   exchange is slow attrition by design; the attacks (Phase 3) are where the
   killing is.
+
+## Phase 3 as built (26 Nov)
+
+- **`FrontWar.launch_attack(side)`**: `WAVE` 8 men of the side out in No
+  Man's Land 0-4 m beyond their own front wire, spread across the field, on
+  top cells, not within 28 m of the player where he can see; three whistles
+  along their line (`whistle_far`). Each goes for the fire bay of the other
+  side nearest him in x.
+- **Automatic**: the first attack 50-80 s in, then every 100-160 s, the sides
+  taking turns (who goes first: seeded). `ATTACKS=0` in the environment, or
+  `FrontWar.auto_attacks = false`: none. An attack is over when all its men
+  are dead or after 150 s. `POOL` is now 70 a side.
+- **`BattleDuty` ASSAULT**: by rushes - 3-6 s running (the maze's way: the
+  gaps in the wire, a ramp down), 1.2-2.6 s down on a knee (longer under
+  heavy fire) with a real round at whoever of theirs shows in his cone
+  (toward his objective), up again. At the objective he holds it (a GUARD
+  where he stands). Within 30 m of them his brain fights them up close.
+  Fire from far off makes him duck; it does not turn him.
+- The defenders need nothing new: their fire-step riflemen see men in the
+  open and their chance rises as the range closes and the mist thins; the
+  guns work over the wave.
+- `test_war` (17 + 4 a side): seed 1916 - the dark attack crossed 51 m
+  (median; best 66), 7 of 8 down (6 by the light's fire), 4 fought men up
+  close, the light lost 14 men in it; the light's counter-attack crossed 53
+  m, all 8 down by the dark's fire, 7 fought up close.
+- `look_battle -- views=over,assault` (with `--fixed-fps 10`): from our fire
+  step, a light wave going over; the dark coming at the step.
+
+### Known (Phase 3)
+- No man climbs out: the wave appears just beyond its wire (out of the
+  player's sight, in the mist). A climbing-out animation is a later job.
+- So far every wave dies at the enemy's lip (none got into the trench in the
+  test). Real for 1916, but a breakthrough now and then is Phase 5's
+  balance (wave size, covering fire, smoke).

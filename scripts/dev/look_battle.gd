@@ -1,7 +1,10 @@
 extends Node3D
 ## Dev (experimental/battle, 25 Nov 2026): the Front by day from the player's
 ## eye, framed like Andrew's Battlefield 1 reference clip.
-##   godot --path . res://scenes/look_battle.tscn -- [tag=x] [seed=N] [light=day|dawn|night] [views=trench,parapet,field,shell,wide]
+##   godot --path . res://scenes/look_battle.tscn -- [tag=x] [seed=N] [light=day|dawn|night] [views=trench,parapet,field,shell,wide,over,assault]
+## (the war) over: from our fire step, a light wave going over a few seconds
+## after the whistles; assault: the dark coming at the step (run with
+## --fixed-fps 10: the wave is given the game-seconds to come on).
 ## Writes /tmp/battle_<tag>_<view>.png.
 
 var tag := "now"
@@ -112,6 +115,32 @@ func _run() -> void:
 		p.camera.rotation.x = deg_to_rad(6.0)
 		await _frames(18)
 		_shot("wide")
+	if ("over" in views or "assault" in views) and game.front_war:
+		var war: FrontWar = game.front_war
+		FrontWar.auto_attacks = false
+		# a light garrison man's post near the middle: stand beside him on the step
+		var w := m.w * m.cell
+		var post := Vector3.INF
+		for c: Clown in war.garrison.light:
+			var d := c.get_node_or_null("Duty") as BattleDuty
+			if d and (post == Vector3.INF or absf(d.post.x - w * 0.5) < absf(post.x - w * 0.5)):
+				post = d.post
+		if post != Vector3.INF:
+			p.global_position = post + Vector3(1.2, 0.05, 0)
+			p.rotation.y = 0.0                       # facing -z: No Man's Land
+			p.camera.rotation.x = deg_to_rad(1.5)
+			if "over" in views:
+				war.launch_attack(&"light")
+				for f in 60:                         # 6 s at --fixed-fps 10
+					await get_tree().process_frame
+				_shot("over")
+			if "assault" in views:
+				war.launch_attack(&"dark")
+				var marks := {200: "assault_a", 300: "assault_b"}   # 20 s, 30 s
+				for f in 301:
+					await get_tree().process_frame
+					if marks.has(f):
+						_shot(marks[f])
 	get_tree().quit()
 
 
