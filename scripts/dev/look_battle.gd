@@ -126,18 +126,31 @@ func _run() -> void:
 			if d and (post == Vector3.INF or absf(d.post.x - w * 0.5) < absf(post.x - w * 0.5)):
 				post = d.post
 		if post != Vector3.INF:
+			# (the wave is put where the player cannot see it appear: send it
+			# before the camera turns to the field, as a man would turn to watch)
+			if "over" in views:
+				p.rotation.y = PI
+				await _frames(2)
+				war.launch_attack(&"light")
 			p.global_position = post + Vector3(1.2, 0.05, 0)
 			p.rotation.y = 0.0                       # facing -z: No Man's Land
 			p.camera.rotation.x = deg_to_rad(1.5)
 			if "over" in views:
-				war.launch_attack(&"light")
 				for f in 60:                         # 6 s at --fixed-fps 10
 					await get_tree().process_frame
 				_shot("over")
 			if "assault" in views:
-				war.launch_attack(&"dark")
-				var marks := {200: "assault_a", 300: "assault_b"}   # 20 s, 30 s
-				for f in 301:
+				var r := war.launch_attack(&"dark")
+				# (a look only: the render cannot wait out the 20 game-seconds
+				# of their walk with 60 brains on the software renderer) the
+				# wave put where it would be by then, 25-40 m out from our line
+				if r.ok:
+					for c: Clown in r.attack.men:
+						var at := Vector3(c.global_position.x, 0, post.z - randf_range(25.0, 40.0))
+						at.y = m.ground_height(at.x, at.z) + 0.05
+						c.global_position = at
+				var marks := {12: "assault_a", 40: "assault_b"}   # 1.2 s, 4 s
+				for f in 41:
 					await get_tree().process_frame
 					if marks.has(f):
 						_shot(marks[f])

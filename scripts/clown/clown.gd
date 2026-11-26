@@ -124,6 +124,8 @@ const BODIES := {
 var last_shooter: Node = null
 ## The last hit was the player's round.
 var hit_by_player := false
+## The last hit was the war's: a round from a soldier or a gun of the other side.
+var war_hit := false
 static var friendly_hits := 0          ## tests: rounds from a man of one's own side
 
 
@@ -328,7 +330,10 @@ func hit(info: Dictionary) -> void:
 	last_shooter = sh if sh != null and is_instance_valid(sh) else null
 	# the player's own rounds (his weapons give a shot_id and no shooter; a
 	# blast, a shell, the world's own do not count as him)
-	hit_by_player = sh == null and info.has("shot_id") and not info.get("blast", false) and not info.get("shell", false)
+	# (the war's rounds - a soldier's, a gun's - always carry a "shooter" key,
+	# even when the gunner is gone)
+	war_hit = info.has("shooter")
+	hit_by_player = not war_hit and info.has("shot_id") and not info.get("blast", false) and not info.get("shell", false)
 	if last_shooter != null and last_shooter is Clown and side != &"" and (last_shooter as Clown).side == side:
 		friendly_hits += 1
 	if bleeding_out:

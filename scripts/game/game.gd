@@ -406,6 +406,7 @@ func next_floor() -> void:
 ## (experimental/battle) the Front's war is on this floor.
 var war := false
 var front_war: FrontWar = null
+var war_deaths := 0                  ## men the war killed (not the player's kills)
 
 
 ## `look`: a WitzSoldat's look ("" at random); `side_`: his army in the
@@ -596,6 +597,13 @@ func _on_locker_opened(l: JokerLocker) -> void:
 
 
 func _on_clown_died(c: Clown) -> void:
+	if c.side != &"" and c.war_hit:
+		# (the war) killed by the other side, not by the player: one enemy
+		# fewer on the floor, but no kill, no curse, no tickets for him
+		remaining -= 1
+		war_deaths += 1
+		_refresh_hud()
+		return
 	kills += 1
 	if player and player.curse:
 		player.curse.on_kill(c)

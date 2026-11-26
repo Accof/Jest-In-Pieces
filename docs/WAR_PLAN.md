@@ -138,6 +138,13 @@ looking odd. I'm considering pitting them against the darker."*
 - `look_battle -- views=over,assault` (with `--fixed-fps 10`): from our fire
   step, a light wave going over; the dark coming at the step.
 
+- **Kills are the player's own** (`Game._on_clown_died`): a man killed by
+  the other side (`Clown.war_hit`: the last hit carried a `shooter`, a
+  soldier's or a gun's round) leaves the enemy count but is no kill, no
+  Carnival Curse progress, no record, no tickets, no lifesteal, no slow-mo
+  (`Game.war_deaths` counts them). Found in the first war render: "Kills: 1"
+  with the camera never having fired.
+
 ### Known (Phase 3)
 - No man climbs out: the wave appears just beyond its wire (out of the
   player's sight, in the mist). A climbing-out animation is a later job.

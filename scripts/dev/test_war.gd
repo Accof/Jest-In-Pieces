@@ -112,6 +112,7 @@ func _run() -> void:
 	_check(Clown.friendly_hits == 0, "nobody's round hurts his own side")
 	_check(strayed == 0, "the lines hold: no fire-step man goes out into No Man's Land")
 	_check(war.dead.light + war.dead.dark == 0 or war.refills > 0 or secs < 60, "a dead man's place on the step is taken again")
+	_check(game.kills == 0 and game.war_deaths > 0, "the war's dead are not the player's kills (kills %d, the war's %d)" % [game.kills, game.war_deaths])
 	if not "noattack" in OS.get_cmdline_user_args():
 		for sd: StringName in [&"dark", &"light"]:
 			await _attack(war, m, sd)
