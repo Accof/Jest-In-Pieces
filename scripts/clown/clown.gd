@@ -108,6 +108,48 @@ const BODIES := {
 @export var look := ""
 ## Chance a headshot knocks the helmet off (bodies with a helmet only).
 @export var helmet_pop_chance := 0.5
+## (experimental/battle, sides) The army he fights for: &"light" or &"dark"
+## (the WitzSoldat's two looks), or none (every floor but the Front's war:
+## he fights only the player). Men of the two sides fight each other; both
+## fight the player. Set before or after he joins the tree.
+@export var side: StringName = &"":
+	set(v):
+		if is_inside_tree() and side != &"":
+			remove_from_group(side_group(side))
+		side = v
+		if is_inside_tree() and side != &"":
+			add_to_group(side_group(side))
+## Who fired the round that hit him last: a Clown of the other side, or null
+## (the player, a blast, the world).
+var last_shooter: Node = null
+static var friendly_hits := 0          ## tests: rounds from a man of one's own side
+
+
+static func side_group(s: StringName) -> StringName:
+	return StringName("side_" + String(s))
+
+
+static func other_side(s: StringName) -> StringName:
+	return &"dark" if s == &"light" else &"light"
+
+
+## The side a WitzSoldat of this look fights for.
+static func side_of_look(lk: String) -> StringName:
+	return &"dark" if lk == "witzsoldat_dark" else &"light"
+
+
+## His hitboxes (a round he fires must not hit himself).
+func hitbox_rids() -> Array[RID]:
+	var r: Array[RID] = []
+	if ragdoll:
+		for pb: PhysicalBone3D in ragdoll.bones.values():
+			r.append(pb.get_rid())
+	return r
+
+
+## The hitbox of `bone`, or null.
+func bone_body(bone: StringName) -> PhysicalBone3D:
+	return ragdoll.bones.get(bone) if ragdoll else null
 
 var spec: Dictionary
 
@@ -193,6 +235,8 @@ var _head_open := false     # part of the skull is already gone
 
 
 func _ready() -> void:
+	if side != &"":
+		add_to_group(side_group(side))
 	add_to_group(&"clowns")
 	health = max_health
 	spec = BODIES[body]
@@ -278,6 +322,9 @@ func hit(info: Dictionary) -> void:
 	var pb := info.collider as PhysicalBone3D
 	if pb == null:
 		return
+	last_shooter = info.get("shooter", null)
+	if last_shooter is Clown and side != &"" and (last_shooter as Clown).side == side:
+		friendly_hits += 1
 	if bleeding_out:
 		_throat_hit(info)
 	if executing and (info.get("blast", false) or info.get("stake", false)):

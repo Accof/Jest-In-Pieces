@@ -1,0 +1,61 @@
+# The War — two sides and the player (experimental/battle)
+
+Andrew, 26 Nov 2026: *"I land up in a trench occupied by enemies. On the other
+side of no man's land are more trenches and enemies. It doesn't make sense that
+they exist like that. You'd expect two opposing sides to face each other. We
+need an ongoing real battle, whereby I am enemy to all, but 2 sides are also
+enemies to one another. The light WitzSoldat stands out against the others as
+looking odd. I'm considering pitting them against the darker."*
+
+## Decisions (26 Nov, his answers)
+
+- **Sides:** light WitzSoldats hold one network, dark WitzSoldats the other.
+  The uniform says whose side a man is on.
+- **The player starts** where he does now, at the rear of one side's lines
+  (the light, "our" network), and crosses No Man's Land and the dark lines
+  to the H.Q.
+- **Threat:** the soldiers are busy with each other. A man fights the other
+  side unless the player is close (12 m), has shot at or near him in the last
+  10 s, or is the only enemy he can see. Then the player is the priority.
+- **Branch:** `experimental/battle`.
+
+## Phases (one at a time, each on his word)
+
+1. **Sides and targeting** — every soldier gets a `side`; the brain's one
+   "the player" becomes "my foe", the player or a man of the other side;
+   real rounds at real men (`hit()`, so wounds, gore, ragdolls are the same as
+   the player's); the director hears only about the player. Proved in a test
+   arena. **Built 26 Nov** (below).
+2. **A real exchange of fire** — riflemen on each fire step shoot at real men
+   on the opposite parapet; machine guns sweep No Man's Land; the men in No
+   Man's Land belong to a side; men die on both sides all the time.
+3. **Attacks** — one side goes over the top in waves; the other side's
+   rifles and MG cut them down; survivors reach the wire and the trench;
+   counter-attacks; the front sways.
+4. **Each side's artillery** on the other side's lines (it kills there), and
+   the director's pacing tied to the real fight (lulls, build-ups, attacks).
+5. **The player's place in it, and tuning** — performance (far men cheaper,
+   a cap on real bodies), balance, the start.
+
+## Phase 1 as built (26 Nov)
+
+- `Clown.side` (`&"light"`, `&"dark"` or `&""`), groups `side_light` /
+  `side_dark`, `Clown.side_of_look()`, `last_shooter` (set from the hit info's
+  `shooter`), `hitbox_rids()`, `bone_body()`, `friendly_hits` (tests).
+- `ClownBrain.foe`: everything that fights (noticing, hunting, cover, aim, the
+  shot, the swing) is about `foe`. `player` stays the real player for the
+  simulation tiers and the director. **With no side, `foe` is always the
+  player**: every other floor is unchanged.
+- `_choose_foe()` every 0.35–0.55 s: the player if he is the threat (close or
+  `player_threat`) and in sight; else the man of the other side he was
+  fighting, while he can see him; else the nearest of the other side in
+  sight (the nearest three checked); having lost sight of his man he hunts
+  him blind rather than turning on the player; the player only if nobody of
+  theirs is about.
+- `shoot_soldier()`: a real ray against the hitboxes (the world in the way
+  stops it; a friend in the way takes nothing, the round is lost),
+  `SOLDIER_ROUND` 62 damage, `shooter` in the hit info. A miss is a near miss
+  on the target (he ducks, is suppressed).
+- `alerted` (the director's "player seen") only when the foe is the player.
+- `near_miss(..., by_player)`: the player's rounds make him the threat.
+- `scenes/test_sides.tscn`: 8 checks.

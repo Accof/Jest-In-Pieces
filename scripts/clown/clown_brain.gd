@@ -77,7 +77,42 @@ var _seen_last := false
 
 var clown: Clown
 var maze: Maze
-var player: FpsPlayer
+var player: FpsPlayer:
+	set(v):
+		player = v
+		if foe == null or not is_instance_valid(foe):
+			foe = v
+
+# --- sides (experimental/battle, Phase 1, 26 Nov) ------------------------------
+## Who he is fighting: the player, or (when his clown has a `side`) a man of
+## the other side. Everything that fights - noticing, hunting, cover, aim,
+## the shot, the swing - is about `foe`; `player` stays the real player for
+## the bookkeeping (simulation tiers, the director's signal). With no side
+## (every floor but the Front's war) `foe` is always the player, so nothing
+## there changes. Andrew: "i am enemy to all, but 2 sides are also enemies to
+## one another"; "busy with each other": a man fights the other side unless
+## the player is close, has shot at him, or is all he can see.
+var foe: Node3D = null
+## The player counts as the threat for this long after he shoots at or near
+## this man.
+const PLAYER_THREAT_TIME := 10.0
+## Inside this the player is the threat whatever else is about.
+const PLAYER_CLOSE := 12.0
+## How often he looks round for who to fight (s), and how far.
+const FOE_EVERY := Vector2(0.35, 0.55)
+const FOE_RANGE := 80.0
+## The nearest few of the other side he checks for a line of sight each look.
+const FOE_LOOKS := 3
+## A rifle round into a man (his gun_damage is set against the player's
+## health; a soldier's 100 takes one of these in the chest and is down or
+## nearly - the zone multipliers do the rest: the head kills).
+const SOLDIER_ROUND := 62.0
+var player_threat := 0.0             ## > 0: the player shot at / hit him lately
+var _foe_t := 0.0
+var foe_changes := 0                 ## tests
+var soldier_shots := 0               ## tests: rounds at a man of the other side
+var soldier_hits := 0                ## tests
+static var _shot_ids := 1000000      ## soldiers' rounds (the blood's one-mark-per-shot)
 var others: Array = []          # every living clown on the floor, for spacing
 
 var _path: Array[Vector3] = []
@@ -203,7 +238,8 @@ func alert(where: Vector3, startled: bool = true, firsthand: bool = true) -> voi
 			_cover_cooldown = 0.0
 		if startled:
 			_react = randf_range(0.25, 0.6)
-		alerted.emit(where, firsthand)
+		if foe == player:
+			alerted.emit(where, firsthand)     # (sides) the director hears only about the player
 
 
 ## A gunshot went off at `where`. Heard if it is close enough along the corridors.
@@ -219,14 +255,22 @@ func hear(where: Vector3, extra_cells: int = 0) -> void:
 
 ## This clown was shot: it knows, and so does any clown close enough to see it happen.
 func _on_hurt(_c: Clown) -> void:
-	if player == null:
+	# (sides) who fired: a man of the other side, or the player
+	var by: Node = clown.last_shooter
+	if by != null and is_instance_valid(by) and by is Clown and not (by as Clown).dead and clown.side != &"" and (by as Clown).side != clown.side:
+		_set_foe(by as Clown)
+	elif by == null:
+		player_threat = PLAYER_THREAT_TIME
+		if clown.side != &"" and player:
+			_set_foe(player)
+	if foe == null or not is_instance_valid(foe):
 		return
 	if weighty:
 		suppression = minf(suppression + 0.5, 1.5)
 		if _aim_t > 0.0:
 			_aim_t = minf(_aim_t, aim_time * 0.3)      # knocked off his aim
 	if not clown.dead:
-		alert(player.global_position, false)
+		alert(foe.global_position, false)
 	for o in others:
 		if not is_instance_valid(o) or o == clown or o.dead:
 			continue
@@ -234,11 +278,11 @@ func _on_hurt(_c: Clown) -> void:
 		if b == null or b.mind == Mind.HUNT:
 			continue
 		if o.global_position.distance_to(clown.global_position) <= witness_range and _clear(o.global_position + Vector3.UP * 1.5, clown.global_position + Vector3.UP * 1.0):
-			b.alert(player.global_position)
+			b.alert(foe.global_position)
 
 
 func _can_see_player() -> bool:
-	var to := player.global_position - clown.global_position
+	var to := foe.global_position - clown.global_position
 	var dist := to.length()
 	if dist > sight_range:
 		return false
@@ -252,7 +296,7 @@ func _can_see_player() -> bool:
 	if dist > 6.0:
 		if _fog == null or not is_instance_valid(_fog):
 			_fog = get_tree().get_first_node_in_group(&"fog")
-		if _fog and _fog.visibility(clown.global_position + Vector3.UP * 1.5, player.global_position + Vector3.UP * player.eye_height()) < 0.3:
+		if _fog and _fog.visibility(clown.global_position + Vector3.UP * 1.5, foe.global_position + Vector3.UP * _foe_eye()) < 0.3:
 			return false
 	return _sees_player()
 
@@ -310,8 +354,8 @@ func pinned_now() -> void:
 	_cover_state = 0
 	hiding = false
 	clown.crouch_amount = 0.0
-	if player:
-		alert(player.global_position, false)
+	if foe:
+		alert(foe.global_position, false)
 
 
 func unpinned_now() -> void:
@@ -412,7 +456,9 @@ func _think(delta: float) -> void:
 		_pinned(delta)
 		return
 	_cover_cooldown -= delta
-	if player == null or player.dead:
+	player_threat = maxf(player_threat - delta, 0.0)
+	_choose_foe(delta)
+	if foe == null or _foe_dead():
 		_settle(delta)
 		return
 
@@ -432,7 +478,7 @@ func _think(delta: float) -> void:
 	if seen:
 		_notice += delta
 		if _notice > 0.3 or mind == Mind.HUNT:
-			alert(player.global_position)
+			alert(foe.global_position)
 	else:
 		_notice = maxf(_notice - delta, 0.0)
 		_unseen += delta
@@ -458,7 +504,7 @@ func _think(delta: float) -> void:
 		return
 	# Hunting on old information: go to where the player was, then give up.
 	var hunting_blind := _unseen > 1.5
-	var goal := _last_known if hunting_blind else player.global_position
+	var goal := _last_known if hunting_blind else foe.global_position
 	if hunting_blind:
 		var reached := Vector3(goal.x - clown.global_position.x, 0, goal.z - clown.global_position.z).length() < 1.0
 		if _unseen > give_up_after or (reached and _unseen > 3.0):
@@ -467,7 +513,7 @@ func _think(delta: float) -> void:
 			_wander_to = clown.global_position
 			_wander_wait = 0.0
 			return
-	var to_player := player.global_position - clown.global_position
+	var to_player := foe.global_position - clown.global_position
 	var flat := Vector3(to_player.x, 0, to_player.z)
 	var dist := flat.length()
 
@@ -491,11 +537,11 @@ func _think(delta: float) -> void:
 		if not _attack_hit and _attack_t > attack_hit_at:
 			_attack_hit = true
 			if is_officer and clown.has_method("melee_hits"):
-				var dmg: float = clown.melee_hits(player)
+				var dmg: float = clown.melee_hits(foe)
 				if dmg > 0.0:
-					player.take_damage(dmg, flat.normalized())
+					_foe_hurt(dmg, flat.normalized())
 			elif dist < melee_range + 0.35 and absf(to_player.y) < 1.6:
-				player.take_damage(melee_damage, flat.normalized())
+				_foe_hurt(melee_damage, flat.normalized())
 		if _attack_t > attack_time:
 			_attack_t = -1.0
 			_cooldown = attack_recover
@@ -516,7 +562,7 @@ func _think(delta: float) -> void:
 	# player closes in, push up if they are too far to hit much.
 	if clown.has_gun and dist < gun_range and dist > melee_range and seen and _arm_out_t <= 0.0:
 		_face(flat, delta, 7.0)
-		clown.aim_point = player.global_position + Vector3.UP * 1.3
+		clown.aim_point = foe.global_position + Vector3.UP * 1.3
 		# Too close for a rifle. Get out: run for cover if there is some, or
 		# lower the rifle and step back a few paces, then turn and shoot again.
 		var close := dist < keep_distance * 0.6
@@ -691,7 +737,7 @@ func _think(delta: float) -> void:
 # --- cover -------------------------------------------------------------------------
 ## Fight from cover. Returns true while it is handling this frame.
 func _cover_fight(delta: float, dist: float, seen: bool, flat: Vector3) -> bool:
-	var eye := player.global_position + Vector3.UP * 1.5
+	var eye := foe.global_position + Vector3.UP * 1.5
 	# Too close, or the hiding place can be seen from where the player is now:
 	# give it up and fight in the open.
 	if dist < 4.0 or (_cover_state == 2 and _clear(eye, _cover + Vector3.UP * 0.95)):
@@ -724,7 +770,7 @@ func _cover_fight(delta: float, dist: float, seen: bool, flat: Vector3) -> bool:
 			return true
 		3:   # step out (or rise up behind low cover), aim, fire, hold a moment, back in
 			_face(flat, delta, 8.0)
-			clown.aim_point = player.global_position + Vector3.UP * 1.3
+			clown.aim_point = foe.global_position + Vector3.UP * 1.3
 			if weighty:
 				crouch_want = 0.0 if (_peek_rise or _peek_up) else 0.25
 				clown.lean = _lean_side() * 0.8 if not _peek_rise else 0.0
@@ -737,7 +783,7 @@ func _cover_fight(delta: float, dist: float, seen: bool, flat: Vector3) -> bool:
 			if _peek_rise:
 				_settle(delta, false)
 			_face(flat, delta, 8.0)
-			clown.aim_point = player.global_position + Vector3.UP * 1.3
+			clown.aim_point = foe.global_position + Vector3.UP * 1.3
 			clown.aim_amount = move_toward(clown.aim_amount, 1.0, delta * 5.0)
 			if not seen:
 				if _cover_t > 1.5:
@@ -797,9 +843,9 @@ func _drop_cover() -> void:
 ## Which way he leans out to shoot from cover: toward the side his peek step
 ## takes him (round the corner), -1 left .. 1 right.
 func _lean_side() -> float:
-	if _peek == Vector3.INF or _cover == Vector3.INF or player == null:
+	if _peek == Vector3.INF or _cover == Vector3.INF or foe == null:
 		return 0.0
-	var to_p := player.global_position - clown.global_position
+	var to_p := foe.global_position - clown.global_position
 	var right := Vector3(to_p.z, 0, -to_p.x).normalized()
 	var out := _peek - _cover
 	out.y = 0.0
@@ -809,16 +855,16 @@ func _lean_side() -> float:
 ## The muzzle has a clear line to the player (no firing through the wall he is
 ## leaning round).
 func _muzzle_clear() -> bool:
-	if player == null:
+	if foe == null:
 		return false
-	return _clear(clown.muzzle_position(), player.global_position + Vector3.UP * player.chest_height())
+	return _clear(clown.muzzle_position(), foe.global_position + Vector3.UP * _foe_chest())
 
 
 ## Look nearby (this cell and the next two along the corridors) for a spot
 ## the player cannot see a crouched head at, with a spot within a step or two
 ## from which it can see the player standing.
 func _find_cover() -> void:
-	var eye := player.global_position + Vector3.UP * 1.5
+	var eye := foe.global_position + Vector3.UP * 1.5
 	var start := maze.cell_of(clown.global_position)
 	var cells := {start: 0}
 	var frontier := [start]
@@ -839,13 +885,13 @@ func _find_cover() -> void:
 		for o: Vector3 in offs:
 			var p := centre + o
 			p.y = maze.floor_height(p)
-			if p.distance_to(player.global_position) < 5.0:
+			if p.distance_to(foe.global_position) < 5.0:
 				continue
 			if _clear(eye, p + Vector3.UP * 0.95):
 				continue                          # it would be seen crouching here
 			# low cover (sandbags, a parapet): crouched he is hidden, standing he
 			# can see over it: he rises up behind it to shoot
-			if weighty and _clear(eye, p + Vector3.UP * 1.55) and p.distance_to(player.global_position) > 5.0:
+			if weighty and _clear(eye, p + Vector3.UP * 1.55) and p.distance_to(foe.global_position) > 5.0:
 				var score0 := clown.global_position.distance_to(p) + randf() * 0.5 - 0.6
 				if score0 < best:
 					best = score0
@@ -889,12 +935,12 @@ func _go_to(to: Vector3, delta: float, speed: float) -> bool:
 	var move := Vector3(target.x - clown.global_position.x, 0, target.z - clown.global_position.z)
 	var dir := move.normalized()
 	var facing := Vector3(clown.global_basis.z.x, 0, clown.global_basis.z.z).normalized()
-	var face_player := _cover_state == 3 or (_cover_state == 1 and flat.length() < 1.6 and player != null)
+	var face_player := _cover_state == 3 or (_cover_state == 1 and flat.length() < 1.6 and foe != null)
 	if face_player:
 		# ducking back the step or two into cover: eyes on the player, rifle
 		# coming down, stepping back and sideways at a walk
 		speed = minf(speed, move_speed * (0.26 if facing.dot(dir) < -0.3 else 0.5))
-		var pf := player.global_position - clown.global_position
+		var pf := foe.global_position - clown.global_position
 		if _cover_state == 1:
 			_face(Vector3(pf.x, 0, pf.z), delta, 6.0)
 	else:
@@ -1160,8 +1206,8 @@ func _apply_turn(delta: float) -> void:
 ## just heard (the head goes first; the body comes round after), and now and
 ## then, standing about, a glance off at something.
 func _look(delta: float) -> void:
-	if mind == Mind.HUNT and player and _unseen < 1.0:
-		clown.look_at_point(player.global_position + Vector3.UP * 1.5, 1.0)
+	if mind == Mind.HUNT and foe and _unseen < 1.0:
+		clown.look_at_point(foe.global_position + Vector3.UP * 1.5, 1.0)
 	elif mind == Mind.HUNT or _react > 0.0:
 		clown.look_at_point(_last_known + Vector3.UP * 1.4, 1.0)
 	else:
@@ -1181,7 +1227,11 @@ func _look(delta: float) -> void:
 ## shot): he flinches and ducks, his aim breaks, he looks for where it came
 ## from, and enough of them keep his head down (suppression). Only close ones
 ## count, and not more than about one a second.
-func near_miss(from: Vector3, closest: float, passed := Vector3.INF) -> void:
+func near_miss(from: Vector3, closest: float, passed := Vector3.INF, by_player := false) -> void:
+	if by_player:
+		player_threat = PLAYER_THREAT_TIME
+		if clown.side != &"" and player and mind != Mind.HUNT:
+			_set_foe(player)
 	if not weighty or clown.dead or _near_t > 0.0:
 		return
 	_near_t = randf_range(NEAR_MISS_EVERY.x, NEAR_MISS_EVERY.y)
@@ -1201,15 +1251,15 @@ func near_miss(from: Vector3, closest: float, passed := Vector3.INF) -> void:
 	clown.flinch_away(away.normalized(), 0.25 + 0.3 * power)
 	if _aim_t > 0.0:
 		_aim_t = minf(_aim_t, aim_time * 0.4)
-	if mind != Mind.HUNT and player:
+	if mind != Mind.HUNT and foe:
 		alert(from, true, false)                 # he knows which way it came from, not where you are
-	elif use_cover and _cover_state == 0 and suppression > 0.7 and _cover_cooldown <= 0.0 and player and clown.global_position.distance_to(player.global_position) > 4.5:
+	elif use_cover and _cover_state == 0 and suppression > 0.7 and _cover_cooldown <= 0.0 and foe and clown.global_position.distance_to(foe.global_position) > 4.5:
 		_find_cover()
 
 
 func _sees_player() -> bool:
 	var from := clown.global_position + Vector3.UP * 1.5
-	var to := player.global_position + Vector3.UP * player.eye_height()      # (M6) a crouched man shows less
+	var to := foe.global_position + Vector3.UP * _foe_eye()      # (M6) a crouched man shows less
 	var q := PhysicsRayQueryParameters3D.create(from, to, LAYER_WORLD)
 	return clown.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
@@ -1219,7 +1269,7 @@ func limp() -> void:
 	move_speed *= 0.38
 	run_speed = move_speed
 	run_burst = 0.0
-	alert(player.global_position if player else clown.global_position, false)
+	alert(foe.global_position if foe else clown.global_position, false)
 
 
 ## The club-carrying WitzSoldat: no gun, so it closes in and hits, harder and
@@ -1262,11 +1312,11 @@ func _hide(delta: float) -> void:
 	_hide_t -= delta
 	clown.attack_amount = 0.0
 	clown.aim_amount = 0.0
-	if player == null:
+	if foe == null:
 		_settle(delta)
 		return
 	var seen := _sees_player()
-	var dist := clown.global_position.distance_to(player.global_position)
+	var dist := clown.global_position.distance_to(foe.global_position)
 	# found (or nowhere picked yet): somewhere new, away and out of sight
 	if _hide_to == Vector3.INF or (hidden and seen and dist < 7.0 and _hide_t <= 0.0):
 		_pick_hiding_place()
@@ -1296,16 +1346,16 @@ func _hide(delta: float) -> void:
 	# cowering: crouched, turned away, shaking
 	_settle(delta, false)
 	clown.crouch_amount = move_toward(clown.crouch_amount, 1.0, delta * 3.0)
-	var away := clown.global_position - player.global_position
+	var away := clown.global_position - foe.global_position
 	_face(Vector3(away.x, 0, away.z), delta, 3.0)
 
 
 ## The best spot within a few cells that the player cannot see from where
 ## they stand, as far from them along the corridors as it can manage.
 func _pick_hiding_place() -> void:
-	var eye := player.global_position + Vector3.UP * 1.5
+	var eye := foe.global_position + Vector3.UP * 1.5
 	var start := maze.cell_of(clown.global_position)
-	var pc := maze.cell_of(player.global_position)
+	var pc := maze.cell_of(foe.global_position)
 	var cells := {start: 0}
 	var frontier := [start]
 	while not frontier.is_empty():
@@ -1408,15 +1458,29 @@ func _fire(dist: float) -> bool:
 		print("fire at %.1fm" % dist)
 	var from := clown.muzzle_position()
 	clown.fired()
-	var aim_at := player.global_position + Vector3.UP * player.chest_height()
+	var aim_at := foe.global_position + Vector3.UP * _foe_chest()
 	# Further away, or a player on the move, is harder to hit.
 	var chance := clampf(accuracy.x - dist * accuracy.y, accuracy.z, accuracy.x)
-	if player.velocity.length() > 2.0:
+	if _foe_vel().length() > 2.0:
 		chance *= 0.6
 	var hit := randf() < chance
 	var end := aim_at if hit else aim_at + Vector3(randf_range(-0.7, 0.7), randf_range(-0.4, 0.6), randf_range(-0.7, 0.7))
+	if foe is Clown:
+		# (sides) a real round at a real man: it hits what it hits
+		soldier_shots += 1
+		if hit:
+			hit = shoot_soldier(foe as Clown, from, aim_at, SOLDIER_ROUND)
+			if hit:
+				soldier_hits += 1
+		if not hit:
+			_miss_lands(from, (end - from).normalized(), dist + 12.0)
+			var fb := (foe as Clown).get_node_or_null("Brain") as ClownBrain
+			if fb:
+				fb.near_miss(from, 0.5, end)
+		_tracer(from, from + (end - from).normalized() * (dist + 2.0))
+		return hit
 	if hit:
-		player.take_damage(gun_damage, (aim_at - from).normalized())
+		_foe_hurt(gun_damage, (aim_at - from).normalized())
 	else:
 		_miss_lands(from, (end - from).normalized(), dist + 12.0)
 	_tracer(from, from + (end - from).normalized() * (dist + 2.0))
@@ -1592,3 +1656,172 @@ func _free_spot(cell: Vector2i) -> Vector3:
 		if space.intersect_shape(q, 1).is_empty():
 			return p
 	return centre
+
+
+
+# --- sides: choosing who to fight, and the foe's measures ------------------------
+func _set_foe(t: Node3D) -> void:
+	if t == foe:
+		return
+	foe = t
+	foe_changes += 1
+	if mind == Mind.HUNT:
+		_last_known = t.global_position
+		_unseen = 0.0
+		_aim_t = -1.0
+		if _cover_state != 0:
+			_drop_cover()
+
+
+func _foe_ok(t: Node3D) -> bool:
+	if t == null or not is_instance_valid(t) or not t.is_inside_tree():
+		return false
+	if t is Clown:
+		return not (t as Clown).dead
+	return not (t as FpsPlayer).dead if t is FpsPlayer else true
+
+
+## Every so often: who to fight. Without a side, always the player.
+func _choose_foe(delta: float) -> void:
+	if clown.side == &"":
+		if foe != player:
+			foe = player
+		return
+	if not _foe_ok(foe):
+		foe = null
+	_foe_t -= delta
+	if _foe_t > 0.0 and foe != null:
+		return
+	_foe_t = randf_range(FOE_EVERY.x, FOE_EVERY.y)
+	var here := clown.global_position
+	# the player first, if he has made himself the threat
+	var pl_ok := _foe_ok(player)
+	var pl_d := here.distance_to(player.global_position) if pl_ok else INF
+	if pl_ok and (player_threat > 0.0 or pl_d < PLAYER_CLOSE) and _sight_of(player):
+		_set_foe(player)
+		return
+	# the nearest of the other side he can see
+	var best: Clown = null
+	var best_d := INF
+	var near: Array = []
+	for o in clown.get_tree().get_nodes_in_group(Clown.side_group(Clown.other_side(clown.side))):
+		var c := o as Clown
+		if c == null or c.dead or not c.is_inside_tree():
+			continue
+		var d := here.distance_squared_to(c.global_position)
+		if d < FOE_RANGE * FOE_RANGE:
+			near.append([d, c])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	# keep fighting the one he has while he can still see him
+	if foe is Clown and _sight_of(foe):
+		return
+	var had: Clown = foe as Clown if foe is Clown else null
+	for i in mini(FOE_LOOKS, near.size()):
+		var c: Clown = near[i][1]
+		if _sight_of(c):
+			best = c
+			best_d = sqrt(near[i][0])
+			break
+	if best != null:
+		_set_foe(best)
+		return
+	# lost sight of the man he was fighting: he goes on hunting him (where he
+	# last saw him), not turning on the player over it
+	if had != null:
+		return
+	# nobody of theirs about: the player, if he can see him
+	if pl_ok and _sight_of(player):
+		_set_foe(player)
+		return
+	if foe == null:
+		# nothing to fight in sight: the player stands as the one to notice
+		foe = player if pl_ok else (near[0][1] if not near.is_empty() else null)
+
+
+## A line of sight to `t` (range and the fog as for the player; no arc - he
+## is looking round for a fight).
+func _sight_of(t: Node3D) -> bool:
+	if not _foe_ok(t):
+		return false
+	var to := t.global_position - clown.global_position
+	if to.length() > maxf(sight_range, FOE_RANGE):
+		return false
+	var top := 1.5
+	if t is Clown:
+		top = 1.55 - 0.5 * (t as Clown).crouch_amount
+	elif t is FpsPlayer:
+		top = (t as FpsPlayer).eye_height()
+	var from := clown.global_position + Vector3.UP * 1.5
+	var at := t.global_position + Vector3.UP * top
+	if to.length() > 6.0:
+		if _fog == null or not is_instance_valid(_fog):
+			_fog = get_tree().get_first_node_in_group(&"fog")
+		if _fog and _fog.visibility(from, at) < 0.3:
+			return false
+	return _clear(from, at)
+
+
+func _foe_eye() -> float:
+	if foe is FpsPlayer:
+		return (foe as FpsPlayer).eye_height()
+	if foe is Clown:
+		return 1.55 - 0.5 * (foe as Clown).crouch_amount
+	return 1.5
+
+
+func _foe_chest() -> float:
+	if foe is FpsPlayer:
+		return (foe as FpsPlayer).chest_height()
+	if foe is Clown:
+		return 1.25 - 0.45 * (foe as Clown).crouch_amount
+	return 1.2
+
+
+func _foe_vel() -> Vector3:
+	if foe is CharacterBody3D:
+		return (foe as CharacterBody3D).velocity
+	return Vector3.ZERO
+
+
+func _foe_dead() -> bool:
+	return not _foe_ok(foe)
+
+
+## A blow or a round that landed on the foe, by the old (player) rules: the
+## player takes it as damage; a man gets it as a hit on his chest.
+func _foe_hurt(dmg: float, dir: Vector3) -> void:
+	if foe is FpsPlayer:
+		(foe as FpsPlayer).take_damage(dmg, dir)
+	elif foe is Clown:
+		var c := foe as Clown
+		var at := c.global_position + Vector3.UP * _foe_chest()
+		var pb := c.bone_body(&"Chest")
+		if pb:
+			_shot_ids += 1
+			c.hit({collider = pb, position = pb.global_position, direction = dir, damage = dmg, impulse = 6.0,
+				react = dmg, heavy = false, can_dismember = false, shot_id = _shot_ids, blood = 1.0,
+				dist = 1.0, weapon = "Melee", shooter = clown})
+
+
+## A round from `from` at `aim` on man `c`: it hits whatever part of him is
+## on the line (a real ray against his hitboxes, the world in the way stops
+## it), with the damage of a rifle round. True if it found him.
+func shoot_soldier(c: Clown, from: Vector3, aim: Vector3, damage: float) -> bool:
+	var dir := (aim - from).normalized()
+	var reach := from.distance_to(aim) + 1.5
+	var ex: Array[RID] = clown.hitbox_rids()
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * reach, LAYER_WORLD | ClownRagdoll.LAYER_RAGDOLL)
+	q.exclude = ex
+	var h := clown.get_world_3d().direct_space_state.intersect_ray(q)
+	if h.is_empty():
+		return false
+	var col := h.collider as Node
+	if not (col is PhysicalBone3D) or not col.has_meta(&"clown") or col.get_meta(&"clown") != c:
+		if not (col is PhysicalBone3D):
+			Impacts.bullet(h, dir, {name = "EnemyRifle", damage = damage}, 1.0)
+		return false
+	_shot_ids += 1
+	c.hit({collider = col, position = h.position, direction = dir, damage = damage, impulse = 12.0,
+		react = damage, heavy = false, can_dismember = false, shot_id = _shot_ids, blood = 1.0,
+		dist = from.distance_to(h.position), weapon = "EnemyRifle", shooter = clown})
+	return true
