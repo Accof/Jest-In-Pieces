@@ -627,13 +627,13 @@ func _animate_stake() -> void:
 		in_hand = t >= 1.95 and t < _xb_step_start("lay")
 		if t >= 1.15 and not _xb_done.has("latch"):
 			_xb_done["latch"] = true
-			SfxSynth.play(self, "xbow_latch", global_position, -4.0)
+			SfxSynth.play_local(self, "xbow_latch", -4.0)
 		if t >= 0.4 and not _xb_done.has("span"):
 			_xb_done["span"] = true
-			SfxSynth.play(self, "xbow_span", global_position, -6.0)
+			SfxSynth.play_local(self, "xbow_span", -6.0)
 		if t >= STAKE_SEAT and not _xb_done.has("seat"):
 			_xb_done["seat"] = true
-			SfxSynth.play(self, "bolt_seat", global_position, -5.0)
+			SfxSynth.play_local(self, "bolt_seat", -5.0)
 		if la:
 			lkey = _xb_left_key(la, t, lever)
 	else:
@@ -1198,10 +1198,10 @@ func _le_reload(t: float, ra: FPArm) -> Array:
 					key = _le_knob_key(ra, lift, draw)
 			if u > 0.18 and not _le_done.has("s_up"):
 				_le_done["s_up"] = true
-				SfxSynth.play(self, "bolt_up", global_position, -6.0, randf_range(0.95, 1.05))
+				SfxSynth.play_local(self, "bolt_up", -6.0, randf_range(0.95, 1.05))
 			if u > 0.5 and not _le_done.has("s_back"):
 				_le_done["s_back"] = true
-				SfxSynth.play(self, "bolt_back", global_position, -5.0, randf_range(0.95, 1.05))
+				SfxSynth.play_local(self, "bolt_back", -5.0, randf_range(0.95, 1.05))
 			if step.extract and u > 0.7 and not _le_done.has("extract"):
 				_le_done["extract"] = true
 				_le_throw(true)
@@ -1226,7 +1226,7 @@ func _le_reload(t: float, ra: FPArm) -> Array:
 				key = _le_place_key(ra, ch_home, true)
 			if not _le_done.has("seat%f" % step.t0):
 				_le_done["seat%f" % step.t0] = true
-				SfxSynth.play(self, "charger_in", global_position, -6.0, randf_range(0.95, 1.05))
+				SfxSynth.play_local(self, "charger_in", -6.0, randf_range(0.95, 1.05))
 		"press":
 			_le_charger.visible = true
 			_le_charger.transform = ch_home
@@ -1237,7 +1237,7 @@ func _le_reload(t: float, ra: FPArm) -> Array:
 				key = _le_pinch_at(ra, top, 1.0)
 			if u > 0.1 and not _le_done.has("press%f" % step.t0):
 				_le_done["press%f" % step.t0] = true
-				SfxSynth.play(self, "rounds_in", global_position, -6.0, randf_range(0.95, 1.05))
+				SfxSynth.play_local(self, "rounds_in", -6.0, randf_range(0.95, 1.05))
 		"strip":
 			_le_charger.visible = u < 0.85
 			var off := Transform3D(Basis(Vector3.FORWARD, -0.6 * u), Vector3(0, 0.04 * u, 0.05 * u))
@@ -1256,7 +1256,7 @@ func _le_reload(t: float, ra: FPArm) -> Array:
 				key = _le_pinch_at(ra, m * (_le_round.transform * Vector3(0.03, 0.007, 0)), 1.0)
 			if u > 0.5 and not _le_done.has("rnd%f" % step.t0):
 				_le_done["rnd%f" % step.t0] = true
-				SfxSynth.play(self, "round_in", global_position, -8.0, randf_range(0.95, 1.1))
+				SfxSynth.play_local(self, "round_in", -8.0, randf_range(0.95, 1.1))
 		"close":
 			draw = 1.0 - smoothstep(0.30, 0.58, u)
 			lift = 1.0 - smoothstep(0.58, 0.72, u)
@@ -1270,10 +1270,10 @@ func _le_reload(t: float, ra: FPArm) -> Array:
 					key = _rl_blend(kn, _rl_grip_for(RIFLE, ra, "R"), smoothstep(0.74, 1.0, u))
 			if u > 0.32 and not _le_done.has("s_fwd"):
 				_le_done["s_fwd"] = true
-				SfxSynth.play(self, "bolt_fwd", global_position, -5.0, randf_range(0.95, 1.05))
+				SfxSynth.play_local(self, "bolt_fwd", -5.0, randf_range(0.95, 1.05))
 			if u > 0.6 and not _le_done.has("s_down"):
 				_le_done["s_down"] = true
-				SfxSynth.play(self, "bolt_down", global_position, -6.0, randf_range(0.95, 1.05))
+				SfxSynth.play_local(self, "bolt_down", -6.0, randf_range(0.95, 1.05))
 		"settle":
 			lift = 0.0
 			draw = 0.0
@@ -1318,7 +1318,7 @@ func _le_sounds_cycle(t: float) -> void:
 		var at: float = (L_CYCLE[s[0]] as Vector2).x + 0.02
 		if t >= at and not _le_done.has("s_" + s[0]):
 			_le_done["s_" + s[0]] = true
-			SfxSynth.play(self, s[1], global_position, -6.0, randf_range(0.95, 1.05))
+			SfxSynth.play_local(self, s[1], -6.0, randf_range(0.95, 1.05))
 
 
 ## A case (or, opening on a live round, the round) out of the ejection opening, a real body.
@@ -1952,7 +1952,7 @@ func _revolver_reset_reload() -> void:
 ## the gun as real bodies, at full size where they would be in the world (the
 ## view model is drawn shrunk toward the camera).
 func _throw_brass() -> void:
-	SfxSynth.play(self, "brass", global_position, -10.0, randf_range(0.95, 1.05))
+	SfxSynth.play_local(self, "brass", -10.0, randf_range(0.95, 1.05))
 	var cam := get_parent() as Node3D
 	var scene := get_tree().current_scene
 	if cam == null or scene == null:
@@ -2193,10 +2193,10 @@ func _animate_trench() -> void:
 			s = 1.0 - smoothstep(w.x + w.y + w.z, w.x + w.y + w.z + w.w, t)
 		if _sg_clacked == 0 and t > w.x:
 			_sg_clacked = 1
-			SfxSynth.play(self, "pump_back", global_position, -6.0, randf_range(0.95, 1.05))
+			SfxSynth.play_local(self, "pump_back", -6.0, randf_range(0.95, 1.05))
 		if _sg_clacked == 1 and t > w.x + w.y + w.z:
 			_sg_clacked = 2
-			SfxSynth.play(self, "pump_fwd", global_position, -5.0, randf_range(0.95, 1.05))
+			SfxSynth.play_local(self, "pump_fwd", -5.0, randf_range(0.95, 1.05))
 	if s > 0.92 and not _sg_ejected:
 		_sg_ejected = true
 		_sg_cocked = true
@@ -2331,7 +2331,7 @@ func _trench_left(pump_s: float, load: float) -> void:
 		_sg_load_key = key
 		if _sg_shell_in:
 			_sg_shell_in = false
-			SfxSynth.play(self, "shell_in", global_position, -8.0, randf_range(0.95, 1.08))
+			SfxSynth.play_local(self, "shell_in", -8.0, randf_range(0.95, 1.08))
 	elif load > 0.001 and not _sg_load_key.is_empty():
 		key = _rl_blend(pump, _sg_load_key, load)             # back to the pump
 	else:
@@ -2696,10 +2696,10 @@ func _mp_hands(t: float) -> void:
 		_mp_drum.visible = true
 	if _mp_sounds == 0 and t >= _mt.unlatch.x:
 		_mp_sounds = 1
-		SfxSynth.play(self, "drum_out" if mp_drum else "mag_out", global_position, -6.0, randf_range(0.95, 1.05))
+		SfxSynth.play_local(self, "drum_out" if mp_drum else "mag_out", -6.0, randf_range(0.95, 1.05))
 	if _mp_sounds == 1 and t >= _mt.seat.x:
 		_mp_sounds = 2
-		SfxSynth.play(self, "drum_in" if mp_drum else "mag_in", global_position, -4.0, randf_range(0.95, 1.05))
+		SfxSynth.play_local(self, "drum_in" if mp_drum else "mag_in", -4.0, randf_range(0.95, 1.05))
 var _rl_active_mp := false
 
 
@@ -2719,7 +2719,7 @@ func _mp_bolt(t: float) -> void:
 			f = 1.0 - e.call(_mc.pull)
 			if _mp_sounds < 3 and t >= _mc.pull.x + 0.03:
 				_mp_sounds = 3
-				SfxSynth.play(self, "mp18_charge", global_position, -5.0, randf_range(0.95, 1.05))
+				SfxSynth.play_local(self, "mp18_charge", -5.0, randf_range(0.95, 1.05))
 			if t >= _mc.pull.y:
 				mp_bolt_forward = false
 		_mp_handle.position = _mp_handle_rest + Vector3(M_HANDLE_TRAVEL * f, 0, 0)

@@ -109,6 +109,20 @@ def with_under(x):
     return out
 
 
+def align_attack(x, frac=0.25, pre=0.002):
+    """Start the take `pre` s before its first sample above `frac` of its
+    peak (26 Nov, Andrew: shots sometimes "don't kick in"): the onset finder
+    could start a take on handling noise or a weak first transient, putting
+    the real bang 85-315 ms after the trigger. A 1 ms fade-in on the cut."""
+    a = np.abs(x)
+    i = int(np.argmax(a > a.max() * frac))
+    s0 = max(0, i - int(pre * SR))
+    y = x[s0:].copy()
+    f = min(len(y), int(0.001 * SR))
+    y[:f] *= np.linspace(0, 1, f, dtype=np.float32)
+    return y
+
+
 def trim_and_fade(x, end_db=None, max_len=None, fade=0.08):
     end_db = END_DB if end_db is None else end_db
     e = envelope(x)
@@ -221,6 +235,8 @@ def cmd_cut(a):
         e = int((later[0] - 0.01) * SR) if later and not a.overlap else len(x)
         e = min(e, s + int(a.tail * SR))
         seg = x[s:e]
+        if a.attack:
+            seg = align_attack(seg)
         seg = with_under(shape(seg, a))
         seg = trim_and_fade(seg, max_len=a.tail + (a.far_tail if a.far else 0), fade=a.fade)
         seg = normalise(seg, a.gain)
@@ -264,6 +280,8 @@ def cmd_whole(a):
         if a.speed and a.speed != 1.0:
             from scipy.signal import resample
             x = resample(x, int(len(x) / a.speed)).astype(np.float32)
+        if a.attack:
+            x = align_attack(x)
         x = with_under(shape(x, a))
         x = trim_and_fade(x, max_len=a.tail + (a.far_tail if a.far else 0), fade=a.fade)
         x = normalise(x, a.gain)
@@ -391,6 +409,7 @@ if __name__ == "__main__":
     l.add_argument("--lp", type=float); l.add_argument("--hp", type=float); l.add_argument("--gain", type=float, default=-3.0)
     for sp in (c, w, y, t, l):
         sp.add_argument("--end_db", type=float, default=-52.0)
+        sp.add_argument("--attack", action="store_true", help="start each take on its real attack (guns, impacts)")
         sp.add_argument("--loud", type=float, help="loudest 50 ms to this dBFS (then a limiter at --gain)")
         sp.add_argument("--under", help="file@db: mixed under every take at its onset (close-up punch)")
     a = ap.parse_args()

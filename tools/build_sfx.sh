@@ -16,30 +16,30 @@ mkdir -p audio/sfx && rm -f audio/sfx/*.ogg      # (the .import files stay: Godo
 
 echo "== guns (Free Firearm Sound Library, CC0)"
 # the player's SMLE and the enemy riflemen: Mosin-Nagant, close and dry
-$I cut "$L/Mosin Nagant/M_21P.wav" --name rifle_shot --max 4 --tail 1.6 --end_db -64 --loud -6 --under tools/synth_under/rifle_shot.wav@-7
+$I cut "$L/Mosin Nagant/M_21P.wav" --name rifle_shot --max 4 --tail 1.6 --end_db -64 --loud -6 --under tools/synth_under/rifle_shot.wav@-7 --attack
 # a rifle across the field: the same rifle recorded far off, its 4 s roll
-$I cut "$L/Mosin Nagant/M_26P.wav" --name rifle_far --max 3 --tail 3.5 --lp 3500 --loud -11
-$I cut "$L/Arisaka/E_18P.wav" --name rifle_far --max 2 --tail 3.5 --lp 3000 --append --loud -11
+$I cut "$L/Mosin Nagant/M_26P.wav" --name rifle_far --max 3 --tail 3.5 --lp 3500 --loud -11 --attack
+$I cut "$L/Arisaka/E_18P.wav" --name rifle_far --max 2 --tail 3.5 --lp 3000 --append --loud -11 --attack
 # revolver: S&W 642 (.38)
-$I cut "$L/Smith & Wesson 642/V_27P.wav" --name revolver_shot --max 2 --tail 1.4 --end_db -62 --loud -6 --under tools/synth_under/revolver_shot.wav@-7
-$I cut "$L/Smith & Wesson 642/V_22P.wav" --name revolver_shot --max 2 --tail 1.4 --append --gap 1.0 --loud -6 --under tools/synth_under/revolver_shot.wav@-7
+$I cut "$L/Smith & Wesson 642/V_27P.wav" --name revolver_shot --max 2 --tail 1.4 --end_db -62 --loud -6 --under tools/synth_under/revolver_shot.wav@-7 --attack
+$I cut "$L/Smith & Wesson 642/V_22P.wav" --name revolver_shot --max 2 --tail 1.4 --append --gap 1.0 --loud -6 --under tools/synth_under/revolver_shot.wav@-7 --attack
 # pistol: Colt 1911 (period-correct)
-$I cut "$L/1911/A_42P.wav" --name pistol_shot --max 2 --tail 1.4 --end_db -62 --loud -7 --under tools/synth_under/revolver_shot.wav@-8
+$I cut "$L/1911/A_42P.wav" --name pistol_shot --max 2 --tail 1.4 --end_db -62 --loud -7 --under tools/synth_under/revolver_shot.wav@-8 --attack
 # MP18: Carl Gustav M45 (9 mm open bolt, the MP18's descendant), single shots
-$I cut "$L/Carl Gustav M45/G_20P.wav" --name mp18_shot --max 3 --tail 1.0 --end_db -60 --loud -8 --under tools/synth_under/mp18_shot.wav@-7
+$I cut "$L/Carl Gustav M45/G_20P.wav" --name mp18_shot --max 3 --tail 1.0 --end_db -60 --loud -8 --under tools/synth_under/mp18_shot.wav@-7 --attack
 # trench shotgun: Winchester Model 12, the actual WW1 trench gun
-$I cut "$L/Model 12/K_22P.wav" --name shotgun_shot --max 2 --tail 1.8 --gap 1.0 --loud -5 --under tools/synth_under/shotgun_shot.wav@-6
-$I cut "$L/Model 12/K_17P.wav" --name shotgun_shot --max 2 --tail 1.8 --gap 1.0 --append --loud -5 --under tools/synth_under/shotgun_shot.wav@-6
+$I cut "$L/Model 12/K_22P.wav" --name shotgun_shot --max 2 --tail 1.8 --gap 1.0 --loud -5 --under tools/synth_under/shotgun_shot.wav@-6 --attack
+$I cut "$L/Model 12/K_17P.wav" --name shotgun_shot --max 2 --tail 1.8 --gap 1.0 --append --loud -5 --under tools/synth_under/shotgun_shot.wav@-6 --attack
 # the Maxim, per round: rounds cut from slow full-auto bursts, each with a short room tail
-$I cut "$L/AK-47/C_27P.wav" --name mg_shot --max 8 --gap 0.08 --thresh -16 --tail 0.25 --fade 0.02 --loud -8
+$I cut "$L/AK-47/C_27P.wav" --name mg_shot --max 8 --gap 0.08 --thresh -16 --tail 0.25 --fade 0.02 --loud -8 --attack
 # a machine gun across the field: whole bursts, far away
-$I cut "$L/AK-47/C_27P.wav" --name mg_far --max 2 --gap 1.5 --tail 2.6 --far --lp 1600 --far_tail 2.5 --overlap --loud -11
-$I cut "$L/AK-47/C_29P.wav" --name mg_far --max 2 --gap 1.5 --tail 2.6 --far --lp 1500 --far_tail 2.5 --overlap --append --loud -11
-$I cut "$L/AK-47/C_34P.wav" --name mg_far --max 4 --gap 1.5 --tail 3.0 --far --lp 1300 --far_tail 2.5 --append --loud -11
+$I cut "$L/AK-47/C_27P.wav" --name mg_far --max 2 --gap 1.5 --tail 2.6 --far --lp 1600 --far_tail 2.5 --overlap --loud -11 --attack
+$I cut "$L/AK-47/C_29P.wav" --name mg_far --max 2 --gap 1.5 --tail 2.6 --far --lp 1500 --far_tail 2.5 --overlap --append --loud -11 --attack
+$I cut "$L/AK-47/C_34P.wav" --name mg_far --max 4 --gap 1.5 --tail 3.0 --far --lp 1300 --far_tail 2.5 --append --loud -11 --attack
 
 echo "== explosions"
 # grenades: the dklon boom packs (CC BY 3.0) and Michel Baradari's rumble (CC BY 3.0)
-$I whole "$S/boom_pack/boom1.wav" "$S/boom_pack/boom4.wav" "$S/explosions_2/explosion_4.wav" "$S/single/rumble.flac" --name grenade_boom --tail 2.5 --loud -4
+$I whole "$S/boom_pack/boom1.wav" "$S/boom_pack/boom4.wav" "$S/explosions_2/explosion_4.wav" "$S/single/rumble.flac" --name grenade_boom --tail 2.5 --loud -4 --attack
 # shells: layered - a crack, a heavy body, earth coming down (Chunky Explosion, water-surface
 # explosions and metal explosion: CC0)
 for k in 1 4 6 8; do
@@ -57,7 +57,7 @@ $I whole "$S/single/Chunky Explosion.mp3" "$S/single/cannon_fire_0.ogg" "$N/GunS
 $I whole "$S/single/Chunky Explosion.mp3" "$N/WaterSurfaceExplosion03.wav" "$S/single/cannon_fire_0.ogg" --name artillery_near --tail 4.5 --far --lp 1400 --far_tail 2.5 --loud -8
 
 echo "== impacts, steps (25 CC0 mud sfx)"
-$I whole $(for k in 01 03 05 07 09 11; do echo "$S/25-CC0-mud-sfx/mud_$k.ogg"; done) --name imp_mud --tail 0.6 --fade 0.05 --loud -11
+$I whole $(for k in 01 03 05 07 09 11; do echo "$S/25-CC0-mud-sfx/mud_$k.ogg"; done) --name imp_mud --tail 0.6 --fade 0.05 --loud -11 --attack
 $I whole $(for k in 13 15 17 19 21 23; do echo "$S/25-CC0-mud-sfx/mud_$k.ogg"; done) --name fs_mud --tail 0.5 --fade 0.05 --gain -4 --loud -14
 
 echo "== voices"
@@ -68,9 +68,9 @@ $I whole "$S/michelbaradari-human/player/die1.wav" "$S/michelbaradari-human/play
 $I loop "$S/single/crowd_shouting_0.ogg" --name crowd_far --len 24 --lp 2200 --gain -6 --loud -14
 
 echo "== gore (CC0: Zane Little Music's bone breaks, Independent.nu's wet impacts)"
-$I whole "$S/deep_breaks/Deep Break 1.wav" "$S/deep_breaks/Deep Break 3.wav" "$S/deep_breaks/Deep Break 5.wav" "$S/deep_breaks/Deep Break 7.wav" --name bone_crack_big --tail 1.2 --loud -8
-$I whole "$S/wet_breaks/Wet Break 1.wav" "$S/wet_breaks/Wet Break 2.wav" "$S/wet_breaks/Wet Break 4.wav" "$S/wet_breaks/Wet Break 6.wav" "$S/wet_breaks/Wet Break 8.wav" --name bone_crack --tail 0.9 --loud -9
-$I whole $(for k in 1 2 3 4 5 6 7 8; do echo "$S/independent_nu_ljudbank-wet_squish_slurp_impacts/impsplat/impactsplat0$k.mp3.flac"; done) --name flesh_hit --tail 0.7 --fade 0.08 --loud -9
+$I whole "$S/deep_breaks/Deep Break 1.wav" "$S/deep_breaks/Deep Break 3.wav" "$S/deep_breaks/Deep Break 5.wav" "$S/deep_breaks/Deep Break 7.wav" --name bone_crack_big --tail 1.2 --loud -8 --attack
+$I whole "$S/wet_breaks/Wet Break 1.wav" "$S/wet_breaks/Wet Break 2.wav" "$S/wet_breaks/Wet Break 4.wav" "$S/wet_breaks/Wet Break 6.wav" "$S/wet_breaks/Wet Break 8.wav" --name bone_crack --tail 0.9 --loud -9 --attack
+$I whole $(for k in 1 2 3 4 5 6 7 8; do echo "$S/independent_nu_ljudbank-wet_squish_slurp_impacts/impsplat/impactsplat0$k.mp3.flac"; done) --name flesh_hit --tail 0.7 --fade 0.08 --loud -9 --attack
 
 echo "== ambience"
 $I loop "$S/single/windy_ambiance_0.ogg" --name wind --len 40 --start 20 --lp 3000 --gain -4 --loud -11

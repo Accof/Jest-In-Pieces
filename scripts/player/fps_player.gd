@@ -553,7 +553,7 @@ func reload() -> void:
 		_reload_left = ViewModel.STAKE_SEAT
 	elif weapon == REVOLVER:
 		_reload_left = ViewModel.REVOLVER_SEAT
-		SfxSynth.play(self, "revolver_open", camera.global_position, -8.0, 1.0)
+		SfxSynth.play_local(self, "revolver_open", -8.0, 1.0)
 	elif weapon == MP18:
 		_reload_left = view.mp_seat_time()
 	else:
@@ -608,7 +608,7 @@ func _tick_reload(delta: float) -> void:
 			if _reload_left < 0.0:
 				ammo[weapon] = mag_of(weapon)
 				if weapon == REVOLVER:
-					SfxSynth.play(self, "revolver_close", camera.global_position, -6.0, 1.0)
+					SfxSynth.play_local(self, "revolver_close", -6.0, 1.0)
 					view.revolver_loaded()
 				ammo_changed.emit()
 				_update_label()
@@ -649,7 +649,7 @@ func fire() -> void:
 	if ammo[weapon] <= 0:
 		if WEAPONS[weapon].get("dry", false) and not view.reloading() and Time.get_ticks_msec() - _dry_at > 400:
 			_dry_at = Time.get_ticks_msec()
-			SfxSynth.play(self, "dry_click", camera.global_position, -10.0, 1.1)   # the trigger on an empty drum
+			SfxSynth.play_local(self, "dry_click", -10.0, 1.1)   # the trigger on an empty drum
 		reload()
 		return
 	if WEAPONS[weapon].get("bolt", false) and not rifle_chambered:
@@ -670,7 +670,7 @@ func fire() -> void:
 		_pull_left = pull
 		view.start_pull(pull)
 		# the click-click of the cylinder stop and the hammer coming back: what sells the pull
-		SfxSynth.play(self, "revolver_cock", camera.global_position + camera.global_basis * Vector3(0.15, -0.15, -0.35), -4.0, randf_range(0.96, 1.04))
+		SfxSynth.play_local(self, "revolver_cock", -4.0, randf_range(0.96, 1.04))
 		return
 	_discharge()
 
@@ -715,20 +715,20 @@ func _discharge() -> void:
 		_punch_v += deg_to_rad(w.punch) * randf_range(0.9, 1.1) * 14.0
 		_kick += randf_range(-0.05, 0.05)
 		shake(0.14)
-		SfxSynth.play(self, w.get("shot_sfx", "revolver_shot"), camera.global_position + aim * 0.3, 2.0, randf_range(0.95, 1.04))
+		SfxSynth.play_local(self, w.get("shot_sfx", "revolver_shot"), 2.0, randf_range(0.95, 1.04))
 	if w.has("climb"):
 		# an automatic: each round lifts the muzzle a little more than the last, and
 		# pushes it a touch to one side; the spring brings the pitch back after
 		var b := float(mini(burst, w.burst_cap))
 		_punch_v += deg_to_rad(w.climb * (1.0 + w.climb_grow * b)) * 14.0 * randf_range(0.85, 1.15)
 		rotate_y(deg_to_rad(randf_range(-1.0, 1.0) * w.lateral * (0.6 + 0.4 * b / w.burst_cap)))
-		SfxSynth.play(self, w.get("shot_sfx", "revolver_shot"), camera.global_position + aim * 0.3, -1.0, randf_range(0.96, 1.05))
+		SfxSynth.play_local(self, w.get("shot_sfx", "revolver_shot"), -1.0, randf_range(0.96, 1.05))
 	if w.get("projectile", false):
 		# a bolt, not a bullet: it flies, and the crossbow is spanned again by itself
 		var world := get_tree().get_first_node_in_group(&"world_root")
 		var ex: Array[RID] = [get_rid()]
 		CrossbowBolt.launch(world if world else get_parent(), from + aim * 0.25, aim, _shot_id, ex)
-		SfxSynth.play(self, "xbow_shot", camera.global_position + aim * 0.3, 0.0, randf_range(0.95, 1.05))
+		SfxSynth.play_local(self, "xbow_shot", 0.0, randf_range(0.95, 1.05))
 		_kick = 0.22
 		shake(0.1)
 		get_tree().create_timer(0.45).timeout.connect(func() -> void:
@@ -999,7 +999,7 @@ func _grenade_down() -> void:
 	if grenade_count() <= 0:
 		if Time.get_ticks_msec() - _dry_at > 400:
 			_dry_at = Time.get_ticks_msec()
-			SfxSynth.play(self, "dry_click", camera.global_position + camera.global_basis * Vector3(0.2, -0.3, -0.3), -16.0, 0.7)   # a hand at an empty pouch
+			SfxSynth.play_local(self, "dry_click", -16.0, 0.7)   # a hand at an empty pouch
 		return
 	_g_key_down = true
 	_g_hold = 0.0
@@ -1037,7 +1037,7 @@ func _try_grenade() -> void:
 		return
 	if view.grenade_draw():
 		_g_wanted = false
-		SfxSynth.play(self, "grenade_cap", camera.global_position + camera.global_basis * Vector3(0.15, -0.2, -0.35), -6.0)
+		SfxSynth.play_local(self, "grenade_cap", -6.0)
 		if _g_let_go:
 			_g_let_go = false
 			view.grenade_throw(_g_under)

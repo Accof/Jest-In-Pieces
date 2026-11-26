@@ -156,3 +156,20 @@ Three causes, all fixed:
 The player's guns also get the old synthesised shot mixed 6–8 dB under the
 recording (`--under`, `tools/synth_under/`, own work) for the punch of a gun
 going off beside your head.
+
+## 26 Nov: puddles too shiny; gunshots sometimes late
+
+- **Puddles.** The trench floor's pools were roughness 0.035 (a mirror;
+  puddles 0.13, pools 0.1) with SSR on, so they mirrored the sky and every
+  fire, flare and muzzle flash at full strength and the glow blew them out.
+  `mud_terrain.gdshader`: no water below `water_rough_min` 0.38, water
+  reflectance `water_specular` 0.13 (ground 0.3), down to 45% of that where
+  the trench hides the sky (`skyv`). A dull sheen on muddy water.
+- **Late shots.** Godot's `AudioStreamPlayer3D` doesn't start on `play()`:
+  it starts on the next physics tick (`audio_stream_player_3d.cpp`), so the
+  heavy frame a kill makes (ragdoll, gore, decals) delayed the bang. The
+  player's own gun and handling sounds (fps_player, view_model) now go
+  through `SfxSynth.play_local()`, a plain `AudioStreamPlayer` that starts
+  in the call. (The takes themselves were checked: every one reaches its
+  full bang within 10 ms; `--attack` in the import trims each to start 2 ms
+  before it anyway.)

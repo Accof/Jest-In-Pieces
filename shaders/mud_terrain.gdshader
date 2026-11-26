@@ -65,6 +65,13 @@ uniform vec3 water_col : source_color = vec3(0.3, 0.27, 0.235);
 uniform float puddles = 0.55;
 uniform float puddle_rough = 0.13;        // the field's standing water: how glassy (the Front's dawn/night raise it, or a low sun's glint blows out)
 uniform float floor_water_rough = 0.035;  // the trench floor's pools: glassy by default
+// (26 Nov, Andrew: puddles "still way too shiny and blinding") muddy water
+// with scum on it is not a mirror: no water goes below this roughness, its
+// reflectance drops to water_specular, and down where the trench hides the
+// sky it reflects less again (skyv) - so SSR and the fires/flares/flashes
+// give a dull sheen, not white blobs.
+uniform float water_rough_min = 0.38;
+uniform float water_specular = 0.13;
 uniform bool debug_grey = false;
 // (experimental/battle, 25 Nov) churned, shell-torn earth on the open field
 // (the Front sets 1): the scanned mud and rocks across the field instead of
@@ -254,6 +261,7 @@ void fragment() {
 	}
 	// --- the trench floor: the scanned mud, given depth by parallax
 	float fw = floor_scan ? on_floor * (1.0 - wall) : 0.0;
+	float f_wet = 0.0;
 	vec3 f_alb = vec3(0.0);
 	float f_rough = 1.0;
 	vec3 f_n = n;
@@ -295,7 +303,8 @@ void fragment() {
 		// standing water in the deepest hollows, in patches
 		float pool = smoothstep(floor_water + 0.05, floor_water - 0.03, h) * smoothstep(0.35, 0.6, nz2.b * 0.6 + nz.g * 0.4 + wet * 0.25);
 		a = mix(a, floor_water_col * mix(0.85, 1.1, nz.b), pool * 0.85);
-		r = mix(r, 0.1, pool);
+		r = mix(r, max(0.1, water_rough_min), pool);
+		f_wet = pool;
 		bent = normalize(mix(bent, n, pool * 0.9));
 		f_alb = a;
 		f_rough = r;
@@ -307,7 +316,7 @@ void fragment() {
 	pm *= mix(0.6, 1.0, on_floor) * (1.0 - fw);       // the floor has its own pools
 	vec3 wcol = water_col * mix(0.85, 1.15, nz.b);
 	alb = mix(alb, wcol, pm * 0.9);
-	rough = mix(rough, puddle_rough, pm);
+	rough = mix(rough, max(puddle_rough, water_rough_min), pm);
 	wn_world = normalize(mix(wn_world, n, pm));
 	alb = mix(alb, f_alb, fw);
 	rough = mix(rough, f_rough, fw);
@@ -318,6 +327,7 @@ void fragment() {
 	rough = mix(rough, max(rough, 0.93), dry);
 	// --- shallow puddles in the floor's low places: dark muddy water, a soaked
 	// rim round it; an irregular edge; flat, with the faintest stir
+	float wmask = max(pm * (1.0 - fw), f_wet * fw);
 	float pv = pud * puddle_amount;
 	if (pv > 0.01) {
 		float edge_n = (nz2.b - 0.5) * 0.4 + (nz.a - 0.5) * 0.25;
@@ -327,7 +337,8 @@ void fragment() {
 		rough = mix(rough, rough * 0.5, rim);
 		vec3 pc = puddle_col * mix(0.85, 1.15, nz.b);
 		alb = mix(alb, pc, water * 0.94);
-		rough = mix(rough, floor_water_rough, water);
+		rough = mix(rough, max(floor_water_rough, water_rough_min), water);
+		wmask = max(wmask, water);
 		vec2 st = wpos.xz * 3.0 + vec2(TIME * 0.05, TIME * 0.03);
 		vec3 stir = vec3(texture(noise_tex, st * 0.11).r - 0.5, 0.0, texture(noise_tex, st * 0.11 + 0.5).g - 0.5) * 0.06;
 		wn_world = normalize(mix(wn_world, normalize(n + stir), water));
@@ -336,7 +347,7 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.15;
 	ALBEDO = alb;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = 0.3;
+	SPECULAR = mix(0.3, water_specular * mix(0.45, 1.0, skyv), wmask);
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn_world, 0.0)).xyz);
 	if (debug_view == 1) {
 		ALBEDO = vec3(0.0);

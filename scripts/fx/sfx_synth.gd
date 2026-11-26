@@ -111,6 +111,32 @@ static func play(parent: Node, name: String, at: Vector3, db := 0.0, pitch := 1.
 			(node as Node).queue_free())
 
 
+## Play `name` once at the listener's head, not in the world: the player's
+## own gun and hands. (26 Nov, Andrew: shots sometimes "don't kick in") an
+## AudioStreamPlayer3D does not start on play() - it waits for the next
+## physics tick (Godot's audio_stream_player_3d.cpp), so the heavy frame a
+## kill makes (ragdoll, gore, decals) delayed the bang. A plain player starts
+## in the call. +0 dB here ~ the 3D player at the camera (its +3 dB cap less
+## the pan law).
+static func play_local(parent: Node, name: String, db := 0.0, pitch := 1.0) -> void:
+	var stream := SfxSynth.stream(name)
+	if stream == null or parent == null or not parent.is_inside_tree():
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = stream
+	p.volume_db = db
+	p.pitch_scale = pitch * randf_range(0.96, 1.04)
+	parent.add_child(p)
+	p.finished.connect(p.queue_free)
+	p.play()
+	var wr: WeakRef = weakref(p)
+	var length := stream.get_length() if stream.get_length() > 0.0 else 6.0
+	parent.get_tree().create_timer(length / maxf(p.pitch_scale, 0.1) + 0.5).timeout.connect(func() -> void:
+		var node: Variant = wr.get_ref()
+		if node:
+			(node as Node).queue_free())
+
+
 ## Godot's 3D player cuts everything above 5 kHz by up to 24 dB with
 ## distance by default: at 10 m a shot had lost ~12 dB of its crack, which
 ## put every real recording "a million miles away" (Andrew, 25 Nov). The
