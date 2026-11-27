@@ -4,6 +4,9 @@ func _ready() -> void:
 	var game: Node3D = _test_game_scene().instantiate()
 	add_child(game)
 	await get_tree().process_frame
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--seed="):
+			game.rng.seed = int(a.substr(7))       # the same level every time, for before and after
 	game.start_run()
 	for c in game.clowns:
 		c.process_mode = Node.PROCESS_MODE_DISABLED

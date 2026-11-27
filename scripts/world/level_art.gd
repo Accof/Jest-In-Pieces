@@ -31,6 +31,10 @@ var _locker_spots: Array = []
 const MAX_EVENT_DOORS := 4
 var event_door_count := 0
 var _route_index := {}
+## What the next quads tell the bunker concrete (bunker_concrete.gdshader): the floor
+## they stand on (UV2.x, height above it) and the cell's wear and limewash (COLOR).
+var _floor_y := 0.0
+var _tone := Color(0.3, 0.0, 0.0)
 
 static var _mats := {}
 static var _meshes := {}
@@ -84,7 +88,9 @@ func _quad(key: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, uvs: Arr
 		uvs = [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
 	for i: int in [0, 2, 1, 0, 3, 2]:
 		t.set_normal(n)
+		t.set_color(_tone)
 		t.set_uv(uvs[i])
+		t.set_uv2(Vector2((p[i] as Vector3).y - _floor_y, 0.0))
 		t.add_vertex(p[i])
 
 
@@ -128,6 +134,8 @@ func _cell_surfaces(c: Vector2i) -> void:
 	var f := centre.y
 	var trench := m.is_trench(c)
 	var in_room := _room_of(c) >= 0
+	_floor_y = f
+	_tone = _cell_tone(c)
 	var floor_key := "mud" if trench else ("floor_conc" if bunker_style else "concrete")
 	var wall_key := "planks_dark" if trench or not bunker_style else "wall_low"
 	var ceil_key := "ceil_conc" if bunker_style else "planks_dark"
@@ -163,6 +171,21 @@ func _cell_surfaces(c: Vector2i) -> void:
 		var nc := m.ceiling_height(n)
 		if nc > ceil + 0.01:
 			_wall_quad("wall_conc" if bunker_style else "planks_dark", centre + dv * half, Vector3(dv.z, 0, -dv.x), half, ceil, nc)
+
+
+## How worn a bunker cell is and whether its walls were limewashed once: the further
+## along the route, the wetter and filthier; the paint goes by stretches of corridor
+## (four cells) and by room, so it starts and stops like real work did.
+func _cell_tone(c: Vector2i) -> Color:
+	var ri: int = _route_index.get(c, -1)
+	var n := maxi(maze.route.size() - 1, 1)
+	var depth := float(ri) / n if ri >= 0 else 0.5
+	var wear := clampf(0.12 + depth * 0.5, 0.0, 1.0)
+	var room := _room_of(c)
+	var stretch := ("r%d" % room) if room >= 0 else (("s%d" % (ri / 4)) if ri >= 0 else "c%d_%d" % [c.x, c.y])
+	var h := absi(hash(stretch + str(rng.seed))) % 1000 / 1000.0
+	var lime := 0.0 if h < 0.5 else 1.0
+	return Color(wear, lime, h)
 
 
 func ri0(c: Vector2i) -> int:
@@ -226,6 +249,8 @@ func _walls() -> void:
 			var trench := m.is_trench(c)
 			var ceil := top if trench else m.ceiling_height(c)
 			var f := centre.y
+			_floor_y = f
+			_tone = _cell_tone(c)
 			var style := "harlequin" if rng.randf() < 0.75 else "canvas"
 			var conc := "wall_conc" if bunker_style else "planks_dark"
 			for dir in Maze.DIRS:
@@ -1071,6 +1096,9 @@ static func _tex(name: String) -> Texture2D:
 static func _mat(key: String) -> Material:
 	if _mats.has(key):
 		return _mats[key]
+	if key in ["wall_conc", "wall_low", "floor_conc", "ceil_conc"]:
+		_mats[key] = _concrete(key)
+		return _mats[key]
 	var m := StandardMaterial3D.new()
 	var tiling := {"planks": [2.0, 0.85], "planks_dark": [2.0, 0.85], "sandbags": [2.0, 0.95], "harlequin": [2.0, 0.7],
 		"canvas": [2.0, 0.9], "mud": [2.5, 1.0], "ground": [4.0, 1.0], "concrete": [3.0, 0.85], "metal": [1.0, 0.55],
@@ -1202,6 +1230,34 @@ static func _mat(key: String) -> Material:
 				m.uv1_scale = Vector3(0.25, 0.5, 1)
 				m.roughness = 0.95
 	_mats[key] = m
+	return m
+
+
+## The bunker's concrete: walls and the lower band share one material, the floor and
+## the slab overhead their own (see bunker_concrete.gdshader).
+static func _concrete(key: String) -> ShaderMaterial:
+	if key == "wall_low" and _mats.has("wall_conc"):
+		return _mats["wall_conc"]
+	if key == "wall_conc" and _mats.has("wall_low"):
+		return _mats["wall_low"]
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/bunker_concrete.gdshader")
+	var set_name := "bunker_floor" if key == "floor_conc" else "bunker_wall"
+	m.set_shader_parameter("albedo_tex", _tex(set_name + "_albedo"))
+	m.set_shader_parameter("normal_tex", _tex(set_name + "_normal"))
+	m.set_shader_parameter("orm_tex", _tex(set_name + "_orm"))
+	match key:
+		"floor_conc":
+			m.set_shader_parameter("surface", 1)
+			m.set_shader_parameter("metres_per_tile", 2.2)
+			m.set_shader_parameter("tint", Color(0.95, 0.92, 0.88))
+		"ceil_conc":
+			m.set_shader_parameter("surface", 2)
+			m.set_shader_parameter("metres_per_tile", 2.6)
+			m.set_shader_parameter("tint", Color(0.7, 0.68, 0.65))
+		_:
+			m.set_shader_parameter("surface", 0)
+			m.set_shader_parameter("metres_per_tile", 2.4)
 	return m
 
 
