@@ -5,6 +5,8 @@ extends StaticBody3D
 ## the left fires. One round, then the bolt has to be worked.
 
 signal fired(hit: Dictionary)
+## (ballistic) the round has come down: what it hit ({} if nothing).
+signal round_landed(hit: Dictionary)
 
 const TRAVERSE := deg_to_rad(70.0)
 const ELEVATION := Vector2(deg_to_rad(-62.0), deg_to_rad(28.0))
@@ -15,6 +17,28 @@ const ROUND := {name = "Rifle", damage = 260.0, pellets = 1, spread = 0.0, impul
 
 var player: FpsPlayer
 var floor_y := 0.0
+## (27 Nov, the sniper mission) per-rifle limits and glass; the high wire keeps
+## the defaults.
+var traverse := TRAVERSE
+var elevation := ELEVATION
+var fov_scope := FOV_SCOPE
+## Rounds that fly: MUZZLE_V m/s, falling under gravity, the sight zeroed at
+## `zero_at` m (a round crosses the line of sight there; beyond it drops below,
+## a running man needs leading). Off: the old instant ray.
+var ballistic := false
+var zero_at := 175.0
+const MUZZLE_V := 740.0
+const GRAVITY := 9.81
+## Breathing through the glass: the reticle drifts; Shift holds the breath
+## (steady for HOLD s, then it shakes until you breathe again).
+var breathing := false
+const SWAY := 0.0026                 ## rad of drift, breathing
+const HOLD := 3.5
+var hold_breath := false             ## tests: as if Shift were held
+var breath := HOLD                   ## the breath left to hold
+var _breath_t := 0.0
+var _sway := Vector2.ZERO
+var _rounds: Array = []              ## [pos, vel, age, id]
 var yaw := 0.0
 var pitch := 0.0
 var zoom := 0.0                      ## 0 = over the top of the scope, 1 = looking through it
@@ -63,6 +87,8 @@ func _ready() -> void:
 
 
 func prompt() -> String:
+	if player and player.mount == self and zoom > 0.5:
+		return ""                            # nothing printed across the glass
 	if player and player.mount == self:
 		if _bolt > 0.0:
 			return "working the bolt..."
@@ -78,7 +104,7 @@ func use(p: Node) -> void:
 	stand.origin.y = floor_y + 0.02
 	player.take_mount(self, stand)
 	# the eye sits just over the scope
-	pitch = clampf(pitch, ELEVATION.x, ELEVATION.y)
+	pitch = clampf(pitch, elevation.x, elevation.y)
 
 
 func can_leave() -> bool:
@@ -94,8 +120,8 @@ func released() -> void:
 
 func look(rel: Vector2) -> void:
 	var k := player.camera.fov / 80.0 if player else 1.0     # finer through the glass
-	yaw = clampf(yaw - rel.x * k, -TRAVERSE, TRAVERSE)
-	pitch = clampf(pitch - rel.y * k, ELEVATION.x, ELEVATION.y)
+	yaw = clampf(yaw - rel.x * k, -traverse, traverse)
+	pitch = clampf(pitch - rel.y * k, elevation.x, elevation.y)
 
 
 ## Called every physics frame the trigger is held: a bolt gun fires once per pull.
@@ -118,7 +144,14 @@ func _fire() -> void:
 	_shot_id += 1
 	rounds_fired += 1
 	var ignore: Array[RID] = [get_rid()]
-	var hit := player.shoot_ray(from, dir, ROUND, _shot_id, ignore)
+	var hit := {}
+	if ballistic:
+		# the round flies: lifted by the zero so it crosses the line of sight at zero_at
+		var lift := GRAVITY * zero_at / (2.0 * MUZZLE_V * MUZZLE_V)
+		var up := cam.global_basis.y
+		_rounds.append([from, (dir + up * lift).normalized() * MUZZLE_V, 0.0, _shot_id])
+	else:
+		hit = player.shoot_ray(from, dir, ROUND, _shot_id, ignore)
 	_bolt = BOLT_TIME
 	_kick = 1.0
 	_flash.light_energy = 5.0
@@ -130,12 +163,14 @@ func _physics_process(delta: float) -> void:
 	var mounted := player != null and player.mount == self
 	var want := 1.0 if mounted and (hold_scope or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)) else 0.0
 	zoom = move_toward(zoom, want, delta * 6.0)
+	_fly(delta)
+	_breathe(delta, mounted)
 	if mounted:
 		var base := global_basis.get_euler().y
-		player.rotation.y = base + yaw
-		player.camera.rotation.x = pitch - _kick * 0.05
+		player.rotation.y = base + yaw + _sway.x
+		player.camera.rotation.x = pitch + _sway.y - _kick * 0.05
 		player.camera.rotation.z = 0.0
-		player.camera.fov = lerpf(FOV_OPEN, FOV_SCOPE, smoothstep(0.0, 1.0, zoom))
+		player.camera.fov = lerpf(FOV_OPEN, fov_scope, smoothstep(0.0, 1.0, zoom))
 		_overlay.visible = zoom > 0.55
 		_scope.queue_redraw()
 	_bolt = maxf(_bolt - delta, 0.0)
@@ -151,6 +186,47 @@ func _physics_process(delta: float) -> void:
 	# through the glass the rifle is not in the way
 	# nor when you look right down past it
 	_pivot.visible = zoom < 0.5 and pitch > deg_to_rad(-38.0)
+
+
+## The rounds in flight: each frame's stretch of the flight tested as a ray.
+func _fly(delta: float) -> void:
+	if _rounds.is_empty() or player == null:
+		return
+	var ignore: Array[RID] = [get_rid()]
+	for i in range(_rounds.size() - 1, -1, -1):
+		var r: Array = _rounds[i]
+		var pos: Vector3 = r[0]
+		var vel: Vector3 = r[1]
+		var nxt := pos + vel * delta
+		vel.y -= GRAVITY * delta
+		var seg := nxt - pos
+		var hit := player.shoot_ray(pos, seg.normalized(), ROUND, int(r[3]), ignore, seg.length())
+		r[0] = nxt
+		r[1] = vel
+		r[2] = float(r[2]) + delta
+		if not hit.is_empty() or float(r[2]) > 1.5:
+			_rounds.remove_at(i)
+			round_landed.emit(hit)
+
+
+## The breath: the reticle drifts on it through the glass; held, it is still,
+## for a while.
+func _breathe(delta: float, mounted: bool) -> void:
+	if not breathing or not mounted:
+		_sway = _sway.move_toward(Vector2.ZERO, delta)
+		return
+	var holding := (hold_breath or Input.is_key_pressed(KEY_SHIFT)) and breath > 0.0 and zoom > 0.5
+	_breath_t += delta * (0.25 if holding else 1.0)
+	var amp := SWAY * zoom
+	if holding:
+		breath = maxf(breath - delta, 0.0)
+		amp *= 0.08
+	else:
+		breath = minf(breath + delta * 0.8, HOLD)
+		if breath < HOLD * 0.25:
+			amp *= 1.8                       # out of breath: it shakes
+	var want := Vector2(sin(_breath_t * 0.9) * 0.6 + sin(_breath_t * 2.3) * 0.25, sin(_breath_t * 1.3 + 1.1) * 0.8) * amp
+	_sway = _sway.lerp(want, clampf(delta * 6.0, 0.0, 1.0))
 
 
 func _draw_scope() -> void:
@@ -181,6 +257,10 @@ func _draw_scope() -> void:
 	_scope.draw_circle(c, 2.2, Color(0.75, 0.1, 0.08))
 	if _bolt > 0.0:
 		_scope.draw_rect(Rect2(c + Vector2(-60, r * 0.6), Vector2(120 * (1.0 - _bolt / BOLT_TIME), 5)), Color(0.9, 0.7, 0.3, 0.8))
+	if breathing:
+		# the breath held: a thin bar under the glass
+		_scope.draw_rect(Rect2(c + Vector2(-60, r * 0.7), Vector2(120 * breath / HOLD, 3)), Color(0.75, 0.8, 0.85, 0.6))
+		_scope.draw_string(ThemeDB.fallback_font, c + Vector2(-60, r * 0.7 + 18), "[SHIFT] hold breath", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.75, 0.8, 0.85, 0.6))
 
 
 func _build_rifle() -> void:

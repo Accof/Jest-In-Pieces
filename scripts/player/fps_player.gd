@@ -754,13 +754,15 @@ func _discharge() -> void:
 
 
 ## Fire one ray with a weapon definition. Also used by the automated tests.
-func shoot_ray(from: Vector3, dir: Vector3, w: Dictionary, shot_id: int, also_ignore: Array[RID] = []) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 130.0, LAYER_WORLD | LAYER_RAGDOLL)
+## `reach`: how far the ray goes (a travelling round tests one frame's flight
+## at a time: SniperRifle.ballistic).
+func shoot_ray(from: Vector3, dir: Vector3, w: Dictionary, shot_id: int, also_ignore: Array[RID] = [], reach := 130.0) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * reach, LAYER_WORLD | LAYER_RAGDOLL)
 	var ex: Array[RID] = [get_rid()]
 	ex.append_array(also_ignore)
 	q.exclude = ex
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	_near_misses(from, hit.position if not hit.is_empty() else from + dir * 130.0, hit.get("collider"))
+	_near_misses(from, hit.position if not hit.is_empty() else from + dir * reach, hit.get("collider"))
 	if hit.is_empty():
 		return hit
 	var c: Object = hit.collider

@@ -7,10 +7,11 @@ extends Node
 ## (27 Nov, Andrew: a cursed war, the carnival as horror - keep the serious
 ## rooms; "the staircase room, it's crap, cut it"; the meat locker "boring";
 ## the shooting gallery out with the silliness.) The set pieces, once a run
-## each; the high wire stays as the one oddity until the sniper mission
-## replaces it. A door with nothing left to deal stays sealed.
-const FEATURES := ["mg_nest", "card_game"]
-const ODDITIES := ["high_wire"]
+## each: the MG nest, the officers' mess (card game) and the sniper mission
+## (the Observation Tree), which replaced the high wire. A door with nothing
+## left to deal stays sealed.
+const FEATURES := ["mg_nest", "card_game", "sniper_tree"]
+const ODDITIES: Array[String] = []       # (27 Nov) the high wire retired: the sniper mission replaces it
 const POCKET := Vector3(4000, 0, 0)               # far from any level
 
 var game: Node
@@ -45,7 +46,7 @@ func new_floor() -> void:
 	room = null
 	var doors := get_tree().get_nodes_in_group(&"event_doors").filter(func(d): return not d.is_exit)
 	doors.shuffle()
-	var odd := ODDITIES.duplicate()
+	var odd: Array = ODDITIES.duplicate()
 	odd.shuffle()
 	var feature_given := false
 	for d: EventDoor in doors:
@@ -65,7 +66,8 @@ func make_room(kind: String) -> EventRoom:
 		"mg_nest": return MgNest.new()
 		"shooting_gallery": return ShootingGallery.new()     # out of rotation (27 Nov); kept until Andrew decides
 		"card_game": return CardGame.new()
-		"high_wire": return HighWire.new()
+		"high_wire": return HighWire.new()                    # out of rotation (27 Nov)
+		"sniper_tree": return SniperTree.new()
 	return null
 
 

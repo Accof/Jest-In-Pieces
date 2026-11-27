@@ -38,3 +38,7 @@ silly carnival theme ... do I keep the roguelite? ... I'm lost as to how to take
 - `EventManager.FEATURES` = mg_nest, card_game; `ODDITIES` = high_wire. A door with nothing left
   to deal is sealed (dark lamp, "Sealed").
 - `test_events` (nest, gallery, card game, high wire), `test_base`, `test_game` pass.
+- **The sniper mission: The Observation Tree** (`SniperTree`, `SniperFigure`; Andrew's choices:
+  behind a bunker door, an observation tree, targets then get out). It replaces the high wire in
+  rotation: `FEATURES` = mg_nest, card_game, sniper_tree; no oddities (doors past the set pieces
+  are sealed until new serious rooms exist). See `docs/SNIPER_MISSION.md`.
