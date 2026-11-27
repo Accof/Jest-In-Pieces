@@ -916,11 +916,18 @@ func _runner(delta: float) -> void:
 	var c := _man(start, "runner")
 	var f := c.get_node("Brain") as SniperFigure
 	f.speed = _rng.randf_range(4.2, 5.0)
-	f.loop = false
+	# there and back, over and over, until he is stopped: across the open to
+	# the fire trench, a while in it, out and back to the support line, a
+	# while there (a runner who got there and stayed could never be the
+	# named one done)
 	var up := Vector3(x0, 0, SUPPORT_Z + 3.0)
 	var down := Vector3(x1, 0, fire_z(x1) - 1.6)
 	var into := Vector3(x1, 0, fire_z(x1) - 0.2)
-	f.route = [{at = up, wait = 0.3, stance = 0.2}, {at = down, wait = 0.0, stance = 0.15}, {at = into, wait = 3.0, stance = 0.0}]
+	var home := Vector3(x0, 0, SUPPORT_Z)
+	f.route = [{at = up, wait = 0.3, stance = 0.2}, {at = down, wait = 0.0, stance = 0.15},
+		{at = into, wait = _rng.randf_range(18.0, 28.0), stance = 0.0},
+		{at = down, wait = 0.4, stance = 0.2}, {at = up, wait = 0.0, stance = 0.15},
+		{at = home, wait = _rng.randf_range(18.0, 28.0), stance = 0.0}]
 	if not named.has("runner"):
 		named["runner"] = c
 

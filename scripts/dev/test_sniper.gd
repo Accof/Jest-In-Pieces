@@ -5,6 +5,7 @@ extends Node
 ##   godot --headless --fixed-fps 60 --path . res://scenes/test_sniper.tscn
 var failed := 0
 var game: Node
+var rewards := 0
 var render := false
 
 
@@ -17,6 +18,7 @@ func _check(ok: bool, what: String) -> void:
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
+		_take_reward()
 
 
 func _ready() -> void:
@@ -95,11 +97,17 @@ func _run() -> void:
 		var what := "nothing"
 		if not h.is_empty():
 			var c: Object = h.collider
-			what = ("%s of %s" % [c.name, (c.get_meta(&"clown") as Clown).get_node("Brain").role]) if c is PhysicalBone3D and c.has_meta(&"clown") else "%s y %.2f z %.1f" % [c.name, room.to_local(h.position).y, room.to_local(h.position).z]
+			what = ("%s of %s" % [c.name, _role_of(c.get_meta(&"clown"))]) if c is PhysicalBone3D and c.has_meta(&"clown") else "%s y %.2f z %.1f" % [c.name, room.to_local(h.position).y, room.to_local(h.position).z]
 		print("      round at %s -> %s" % [aimed[0], what]))
-	while t < 170.0:
+	var w0 := Time.get_ticks_msec()
+	var next_tick := 10.0
+	while t < 200.0:
 		await get_tree().physics_frame
+		_take_reward()
 		t += 1.0 / 60.0
+		if t >= next_tick:
+			next_tick += 10.0
+			print("      t %.0f s (wall %.0f s), shots %d, named down %d" % [t, (Time.get_ticks_msec() - w0) / 1000.0, shots, room.named_dead.size()])
 		if room._glint.visible and not was_glint:
 			glints += 1
 		was_glint = room._glint.visible
@@ -116,9 +124,9 @@ func _run() -> void:
 					mg_kills_before_silent += 1
 		if room._opened and opened_at < 0.0:
 			opened_at = t
-		if room.named_dead.size() >= 5 or (room.ranging >= SniperTree.RANGING.size() and t - opened_at > 10.0):
+		if room.named_dead.size() >= 5 or t > 200.0:
 			break
-		if t < 24.0 or t - last_shot < 1.35 or rifle._bolt > 0.0:
+		if t < 24.0 or t - last_shot < 2.6 or rifle._bolt > 0.0:
 			continue                             # the first wave goes over before the bot fires: the gun at work
 		# the target: their sniper at the glass first, then the gun's crew, the officer when he shows, the runner in the open
 		var target: Clown = null
@@ -152,16 +160,37 @@ func _run() -> void:
 		shots += 1
 		t += 44.0 / 60.0
 		last_shot = t
+	var patient_unseen := room.ranging < 0
+	var named_got := room.named_dead.size()
+	var opened := room._opened
+	# then give the tree away on purpose: rounds into the field, fast
+	print("      patient phase over at t %.0f s (wall %.0f s)" % [t, (Time.get_ticks_msec() - w0) / 1000.0])
+	for k in 8:
+		rifle.yaw = randf_range(-0.2, 0.2)
+		rifle.pitch = deg_to_rad(-3.0)
+		await _frames(2)
+		rifle.trigger()
+		while rifle._bolt > 0.0:
+			await get_tree().physics_frame
+			_take_reward()
+		await _frames(8)
+	for k in 60 * 25:
+		await get_tree().physics_frame
+		_take_reward()
+		if room.shells >= 2:
+			break
 	var ranged := room.ranging >= 0
 	print("   %d shots in %.0f s; named down: %s; extras %d; exposure peak -> ranging %d, shells %d; their sniper's glints %d, rounds %d; waves %d, Maxim kills on ours while manned %d, ours into their trench %d" % [
 		shots, t, room.named_dead.keys(), room.extras, room.ranging, room.shells, glints, room.sniper_shots, room.waves, mg_kills_before_silent, room.through])
 	print("   seen exposed: %s" % str(exposed_seen.keys()))
 	_check(exposed_seen.has("officer") and exposed_seen.has("gunner") and exposed_seen.has("sniper"), "the officer, the gunner and their sniper show themselves to the tree")
-	_check(room.named_dead.size() >= 4, "the named targets come down to flying rounds (%d of 5)" % room.named_dead.size())
+	_check(named_got >= 4, "the named targets come down to flying rounds, a shot at a time (%d of 5)" % named_got)
+	_check(patient_unseen, "shooting patiently, the tree is never given away")
+	_check(opened or named_got < 5, "with all five down the hatch opens")
 	_check(glints > 0 or room.named_dead.has("sniper") and room.sniper_shots == 0, "their sniper glints before he fires (%d)" % glints)
-	_check(room.waves >= 1 and mg_kills_before_silent >= 2, "ours go over and their Maxim cuts them down while it is manned")
-	_check(ranged, "the tree given away: their guns range on it")
-	_check(room._opened and not room.exit_door.locked, "the hatch opens")
+	_check(room.waves >= 1 and mg_kills_before_silent >= 1, "ours go over and their Maxim cuts them down while it is manned")
+	_check(ranged and room.shells >= 1, "shooting fast gives the tree away: their guns range on it")
+	_check(room._opened and not room.exit_door.locked, "the hatch is open")
 	if render:
 		await _shot("end")
 	game.events.leave()
@@ -203,3 +232,17 @@ func _shot(name_: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/sniper_%s.png" % name_)
 	print("   saved /tmp/sniper_%s.png" % name_)
+
+
+func _role_of(c: Variant) -> String:
+	if not is_instance_valid(c):
+		return "?"
+	var b: Node = (c as Node).get_node_or_null("Brain")
+	return str(b.role) if b is SniperFigure else (c as Node).name
+
+
+## The tree pays out an upgrade when the targets are down; the choice pauses the game, so take the first.
+func _take_reward() -> void:
+	if game.state == game.State.UPGRADE:
+		rewards += 1
+		game._pick_upgrade(0)

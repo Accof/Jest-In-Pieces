@@ -281,6 +281,9 @@ func redraw_crosshair() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if dead or cinematic:
 		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_aim_button(event.pressed)
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and mount:
 		mount.look(event.relative * mouse_sensitivity)
 		return
@@ -319,6 +322,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				# testing: every eligible Zornhauptmann kill is a Last Defiance
 				Zornhauptmann.always_defiance = not Zornhauptmann.always_defiance
 			KEY_R: reload()
+			KEY_Z: aim_toggled = not aim_toggled     # the aim (sights, a scope) on and off from the keyboard
 			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if curse and event.keycode == curse.key:
 			curse.activate()
@@ -448,6 +452,7 @@ func chest_height() -> float:
 func select_weapon(w: int) -> void:
 	if w == weapon or dead or mount or view.grenade_busy():
 		return
+	aim_toggled = false
 	_reload_left = -1.0
 	_shell_left = -1.0
 	_queued = -1.0
@@ -578,9 +583,40 @@ func _tick_punch(delta: float) -> void:
 
 ## Aiming down the rifle's sights (right mouse held): the view narrows, the gun comes
 ## up to the eye; not while reloading or changing guns. Other guns: none.
+# --- the aim: hold the right button, or click it (or Z) to toggle --------------
+## (27 Nov, Andrew on a Mac trackpad: "I can't aim and shoot at the same
+## time" - a trackpad cannot hold a right click while it left-clicks.) A
+## quick right click (or a two-finger tap) toggles the aim on until the next
+## click; held, it aims while held as before; Z toggles it from the keyboard.
+## For the sights (ADS) and any scope (SniperRifle).
+const AIM_TAP := 0.25                  ## s: a press shorter than this is a click
+var aim_toggled := false
+var _aim_down_t := 0.0
+var _aim_was_on := false
+
+
+func _aim_button(pressed: bool) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if pressed:
+		_aim_down_t = now
+		_aim_was_on = aim_toggled
+		aim_toggled = false                 # a press always ends a toggle; held, it aims while held
+	elif not _aim_was_on and now - _aim_down_t < AIM_TAP:
+		aim_toggled = true                  # a click: on until the next
+
+
+## Is the player asking to aim (held or toggled)?
+func aim_held() -> bool:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return false
+	return aim_toggled or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+
+
 func _tick_ads(delta: float) -> void:
 	var can_aim: bool = weapon == RIFLE or WEAPONS[weapon].get("ads", false)
-	var want := can_aim and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if not can_aim:
+		aim_toggled = false
+	var want := can_aim and aim_held()
 	if aim_override >= 0.0:
 		want = aim_override > 0.5 and can_aim
 	if view.reloading() or view.swapping() or view.grenade_busy() or not can_aim:
@@ -908,6 +944,7 @@ func _update_prompt() -> void:
 
 ## Take a mounted gun: the body stays put and the mouse swings the gun.
 func take_mount(m: Node, stand_at: Transform3D) -> void:
+	aim_toggled = false
 	mount = m
 	global_transform = stand_at
 	velocity = Vector3.ZERO
@@ -920,6 +957,7 @@ func dismount() -> void:
 		return
 	var m := mount
 	mount = null
+	aim_toggled = false
 	view.visible = true
 	if m.has_method("released"):
 		m.released()

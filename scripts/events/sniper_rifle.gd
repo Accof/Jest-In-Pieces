@@ -92,7 +92,7 @@ func prompt() -> String:
 	if player and player.mount == self:
 		if _bolt > 0.0:
 			return "working the bolt..."
-		return "[RMB] scope   [LMB] fire   [E] let go"
+		return "[RMB / Z] scope   [LMB] fire   [E] let go"
 	return "[E] Take the rifle"
 
 
@@ -161,7 +161,7 @@ func _fire() -> void:
 
 func _physics_process(delta: float) -> void:
 	var mounted := player != null and player.mount == self
-	var want := 1.0 if mounted and (hold_scope or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)) else 0.0
+	var want := 1.0 if mounted and (hold_scope or player.aim_held()) else 0.0
 	zoom = move_toward(zoom, want, delta * 6.0)
 	_fly(delta)
 	_breathe(delta, mounted)
