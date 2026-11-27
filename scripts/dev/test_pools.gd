@@ -112,6 +112,17 @@ func _wet_mask(p: BloodPool) -> Dictionary:
 	return out
 
 
+## Wet samples on the outside row of the pool's grid: where it would be cut off.
+func _border_wet(p: BloodPool) -> int:
+	var count := 0
+	for k in p.n * p.n:
+		var i := k % p.n
+		var j := k / p.n
+		if (i == 0 or j == 0 or i == p.n - 1 or j == p.n - 1) and p._cls[k] == 0 and p._v[k] < p.p_end:
+			count += 1
+	return count
+
+
 func _wet_points(p: BloodPool) -> Array:
 	var out := []
 	for k in p.n * p.n:
@@ -307,6 +318,18 @@ func _run() -> void:
 	await _settle([pg])
 	var grew_on := pg.p_end > 1.0
 	_check(grew_on and pg.progress == pg.p_end, "and grows on from there (progress %.2f of %.2f)" % [pg.progress, pg.p_end])
+	# --- a big one, fed again and again (a head wound, more bodies): never cut off in a
+	# straight line where the sampled square ended
+	for k in 3:
+		Blood.spawn_pool(_floor_at(1.95 + 0.25 * k, 2.6 - 0.2 * k), Vector3.UP, 0.75)
+		await get_tree().process_frame
+		for f in 240:
+			await get_tree().process_frame
+			if pg.sampling_done():
+				break
+	await _settle([pg])
+	var edge_wet := _border_wet(pg)
+	_check(edge_wet == 0, "a big pool, fed three more times, is not cut off at the side of what was sampled (wet at the edge %d, grew the square %d times, %.2f m across)" % [edge_wet, pg.regrown, pg.half * 2.0])
 	# --- oil
 	var oil0 := Blood.oil_puddle_count()
 	Blood.spawn_pool(_floor_at(-2.2, -1.0), Vector3.UP, 0.4, true)

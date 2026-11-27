@@ -81,6 +81,11 @@ const FAR := 9.0                      ## "not reached" in a vertex's per-source 
 var _cross := {}                      # edge key -> crossing result (rays cached)
 
 var progress := 0.0
+## The blood reached the side of the sampled square: sample a bigger one and work it
+## out again, rather than cut the pool off in a straight line across the floor.
+var _grow := false
+const MAX_HALF := 2.6                 ## the largest square it will grow to (half-width, m)
+var regrown := 0                      ## (tests) how many times it had to
 var p_end := 1.0
 var _p_from := 0.0
 var _t := 0.0
@@ -237,6 +242,7 @@ func _grid_pos(i: int, j: int) -> Vector3:
 ## at a time (see work()).
 func _begin_solve() -> void:
 	var count := n * n
+	_grow = false
 	_v.resize(count)
 	_v.fill(NEVER)
 	_pot.resize(count)
@@ -258,7 +264,10 @@ const _NB := [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -
 
 func _solve_step() -> void:
 	if _src_i >= sources.size():
-		_end_solve()
+		if _grow and half < MAX_HALF - 0.01:
+			_regrow()
+		else:
+			_end_solve()
 		return
 	var s: Dictionary = sources[_src_i]
 	var count := n * n
@@ -390,6 +399,8 @@ func _finish_source(s: Dictionary) -> void:
 		var straight := sqrt(di * di + dj * dj) / octile if octile > 0.0 else 1.0
 		var rel := _dist[k] * straight / (reach[k] * scale)
 		rel_s[k] = minf(rel, FAR)
+		if rel < 1.15 and (k % n == 0 or k % n == n - 1 or k / n == 0 or k / n == n - 1):
+			_grow = true                                   # it wants to go further than was sampled
 		# past its own outline the arrival keeps rising (steeply), so the edge
 		# is a smooth line between samples, not the grid's steps, and a later
 		# source pushing progress on hardly moves this one's edge
@@ -398,6 +409,22 @@ func _finish_source(s: Dictionary) -> void:
 			if v < _v[k]:
 				_v[k] = v
 			_pot[k] = maxf(_pot[k], 1.0 - rel)
+
+
+## A bigger square round the same centre, sampled afresh; the sources stay as they are.
+func _regrow() -> void:
+	half = minf(half * 1.5 + spacing, MAX_HALF)
+	n = int(ceil(half * 2.0 / spacing)) + 1
+	half = (n - 1) * spacing * 0.5
+	_h.resize(n * n)
+	_nrm.resize(n * n)
+	_cls.resize(n * n)
+	_cls.fill(-1)
+	_cross = {}
+	_sampled = 0
+	_grow = false
+	regrown += 1
+	stage = Stage.SAMPLE
 
 
 func _end_solve() -> void:
