@@ -35,6 +35,7 @@ var exposed := false                  ## up where the tree can see him (tests, t
 var aiming := false                   ## sniper: at the loophole
 var arrived := false                  ## runner / charger: got where he was going
 var hidden_for := 0.0                 ## shot at: keeps his head down this long
+var maze = null                       ## no maze out here: a man knocked down gets up where he fell (Clown reads it)
 
 var _i := 0
 var _t := 0.0

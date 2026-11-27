@@ -616,8 +616,8 @@ func aim_held() -> bool:
 
 func _tick_ads(delta: float) -> void:
 	var can_aim: bool = weapon == RIFLE or WEAPONS[weapon].get("ads", false)
-	if not can_aim:
-		aim_toggled = false
+	if not can_aim and mount == null:
+		aim_toggled = false              # on a mount (the sniper's rifle) the toggle is the mount's, whatever is in hand
 	var want := can_aim and aim_held()
 	if aim_override >= 0.0:
 		want = aim_override > 0.5 and can_aim

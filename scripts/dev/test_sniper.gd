@@ -61,7 +61,17 @@ func _run() -> void:
 	_check(room.named.size() == 4 and room.named.has("officer") and room.named.officer is Zornhauptmann, "the officer (a Zornhauptmann), the Maxim's crew, their sniper (the runner comes later)")
 	_check(p.global_position.y > room.global_position.y + SniperTree.PLAT - 0.2, "the player up in the tree")
 	var rifle := room.rifle
+	# Z at the rifle with a pistol in hand (it can't aim on its own): the scope comes up and stays, Z again lets it go
+	p.select_weapon(0)
+	await _frames(10)
 	rifle.use(p)
+	await _frames(5)
+	_key(KEY_Z)
+	await _frames(40)
+	var z_on := rifle.zoom > 0.9
+	_key(KEY_Z)
+	await _frames(40)
+	_check(z_on and rifle.zoom < 0.1, "Z scopes in at the rifle and Z again lets it go, a pistol in hand (zoom on %s)" % z_on)
 	rifle.hold_scope = true
 	rifle.hold_breath = false
 	await _frames(30)
@@ -246,3 +256,13 @@ func _take_reward() -> void:
 	if game.state == game.State.UPGRADE:
 		rewards += 1
 		game._pick_upgrade(0)
+
+
+func _key(k: Key) -> void:
+	for down in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = k
+		ev.physical_keycode = k
+		ev.pressed = down
+		Input.parse_input_event(ev)
+		await get_tree().physics_frame
