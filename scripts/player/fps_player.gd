@@ -322,8 +322,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				# testing: every eligible Zornhauptmann kill is a Last Defiance
 				Zornhauptmann.always_defiance = not Zornhauptmann.always_defiance
 			KEY_R: reload()
-			KEY_Z: aim_toggled = not aim_toggled     # the aim (sights, a scope) on and off from the keyboard
 			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		# the aim (sights, a scope) on and off from the keyboard: by the key's place too, whatever the layout says
+		if event.keycode == KEY_Z or event.physical_keycode == KEY_Z:
+			aim_toggled = not aim_toggled
 		if curse and event.keycode == curse.key:
 			curse.activate()
 		if event.keycode == reset_key:
@@ -607,9 +609,9 @@ func _aim_button(pressed: bool) -> void:
 
 ## Is the player asking to aim (held or toggled)?
 func aim_held() -> bool:
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		return false
-	return aim_toggled or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if aim_toggled:
+		return true
+	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 
 
 func _tick_ads(delta: float) -> void:
