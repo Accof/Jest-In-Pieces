@@ -42,7 +42,7 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.trim_prefix("--only=")
-	for kind in ["mg_nest", "shooting_gallery", "card_game", "high_wire", "grand_staircase", "meat_locker"]:
+	for kind in ["mg_nest", "shooting_gallery", "card_game", "high_wire"]:
 		if only != "" and kind != only:
 			continue
 		var d: EventDoor = doors[0] if not doors.is_empty() else null
@@ -62,8 +62,6 @@ func _run() -> void:
 			"high_wire": await _play_wire(room)
 			_: await _play_room(room, kind)
 		print("   finished=%s kills=%d tickets=%d health=%.0f exit locked=%s" % [room.done, room.kills, game.run_tickets, p.health, room.exit_door.locked])
-		if room is GrandStaircase:
-			print("   staircase: knocked flat=%d all the way down=%d" % [room.knockdowns, room.full_flights])
 		await get_tree().create_timer(2.4).timeout
 		if game.state == game.State.UPGRADE:
 			print("   prize: an upgrade to pick")
@@ -231,42 +229,16 @@ func _play_room(room: EventRoom, kind: String) -> void:
 	var last_kills := 0
 	if kind == "high_wire" and "--fall_log" in OS.get_cmdline_user_args():
 		_log_falls(room)
-	if kind == "meat_locker":
-		# walk in among them
-		for f in 120:
-			p.global_position += Vector3(0, 0, -0.06).rotated(Vector3.UP, room.global_rotation.y)
-			await get_tree().physics_frame
 	if render and kind == "card_game":
 		p.camera.look_at(room.to_global(Vector3(0, 0.9, -2.5)))
 		await _shot("card_game_seated")
 	if render:
-		if kind == "grand_staircase":
-			p.camera.look_at(room.to_global(Vector3(0, 2.5, -10.0)))
 		await _shot("%s_0" % kind)
-	var triggers: Array = []
-	if kind == "grand_staircase":
-		for n in room.get_children():
-			if n is ShotTrigger:
-				triggers.append(n)
-	var limit := 120.0 if kind == "grand_staircase" else 60.0
+	var limit := 60.0
 	while not room.done and t < limit:
 		await get_tree().physics_frame
 		t += 1.0 / 60.0
 		cd -= 1.0 / 60.0
-		if render and kind == "grand_staircase" and t > 19.0 and t - 1.0 / 60.0 <= 19.0:
-			p.camera.look_at(room.to_global(Vector3(0, 4.0, -7.0)))
-			await _shot("grand_staircase_climbing")
-		if render and kind == "grand_staircase" and t < 19.0:
-			continue                                 # hold fire: let them come up the stairs first
-		# the staircase: let the barrels go, then drop the chandelier on them
-		if not triggers.is_empty() and ((t > 21.0 and triggers.size() == 2) or (t > 30.0 and triggers.size() == 1)):
-			var tr: ShotTrigger = triggers.pop_back()
-			var hr := p.shoot_ray(p.camera.global_position, (tr.global_position - p.camera.global_position).normalized(), w, 99999 - triggers.size())
-			print("   shot the %s at %.0fs: hit %s" % ["rope" if triggers.size() == 1 else "chain", t, hr.get("collider")])
-			if render:
-				await get_tree().create_timer(1.2).timeout
-				p.camera.look_at(room.to_global(Vector3(0, 3.0, -8.0)))
-				await _shot("%s_%s" % [kind, "barrels" if triggers.size() == 1 else "chandelier"])
 		if cd > 0.0:
 			continue
 		var target: Clown = null
@@ -285,8 +257,7 @@ func _play_room(room: EventRoom, kind: String) -> void:
 		if shots_since_kill > 8:
 			shots_since_kill = 0
 			p.global_position += p.global_basis.x * randf_range(-0.8, 0.8)
-		# in the meat locker the hanging bodies get in the way: go for the head
-		var aim: Vector3 = target.ragdoll.bones[&"Neck" if kind == "meat_locker" else &"Chest"].global_position
+		var aim: Vector3 = target.ragdoll.bones[&"Chest"].global_position
 		p.camera.look_at(aim)
 		var sid := randi()
 		for i in w.pellets:

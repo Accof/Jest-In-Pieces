@@ -4,8 +4,13 @@ extends Node
 ## through (fade, into a pocket room built far from the level, door bolted),
 ## pays out when the room is done, and brings them back.
 
-const FEATURES := ["mg_nest", "shooting_gallery", "card_game"]                      # the big set-pieces, once a run each
-const ODDITIES := ["high_wire", "grand_staircase", "meat_locker"]
+## (27 Nov, Andrew: a cursed war, the carnival as horror - keep the serious
+## rooms; "the staircase room, it's crap, cut it"; the meat locker "boring";
+## the shooting gallery out with the silliness.) The set pieces, once a run
+## each; the high wire stays as the one oddity until the sniper mission
+## replaces it. A door with nothing left to deal stays sealed.
+const FEATURES := ["mg_nest", "card_game"]
+const ODDITIES := ["high_wire"]
 const POCKET := Vector3(4000, 0, 0)               # far from any level
 
 var game: Node
@@ -50,19 +55,17 @@ func new_floor() -> void:
 			feature_given = true
 			continue
 		if odd.is_empty():
-			odd = ODDITIES.duplicate()
-			odd.shuffle()
+			d.set_kind("")                     # nothing behind it: sealed
+			continue
 		d.set_kind(odd.pop_back())
 
 
 func make_room(kind: String) -> EventRoom:
 	match kind:
 		"mg_nest": return MgNest.new()
-		"shooting_gallery": return ShootingGallery.new()
+		"shooting_gallery": return ShootingGallery.new()     # out of rotation (27 Nov); kept until Andrew decides
 		"card_game": return CardGame.new()
 		"high_wire": return HighWire.new()
-		"grand_staircase": return GrandStaircase.new()
-		"meat_locker": return MeatLocker.new()
 	return null
 
 
@@ -118,8 +121,7 @@ func _on_finished(_r: EventRoom, result: Dictionary) -> void:
 	Records.add(game.save, "events")
 	if result.get("tier", "") == "GOLD":
 		Records.add(game.save, "golds")
-	if int(result.get("knockdowns", 0)) > 0:
-		Records.add(game.save, "knockdowns", int(result.knockdowns))
+
 	var lines: Array[String] = [result.get("line", "Done")]
 	var t: int = result.get("tickets", 0)
 	if t > 0:

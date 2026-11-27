@@ -53,15 +53,16 @@ func _refresh() -> void:
 	var c := Color(0.9, 0.12, 0.08)                   # red: something big in there
 	if is_exit:
 		c = Color(0.85, 0.15, 0.1) if locked else Color(0.25, 0.9, 0.3)
-	elif used:
+	elif used or kind == "":
 		c = Color(0.08, 0.08, 0.08)
 	elif kind != "" and not (kind in EventManager.FEATURES):
 		c = Color(1.0, 0.6, 0.15)                     # amber: who knows
 	_sign_mat.albedo_color = c
 	_sign_mat.emission = c
-	_sign_mat.emission_energy_multiplier = 0.4 if used else 2.5
+	var dark := used or (kind == "" and not is_exit)
+	_sign_mat.emission_energy_multiplier = 0.4 if dark else 2.5
 	_lamp.light_color = c
-	_lamp.visible = not used
+	_lamp.visible = not dark
 
 
 func set_locked(v: bool) -> void:
@@ -73,7 +74,7 @@ func set_locked(v: bool) -> void:
 func prompt() -> String:
 	if is_exit:
 		return "Bolted shut" if locked else "[E] Leave"
-	if used:
+	if used or kind == "":
 		return "Sealed"
 	return "[E] Open"
 

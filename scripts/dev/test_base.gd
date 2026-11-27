@@ -142,7 +142,7 @@ func _run() -> void:
 	print("dead: state=%d (DEAD=3) history=%s trophies=%s" % [game.state, str(game.save.history), str(game.save.trophies)])
 	await _shot("11_dead")
 	# (test only) enough on the books to win most of the trophies
-	for k: String in ["headshots", "blown_up", "staked", "soldiers", "limbs", "through", "best_pierce", "knockdowns", "seated", "golds"]:
+	for k: String in ["headshots", "blown_up", "staked", "soldiers", "limbs", "through", "best_pierce", "seated", "golds"]:
 		game.save.stats[k] = 99
 	game.save.total_kills = 600
 	game.save.best_floor = 6
