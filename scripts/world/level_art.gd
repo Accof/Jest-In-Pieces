@@ -16,7 +16,18 @@ var top := 0.0
 
 var _st := {}                 # material key -> SurfaceTool
 var _multi := {}              # mesh key -> Array[Transform3D]
-var _lights: Array = []       # [light, base energy, phase, speed]
+var _lights: Array = []       # [light, base energy, phase, speed, failing, out until]
+## (Bunkers phase 2, 28 Nov) light: fewer bulbs with darkness between, more of them
+## dead or failing the deeper the route goes, lanterns in the dormitories, daylight at
+## the trench doorways, and now and then a shell overhead that dips the lights, swings
+## the hanging ones and shakes grit down. The ambient (Game) keeps the dark navigable.
+var _dead_p := 0.05           ## chance the next bulb is dead (set per cell from the depth)
+var _bad_p := 0.1             ## chance it is failing: it buzzes, stutters, goes out for a while
+var _swingers: Array = []     ## hanging lamps: {light, pivot, light_off, parts [[key, index, xf]], amp, t0, axis}
+var _mm := {}                 ## mesh key -> its MultiMesh, for moving a swinging lamp's pieces
+var _shell_t := 40.0          ## seconds to the next shell overhead
+var _dip_at := -99.0          ## when the last one dipped the lights
+var _swinging := 0
 var _shadow_lights := 0
 var _props: StaticBody3D
 var _t := 0.0
@@ -504,11 +515,16 @@ func _dress_bunker(c: Vector2i) -> void:
 		_add_multi("pipe", Transform3D(b.scaled_local(Vector3(1.1, Maze.CELL, 1.1)), Vector3(wall.x, ceil - 0.2, wall.z)))
 		_add_multi("pipe", Transform3D(b.scaled_local(Vector3(0.7, Maze.CELL, 0.7)), Vector3(wall.x, ceil - 0.42, wall.z) + side * 0.03))
 		_add_multi("cable", Transform3D(b.scaled_local(Vector3(1, Maze.CELL, 1)), Vector3(wall.x, ceil - 0.6, wall.z) + side * 0.06))
-	# a caged bulb every other cell along the route; side rooms most of the time
+	# a caged bulb every third cell along the route (9 m), with dark between; side
+	# rooms about half the time. Deeper in, more are dead or failing - but never two
+	# dead in a row on the route, so the way on always shows.
 	var ri: int = _route_index.get(c, -1)
-	var lit := (ri >= 0 and ri % 2 == 0) or (ri < 0 and rng.randf() < 0.6)
+	var depth := float(ri) / maxi(maze.route.size() - 1, 1) if ri >= 0 else 0.5
+	_dead_p = 0.04 + depth * 0.22
+	_bad_p = 0.06 + depth * 0.34
+	var lit := (ri >= 0 and ri % 3 == 0) or (ri < 0 and rng.randf() < 0.45)
 	if lit:
-		_bulb(Vector3(centre.x, ceil, centre.z) + axis * rng.randf_range(-0.3, 0.3))
+		_bulb(Vector3(centre.x, ceil, centre.z) + axis * rng.randf_range(-0.3, 0.3), false, ri < 0 or (ri / 3) % 2 == 1)
 	# a red fuel drum now and then (never right at the start)
 	if bunker_style and (ri < 0 or ri >= 4) and rng.randf() < 0.28:
 		_explosive(c)
@@ -545,8 +561,13 @@ func _rooms() -> void:
 			for c: Vector2i in cells:
 				if rng.randf() < 0.3:
 					_explosive(c)
-			_bulb(Vector3(mid.x - 1.4, ceil, mid.z - 1.4))
-			_bulb(Vector3(mid.x + 1.4, ceil, mid.z + 1.4))
+			if kind == 0:
+				# the dormitory: storm lanterns, low and orange, not the electric
+				_hanging_lantern(Vector3(mid.x - 1.4, ceil, mid.z - 1.4), 1.9, 6.0)
+				_hanging_lantern(Vector3(mid.x + 1.4, ceil, mid.z + 1.4), 1.9, 6.0)
+			else:
+				_bulb(Vector3(mid.x - 1.4, ceil, mid.z - 1.4), false, false)
+				_bulb(Vector3(mid.x + 1.4, ceil, mid.z + 1.4), false, true)
 			if kind == 1:
 				# the mess: what is left of the circus lives here
 				var y := lo.y + 0.004
@@ -618,6 +639,27 @@ func _entrance(low: Vector2i, high: Vector2i, dir: Vector2i) -> void:
 			_collider(Vector3(0.5, lb + 0.4 - tf, 0.5), Transform3D(Basis.IDENTITY, Vector3(p.x, (tf + lb + 0.4) * 0.5, p.z) + dv * 0.1), "concrete")
 			_bulb(Vector3(p.x, tf + 2.25, p.z) + dv * 0.45, true)
 		_add_multi("ibeam", Transform3D(Basis(along, Vector3.UP, along.cross(Vector3.UP)).scaled_local(Vector3(w * 2.0 + 1.2, 0.32, 0.3)), Vector3(front.x, lb + 0.12, front.z) + dv * 0.12))
+		# the day outside falls in at the door: cold, grey, down the steps and a few
+		# metres in, so the way out shows from inside and the inside feels shut in
+		var day := SpotLight3D.new()
+		day.light_color = Color(0.6, 0.67, 0.8)
+		day.light_energy = 1.2
+		day.spot_range = 9.0
+		day.spot_angle = 40.0
+		day.spot_angle_attenuation = 1.6
+		day.spot_attenuation = 1.3
+		day.light_specular = 0.3
+		add_child(day)
+		var from := Vector3(front.x, lb + 1.2, front.z) + dv * 1.4
+		day.look_at_from_position(from, from - dv * 4.0 + Vector3.DOWN * 2.6)
+		var fill := OmniLight3D.new()
+		fill.light_color = Color(0.6, 0.67, 0.8)
+		fill.light_energy = 0.5
+		fill.omni_range = 4.5
+		fill.light_specular = 0.2
+		add_child(fill)
+		fill.position = Vector3(edge.x, tf + 1.6, edge.z) - dv * 1.0
+		daylights += 1
 	else:
 		for side: float in [-1.0, 1.0]:
 			var p := front + along * side * w
@@ -714,23 +756,30 @@ func _barrel(p: Vector3) -> void:
 	_collider(Vector3(0.58, 0.88, 0.58), Transform3D(Basis.IDENTITY, p + Vector3.UP * 0.44), "metal")
 
 
-## A bare bulb in a wire cage, hung from the ceiling on its flex.
-func _bulb(ceiling_point: Vector3, wall_mounted := false) -> void:
+## A bare bulb in a wire cage, hung from the ceiling on its flex. Returns whether it
+## is alive. `may_die` false keeps it lit (the route's next lamp after a dead one).
+func _bulb(ceiling_point: Vector3, wall_mounted := false, may_die := true) -> bool:
 	var drop := 0.0 if wall_mounted else rng.randf_range(0.3, 0.55)
+	var parts: Array = []
 	if not wall_mounted:
-		_add_multi("rail_v", Transform3D(Basis.IDENTITY.scaled_local(Vector3(0.012, drop, 0.012)), ceiling_point + Vector3.DOWN * drop * 0.5))
+		var rx := Transform3D(Basis.IDENTITY.scaled_local(Vector3(0.012, drop, 0.012)), ceiling_point + Vector3.DOWN * drop * 0.5)
+		parts.append(["rail_v", _multi_count("rail_v"), rx])
+		_add_multi("rail_v", rx)
 	var p := ceiling_point + Vector3.DOWN * (drop + 0.1)
-	var dead := not wall_mounted and rng.randf() < 0.12
-	_add_multi("cage", Transform3D(Basis.IDENTITY, p))
-	_add_multi("bulb_dead" if dead else "bulb_big", Transform3D(Basis.IDENTITY, p))
+	var dead := may_die and not wall_mounted and rng.randf() < _dead_p
+	var bk := "bulb_dead" if dead else "bulb_big"
+	for key: String in ["cage", bk]:
+		parts.append([key, _multi_count(key), Transform3D(Basis.IDENTITY, p)])
+		_add_multi(key, Transform3D(Basis.IDENTITY, p))
 	if dead:
-		return
+		dead_bulbs += 1
+		return false
 	var l := OmniLight3D.new()
 	l.position = p + Vector3.DOWN * 0.05
-	l.light_color = BULB
-	l.light_energy = 3.2
-	l.omni_range = 8.0
-	l.omni_attenuation = 1.6
+	l.light_color = BULB.lerp(Color(1.0, 0.84, 0.66), rng.randf())   # no two filaments alike
+	l.light_energy = 3.6
+	l.omni_range = 7.5
+	l.omni_attenuation = 2.0                      # a pool of light with an edge, not a wash
 	l.light_volumetric_fog_energy = 2.5
 	l.light_size = 0.06
 	l.shadow_enabled = true
@@ -740,8 +789,22 @@ func _bulb(ceiling_point: Vector3, wall_mounted := false) -> void:
 	l.distance_fade_length = 8.0
 	l.distance_fade_shadow = 16.0
 	add_child(l)
-	var bad := rng.randf() < 0.15
-	_lights.append([l, l.light_energy, rng.randf() * 100.0, rng.randf_range(6.0, 11.0) * (3.0 if bad else 1.0)])
+	var bad := rng.randf() < _bad_p
+	if bad:
+		failing_bulbs += 1
+	_lights.append([l, l.light_energy, rng.randf() * 100.0, rng.randf_range(6.0, 11.0) * (3.0 if bad else 1.0), bad, 0.0])
+	if not wall_mounted:
+		_swingers.append({light = l, pivot = ceiling_point, light_off = l.position - ceiling_point, parts = parts, amp = 0.0, t0 = 0.0, axis = Vector3.RIGHT})
+	return true
+
+
+var dead_bulbs := 0           ## (tests)
+var daylights := 0
+var failing_bulbs := 0
+
+
+func _multi_count(key: String) -> int:
+	return (_multi[key] as Array).size() if _multi.has(key) else 0
 
 
 func _corner_spot(c: Vector2i) -> Dictionary:
@@ -974,7 +1037,7 @@ func _light(p: Vector3, energy: float, range_: float, may_shadow: bool) -> void:
 		l.shadow_enabled = true
 		_shadow_lights += 1
 	add_child(l)
-	_lights.append([l, energy, rng.randf() * 100.0, rng.randf_range(6.0, 11.0)])
+	_lights.append([l, energy, rng.randf() * 100.0, rng.randf_range(6.0, 11.0), false, 0.0])
 
 
 func _collider(size: Vector3, xf: Transform3D, surface := "") -> void:
@@ -1023,6 +1086,13 @@ func _shadow_budget() -> void:
 			l.set_meta(&"fog_energy", l.light_volumetric_fog_energy)
 		if l.light_volumetric_fog_energy != fog_e:
 			l.light_volumetric_fog_energy = fog_e
+	# a failing bulb near the player now and then gives out for a few seconds
+	for e: Array in _lights:
+		if e[4] and float(e[5]) < _t - 8.0 and rng.randf() < 0.02:
+			var l: OmniLight3D = e[0]
+			if is_instance_valid(l) and l.global_position.distance_squared_to(at) < 10.0 * 10.0:
+				e[5] = _t + rng.randf_range(1.5, 5.0)
+				SfxSynth.play(self, "bulb_sputter", l.global_position, -8.0, rng.randf_range(0.9, 1.1), 3.0, 18.0)
 
 
 func _process(delta: float) -> void:
@@ -1031,6 +1101,16 @@ func _process(delta: float) -> void:
 	if _shadow_t <= 0.0:
 		_shadow_t = 0.3
 		_shadow_budget()
+	if bunker_style:
+		_shell_t -= delta
+		if _shell_t <= 0.0:
+			_shell_t = rng.randf_range(35.0, 80.0)
+			shell_overhead()
+	# a shell's dip: the lights all but go, come back unsteady
+	var since := _t - _dip_at
+	var dip := 1.0
+	if since < 1.4:
+		dip = lerpf(0.15, 1.0, smoothstep(0.05, 0.3, since)) * (0.85 + 0.15 * sin(since * 70.0)) * lerpf(0.8, 1.0, smoothstep(0.3, 1.4, since))
 	for e: Array in _lights:
 		var l: OmniLight3D = e[0]
 		var ph: float = e[2]
@@ -1038,7 +1118,109 @@ func _process(delta: float) -> void:
 		var f := 0.88 + 0.08 * sin(_t * sp + ph) + 0.05 * sin(_t * sp * 2.7 + ph * 1.3)
 		if fposmod(_t * 0.37 + ph, 9.0) < 0.12:     # the odd stutter
 			f *= 0.45
-		l.light_energy = e[1] * f
+		if e[4]:
+			# failing: a hard, irregular buzz in the light, and spells out
+			if sin(_t * 53.0 + ph) * sin(_t * 7.3 + ph * 2.0) > 0.55:
+				f *= 0.3
+			var out_until: float = e[5]
+			if _t < out_until:
+				f = 0.0 if fposmod(_t * 11.0 + ph, 1.0) < 0.93 else 0.4
+			elif _t < out_until + 0.5:
+				f *= 0.2 if fposmod(_t * 17.0 + ph, 1.0) < 0.5 else 1.0
+		l.light_energy = e[1] * f * dip
+	if _swinging > 0:
+		_swing()
+
+
+## A shell lands somewhere overhead: a muffled thump through the slab, the lights dip,
+## the hanging lamps swing, grit comes down. Only when the player is in the bunker.
+func shell_overhead() -> void:
+	var pl := get_tree().get_first_node_in_group(&"player") as Node3D if is_inside_tree() else null
+	if pl == null:
+		return
+	var at := to_local(pl.global_position)
+	var near := false
+	for sw: Dictionary in _swingers:
+		if (sw.pivot as Vector3).distance_to(at) < 14.0:
+			near = true
+			break
+	if not near:
+		return
+	shells_overhead += 1
+	SfxSynth.play_local(self, "shell_boom_far", -4.0, rng.randf_range(0.62, 0.78))
+	if pl.has_method("shake"):
+		pl.call("shake", 0.3)
+	_dip_at = _t
+	for sw: Dictionary in _swingers:
+		var d := (sw.pivot as Vector3).distance_to(at)
+		if d < 28.0:
+			if sw.amp <= 0.0:
+				_swinging += 1
+			sw.amp = maxf(float(sw.amp) * 0.5, 0.0) + 0.22 * (1.0 - d / 28.0)
+			sw.t0 = _t + rng.randf_range(0.0, 0.08)
+			var a := rng.randf() * TAU
+			sw.axis = Vector3(cos(a), 0.0, sin(a))
+	_grit(at)
+
+
+var shells_overhead := 0      ## (tests)
+
+
+## The hanging lamps on their flex: a damped pendulum about the ceiling hook; the
+## light, the flex, the cage and the bulb all move together.
+func _swing() -> void:
+	for sw: Dictionary in _swingers:
+		var amp: float = sw.amp
+		if amp <= 0.0:
+			continue
+		var d := maxf(_t - float(sw.t0), 0.0)
+		var left := amp * exp(-d * 0.45)
+		var ang := left * sin(d * 4.1)
+		if left < 0.004:
+			ang = 0.0
+			sw.amp = 0.0
+			_swinging -= 1
+		var r := Basis(sw.axis, ang)
+		var pivot: Vector3 = sw.pivot
+		for part: Array in sw.parts:
+			var mm: MultiMesh = _mm.get(part[0])
+			if mm == null:
+				continue
+			var base: Transform3D = part[2]
+			mm.set_instance_transform(part[1], Transform3D(r * base.basis, pivot + r * (base.origin - pivot)))
+		var l: OmniLight3D = sw.light
+		if is_instance_valid(l):
+			l.position = pivot + r * (sw.light_off as Vector3)
+
+
+## Grit and dust shaken out of the slab round `at` (local), falling through the light.
+func _grit(at: Vector3) -> void:
+	var cell := maze.cell_of(at)
+	var ceil := maze.ceiling_height(cell) if maze.in_bounds(cell) else at.y + 2.4
+	for k in 3:
+		var p := CPUParticles3D.new()
+		p.one_shot = true
+		p.explosiveness = 0.15
+		p.amount = 70
+		p.lifetime = 1.6
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		p.emission_box_extents = Vector3(0.7, 0.02, 0.7)
+		p.gravity = Vector3(0, -6.0, 0)
+		p.initial_velocity_min = 0.0
+		p.initial_velocity_max = 0.3
+		p.scale_amount_min = 0.5
+		p.scale_amount_max = 1.6
+		var q := QuadMesh.new()
+		q.size = Vector2(0.012, 0.012)
+		var m := StandardMaterial3D.new()
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.albedo_color = Color(0.42, 0.4, 0.36)
+		q.material = m
+		p.mesh = q
+		add_child(p)
+		p.position = Vector3(at.x + rng.randf_range(-2.0, 2.0), ceil - 0.03, at.z + rng.randf_range(-2.0, 2.0)) if k > 0 else Vector3(at.x, ceil - 0.03, at.z)
+		p.emitting = true
+		get_tree().create_timer(2.5).timeout.connect(p.queue_free)
 
 
 # --- building the meshes ------------------------------------------------------------
@@ -1083,6 +1265,7 @@ func _commit() -> void:
 			mm.set_instance_transform(i, xfs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
+		_mm[key] = mm
 		if key in ["bulb", "lantern_glass", "coil", "rail_v", "rail_h", "bulb_big", "bulb_dead", "cable"]:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)

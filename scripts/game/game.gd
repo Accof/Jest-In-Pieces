@@ -854,8 +854,10 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.3, 0.31, 0.34)
-	env.ambient_light_energy = 0.2
+	# (28 Nov, bunkers phase 2) the bulbs are fewer, with dark between; this cool
+	# base light is what keeps the dark navigable: walls, floor and a doorway always read
+	env.ambient_light_color = Color(0.27, 0.29, 0.34)
+	env.ambient_light_energy = 1.3
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.15

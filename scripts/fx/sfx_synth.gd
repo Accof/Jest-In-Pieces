@@ -193,6 +193,8 @@ static func _make(name: String) -> AudioStreamWAV:
 	match name:
 		"dry_click":
 			data = _thump(0.05, 2400.0, 2400.0, 0.004, 0.5, rng, 0.003, 0.7)
+		"bulb_sputter":
+			data = _sputter(0.7, rng)
 		"pop":
 			data = _thump(0.16, 170.0, 70.0, 0.05, 0.9, rng, 0.02, 0.5)
 		"soft_pop":
@@ -733,6 +735,27 @@ static func _crack(len: float, rng: RandomNumberGenerator, size: float) -> Packe
 		var crunch := rng.randf_range(-1.0, 1.0) * exp(-t * 35.0 / size) * 0.35 * (1.0 if rng.randf() < 0.3 else 0.2)
 		var body := sin(ph) * exp(-t * 28.0 / size) * 0.4
 		out[i] = (snap + crunch + body) * minf(size, 1.0) * 0.9
+	return out
+
+
+## A failing bulb: mains buzz (100 Hz and its harmonics) breaking up into crackles
+## as the filament arcs, then cutting out.
+static func _sputter(len: float, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var n := int(len * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var on := true
+	var hold := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		hold -= 1.0 / RATE
+		if hold <= 0.0:
+			on = rng.randf() < 0.55
+			hold = rng.randf_range(0.008, 0.07)
+		var hum := sin(TAU * 100.0 * t) * 0.5 + sin(TAU * 200.0 * t) * 0.3 + sin(TAU * 300.0 * t) * 0.15
+		var arc := rng.randf_range(-1.0, 1.0) * (0.9 if rng.randf() < 0.03 else 0.15)
+		var env := (1.0 - smoothstep(0.75, 1.0, t / len)) * (1.0 if on else 0.12)
+		out[i] = (hum * 0.35 + arc) * env * 0.5
 	return out
 
 

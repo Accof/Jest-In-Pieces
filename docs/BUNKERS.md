@@ -32,14 +32,34 @@ carnival curse growing stronger deeper in.
 - **Materials:** `wall_conc`, `wall_low`, `floor_conc` and `ceil_conc` now use this shader. `wall_conc` and `wall_low` share one material. The old 512 px textures are no longer used by the bunker.
 - **`render_level` takes `-- --seed=N`** and renders the same level every time, for before-and-after comparisons.
 
+## Phase 2: light (done, 28 Nov)
+
+Andrew's rule: the player must always be able to see where they are going.
+
+- **Fewer bulbs, harder pools:**
+  - a caged bulb every third route cell (9 m) instead of every other (6 m); side cells about half the time;
+  - each bulb is a little brighter with a sharper fall-off (energy 3.6, range 7.5, attenuation 2.0), so it lights a pool with an edge;
+  - no two filaments quite the same colour.
+- **The dark stays navigable:** the bunker's cool ambient light goes from 0.2 to 1.3 (Game). Walls, floor and doorways always read between the pools.
+  - 0.55 and 0.7 left whole stretches black; 3.0 flattened everything grey.
+- **Depth:** along the route, the chance a bulb is dead rises from 4% to 26%, and the chance it is failing from 6% to 40%. On the route, only every other lamp may be dead, so there are never two dead lamps in a row.
+- **Failing bulbs:**
+  - a hard irregular buzz in the light;
+  - near the player (10 m) one now and then gives out for 1.5–5 s with an electrical sputter (`bulb_sputter`, synthesised), then stutters back;
+  - at most once every 8 s per bulb.
+- **Dormitories:** two hanging storm lanterns instead of the electric bulbs.
+- **Daylight at the trench doors:** a cold grey spot from outside down the steps (energy 1.2, 9 m, no shadow) and a faint cool fill just inside.
+- **Shells overhead** (`LevelArt.shell_overhead`), every 35–80 s, only when the player is in the bunker (a hanging lamp within 14 m):
+  - a muffled boom through the slab and a small camera shake;
+  - every light dips to about 15% and recovers unsteadily over 1.4 s;
+  - hanging lamps within 28 m swing on their flex as damped pendulums: the light, the flex, the cage and the bulb move together, and the shadows move with them;
+  - grit falls from the ceiling round the player.
+- **Cost:** fewer lights than before. The daylight spots cast no shadows. The shadow and fog budgets are unchanged.
+- **`test_bunker_light`** checks all of the above on three bunker floors. A view of the swing isn't automated: the headless renderer doesn't keep multimesh transforms.
+- **Known:** a failing bulb's glass keeps glowing while its light is out, because the bulb meshes are instanced together. This is a small mismatch up close.
+
 ## Next phases (not started)
 
-2. **Light:** the biggest change still to make.
-   - Fewer, harsher sources with real dark between them.
-   - Bulbs that buzz, flicker and die.
-   - Cold daylight falling in at the trench entrances.
-   - Dust in the beams.
-   - Shell hits overhead that shake the lamps and drop grit.
 3. **Structure:**
    - Not every stretch the same: timber-shored dugout sections against poured concrete.
    - Shell-damaged stretches with cracked slab, rebar and rubble.
