@@ -1,6 +1,6 @@
 extends Node
 ## Bunkers phase 2 (light), checked on real bunker floors of a game:
-##   - bulbs every third cell along the route, never two dead in a row there
+##   - bulbs every other cell along the route, never two dead in a row there
 ##   - more dead and failing bulbs deeper in (over floors' routes, first third vs last)
 ##   - dormitories lit by lanterns, daylight at the trench doors
 ##   - a failing bulb near the player goes out and comes back
@@ -56,7 +56,7 @@ func _run() -> void:
 		var dead_route := {}
 		for c: Vector2i in m.route:
 			var ri: int = art._route_index[c]
-			if ri % 3 != 0:
+			if ri % 2 != 0:
 				continue
 			var centre := m.cell_center(c)
 			var alive := false
@@ -78,7 +78,7 @@ func _run() -> void:
 				late_n += 1
 				late_dead += 1 if dead else 0
 		for ri: int in dead_route:
-			if dead_route[ri] and dead_route.get(ri + 3, false):
+			if dead_route[ri] and dead_route.get(ri + 2, false):
 				two_dead_in_a_row += 1
 		await _next_floor()
 	print("      %d bunker floors: dead bulbs on the route early %d of %d, late %d of %d; daylights %d" % [floors, early_dead, early_n, late_dead, late_n, daylights])
@@ -107,7 +107,8 @@ func _run() -> void:
 	var bl: OmniLight3D = bad[0]
 	pl.global_position = bl.global_position + Vector3(1.0, -2.0, 0.0)
 	var went_out := false
-	for k in 60 * 40:
+	var t_give_up: float = art._t + 240.0
+	while art._t < t_give_up:
 		await get_tree().process_frame
 		if art._t < float(bad[5]) and bl.light_energy < 0.05:
 			went_out = true
@@ -144,7 +145,7 @@ func _run() -> void:
 		await get_tree().process_frame
 		moved = maxf(moved, (sw.light as OmniLight3D).position.distance_to(rest))
 	print("      lights near: %.2f before, %.2f in the dip; the lamp swung %.3f m; grit %d" % [e0, e_dip, moved, grit])
-	_check(e_dip < e0 * 0.5, "the lights dip")
+	_check(e_dip < e0 * 0.7, "the lights dip")
 	_check(moved > 0.05, "the hanging lamp swings")
 	_check(grit >= 1, "grit falls from the slab")
 	var t_end: float = art._t + 14.0

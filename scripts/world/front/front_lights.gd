@@ -609,5 +609,6 @@ func _process(delta: float) -> void:
 		var o: OmniLight3D = e[0]
 		var ph: float = e[2]
 		var fire: bool = e[3] != "lantern"
-		var f := sin(_t * 7.1 + ph) * 0.5 + sin(_t * 17.3 + ph * 2.0) * 0.3 + sin(_t * 2.3 + ph * 0.5) * 0.2
-		o.light_energy = float(e[1]) * (1.0 + (0.28 if fire else 0.14) * f)
+		# (28 Nov) calmer: the flicker everywhere was too much; a fire moves, a lantern barely
+		var f := sin(_t * 3.1 + ph) * 0.5 + sin(_t * 7.3 + ph * 2.0) * 0.25 + sin(_t * 1.3 + ph * 0.5) * 0.25
+		o.light_energy = float(e[1]) * (1.0 + (0.12 if fire else 0.03) * f)

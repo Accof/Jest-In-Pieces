@@ -520,11 +520,11 @@ func _dress_bunker(c: Vector2i) -> void:
 	# dead in a row on the route, so the way on always shows.
 	var ri: int = _route_index.get(c, -1)
 	var depth := float(ri) / maxi(maze.route.size() - 1, 1) if ri >= 0 else 0.5
-	_dead_p = 0.04 + depth * 0.22
-	_bad_p = 0.06 + depth * 0.34
-	var lit := (ri >= 0 and ri % 3 == 0) or (ri < 0 and rng.randf() < 0.45)
+	_dead_p = 0.02 + depth * 0.08
+	_bad_p = 0.02 + depth * 0.1
+	var lit := (ri >= 0 and ri % 2 == 0) or (ri < 0 and rng.randf() < 0.6)
 	if lit:
-		_bulb(Vector3(centre.x, ceil, centre.z) + axis * rng.randf_range(-0.3, 0.3), false, ri < 0 or (ri / 3) % 2 == 1)
+		_bulb(Vector3(centre.x, ceil, centre.z) + axis * rng.randf_range(-0.3, 0.3), false, ri < 0 or (ri / 2) % 2 == 1)
 	# a red fuel drum now and then (never right at the start)
 	if bunker_style and (ri < 0 or ri >= 4) and rng.randf() < 0.28:
 		_explosive(c)
@@ -563,8 +563,8 @@ func _rooms() -> void:
 					_explosive(c)
 			if kind == 0:
 				# the dormitory: storm lanterns, low and orange, not the electric
-				_hanging_lantern(Vector3(mid.x - 1.4, ceil, mid.z - 1.4), 1.9, 6.0)
-				_hanging_lantern(Vector3(mid.x + 1.4, ceil, mid.z + 1.4), 1.9, 6.0)
+				_hanging_lantern(Vector3(mid.x - 1.4, ceil, mid.z - 1.4), 2.6, 7.0)
+				_hanging_lantern(Vector3(mid.x + 1.4, ceil, mid.z + 1.4), 2.6, 7.0)
 			else:
 				_bulb(Vector3(mid.x - 1.4, ceil, mid.z - 1.4), false, false)
 				_bulb(Vector3(mid.x + 1.4, ceil, mid.z + 1.4), false, true)
@@ -777,9 +777,9 @@ func _bulb(ceiling_point: Vector3, wall_mounted := false, may_die := true) -> bo
 	var l := OmniLight3D.new()
 	l.position = p + Vector3.DOWN * 0.05
 	l.light_color = BULB.lerp(Color(1.0, 0.84, 0.66), rng.randf())   # no two filaments alike
-	l.light_energy = 3.6
-	l.omni_range = 7.5
-	l.omni_attenuation = 2.0                      # a pool of light with an edge, not a wash
+	l.light_energy = 3.4
+	l.omni_range = 9.0
+	l.omni_attenuation = 1.4
 	l.light_volumetric_fog_energy = 2.5
 	l.light_size = 0.06
 	l.shadow_enabled = true
@@ -792,7 +792,7 @@ func _bulb(ceiling_point: Vector3, wall_mounted := false, may_die := true) -> bo
 	var bad := rng.randf() < _bad_p
 	if bad:
 		failing_bulbs += 1
-	_lights.append([l, l.light_energy, rng.randf() * 100.0, rng.randf_range(6.0, 11.0) * (3.0 if bad else 1.0), bad, 0.0])
+	_lights.append([l, l.light_energy, rng.randf() * 100.0, rng.randf_range(6.0, 11.0), bad, 0.0, false])
 	if not wall_mounted:
 		_swingers.append({light = l, pivot = ceiling_point, light_off = l.position - ceiling_point, parts = parts, amp = 0.0, t0 = 0.0, axis = Vector3.RIGHT})
 	return true
@@ -1037,7 +1037,7 @@ func _light(p: Vector3, energy: float, range_: float, may_shadow: bool) -> void:
 		l.shadow_enabled = true
 		_shadow_lights += 1
 	add_child(l)
-	_lights.append([l, energy, rng.randf() * 100.0, rng.randf_range(6.0, 11.0), false, 0.0])
+	_lights.append([l, energy, rng.randf() * 100.0, rng.randf_range(6.0, 11.0), false, 0.0, true])
 
 
 func _collider(size: Vector3, xf: Transform3D, surface := "") -> void:
@@ -1088,7 +1088,7 @@ func _shadow_budget() -> void:
 			l.light_volumetric_fog_energy = fog_e
 	# a failing bulb near the player now and then gives out for a few seconds
 	for e: Array in _lights:
-		if e[4] and float(e[5]) < _t - 8.0 and rng.randf() < 0.02:
+		if e[4] and float(e[5]) < _t - 25.0 and rng.randf() < 0.008:
 			var l: OmniLight3D = e[0]
 			if is_instance_valid(l) and l.global_position.distance_squared_to(at) < 10.0 * 10.0:
 				e[5] = _t + rng.randf_range(1.5, 5.0)
@@ -1110,18 +1110,20 @@ func _process(delta: float) -> void:
 	var since := _t - _dip_at
 	var dip := 1.0
 	if since < 1.4:
-		dip = lerpf(0.15, 1.0, smoothstep(0.05, 0.3, since)) * (0.85 + 0.15 * sin(since * 70.0)) * lerpf(0.8, 1.0, smoothstep(0.3, 1.4, since))
+		dip = lerpf(0.45, 1.0, smoothstep(0.05, 0.6, since))
 	for e: Array in _lights:
 		var l: OmniLight3D = e[0]
 		var ph: float = e[2]
 		var sp: float = e[3]
-		var f := 0.88 + 0.08 * sin(_t * sp + ph) + 0.05 * sin(_t * sp * 2.7 + ph * 1.3)
-		if fposmod(_t * 0.37 + ph, 9.0) < 0.12:     # the odd stutter
-			f *= 0.45
+		# (28 Nov) steady: the flicker everywhere was awful. Electric bulbs hold still;
+		# a flame (lantern, oil lamp) only breathes a little. Only a failing bulb misbehaves.
+		var f := 1.0
+		if e.size() > 6 and e[6]:
+			f = 0.96 + 0.03 * sin(_t * 1.7 + ph) + 0.015 * sin(_t * 4.3 + ph * 1.3)
 		if e[4]:
-			# failing: a hard, irregular buzz in the light, and spells out
-			if sin(_t * 53.0 + ph) * sin(_t * 7.3 + ph * 2.0) > 0.55:
-				f *= 0.3
+			# failing: now and then a short drop, and spells out
+			if sin(_t * 23.0 + ph) * sin(_t * 1.9 + ph * 2.0) > 0.85:
+				f *= 0.6
 			var out_until: float = e[5]
 			if _t < out_until:
 				f = 0.0 if fposmod(_t * 11.0 + ph, 1.0) < 0.93 else 0.4

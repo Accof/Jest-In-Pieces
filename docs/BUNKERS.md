@@ -58,7 +58,21 @@ Andrew's rule: the player must always be able to see where they are going.
   - The torch is gone. The player carries a small oil lamp hung on the webbing (`FpsPlayer.lamp`, F toggles): warm, about 6.5 m all round, flickering with the flame and guttering when running.
   - The ambient goes from 1.3 to 1.7.
   - `render_level` now stands the player at the camera, so the lamp lights the views as it does in play.
-- **Cost:** fewer lights than before. The daylight spots cast no shadows. The shadow and fog budgets are unchanged.
+- **28 Nov, second pass after play:** still too dark to enjoy, and the flickering everywhere was awful. Pulled well back:
+  - **Brighter:**
+    - a bulb every other route cell again, side cells 60%;
+    - softer pools (3.4, 9 m, attenuation 1.4);
+    - ambient 2.4;
+    - the player's lamp at 1.3 and 8 m;
+    - dormitory lanterns at 2.6.
+  - **Steady:**
+    - electric bulbs hold still;
+    - flames (lanterns, oil lamps, the player's lamp) only breathe a few percent, slowly;
+    - the "odd stutter" on every light is gone;
+    - trench lanterns and fires on the front are calmer too (lanterns ±3%, fires ±12%, slower).
+  - **Failing and dead bulbs are rare:** dead 2–10%, failing 2–12% along the route. A failing bulb only dips now and then, and gives out at most once every 25 s (chance 0.008 per check). A shell's dip goes to 45% and comes back smoothly.
+  - In the renders, the views that were 35–60% black are now 9–24%.
+- **Cost:** about the old number of lights. The daylight spots cast no shadows. The shadow and fog budgets are unchanged.
 - **`test_bunker_light`** checks all of the above on three bunker floors. A view of the swing isn't automated: the headless renderer doesn't keep multimesh transforms.
 - **Known:** a failing bulb's glass keeps glowing while its light is out, because the bulb meshes are instanced together. This is a small mismatch up close.
 

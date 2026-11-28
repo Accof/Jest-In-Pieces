@@ -210,8 +210,8 @@ func _ready() -> void:
 	camera.make_current()
 	lamp = OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.66, 0.36)
-	lamp.light_energy = 0.9
-	lamp.omni_range = 6.5
+	lamp.light_energy = 1.3
+	lamp.omni_range = 8.0
 	lamp.omni_attenuation = 1.3
 	lamp.light_specular = 0.25
 	lamp.shadow_enabled = true
@@ -341,10 +341,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if lamp.visible:
-		# the flame: a slow breathing, a quicker waver, and a gutter when you run
+		# the flame: only a slow, slight breathing (28 Nov: no flicker)
 		_lamp_t += delta
-		var run := clampf(Vector2(velocity.x, velocity.z).length() / 6.0, 0.0, 1.0)
-		lamp.light_energy = 0.9 * (0.9 + 0.06 * sin(_lamp_t * 2.3) + 0.04 * sin(_lamp_t * 9.7 + 1.3) + 0.03 * sin(_lamp_t * 23.0)) * (1.0 - run * 0.15 * (0.5 + 0.5 * sin(_lamp_t * 31.0)))
+		lamp.light_energy = 1.3 * (0.97 + 0.03 * sin(_lamp_t * 1.5))
 	view.stake_ready = ammo[STAKE] > 0
 	_update_prompt()
 	view.animate(delta, Vector2(velocity.x, velocity.z).length() if is_on_floor() else 0.0, _look)
