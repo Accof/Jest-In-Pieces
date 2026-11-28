@@ -13,7 +13,7 @@ func _ready() -> void:
 	add_child(player)
 	player.position = Vector3(0, 0.05, 1.5)
 	player.reset_requested.connect(reset)
-	player.flashlight.visible = false
+	player.lamp.visible = false
 	reset()
 
 

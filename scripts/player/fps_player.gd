@@ -2,7 +2,7 @@ class_name FpsPlayer
 extends CharacterBody3D
 ## First-person player. WASD move, Shift sprint, Ctrl (or C) crouch, mouse
 ## look, left click fire, R reload, 1 pistol, 2 shotgun, 3 submachine gun, 4 stake gun, 6 rifle,
-## 7 revolver, F flashlight,
+## 7 revolver, F trench lamp (an oil lamp hung on the webbing),
 ## G god mode (no damage; for testing).
 ## L every eligible Zornhauptmann kill is a Last Defiance (for testing).
 ## Q Carnival Curse (once charged by ten kills; see CarnivalCurse).
@@ -135,7 +135,10 @@ var _reload_left := -1.0        # pistol: seconds until the new magazine is in
 var _shell_left := -1.0         # shotgun: seconds until the next shell is in
 var _look := Vector2.ZERO
 var camera: Camera3D
-var flashlight: SpotLight3D
+## (28 Nov) no electric torch: wrong for 1917. A small oil lamp hung on the webbing,
+## warm and low, lighting a few metres all round and flickering with the flame.
+var lamp: OmniLight3D
+var _lamp_t := 0.0
 ## Crouching (hold Ctrl or C): the capsule shrinks to CROUCH_H, the eye drops
 ## to CROUCH_EYE, the pace halves; he stands again only where there is
 ## headroom. `crouch` is 0 standing .. 1 down. In a shell hole it keeps his
@@ -205,14 +208,17 @@ func _ready() -> void:
 	camera.near = 0.02
 	add_child(camera)
 	camera.make_current()
-	flashlight = SpotLight3D.new()
-	flashlight.spot_range = 22.0
-	flashlight.spot_angle = 34.0
-	flashlight.light_energy = 4.0
-	flashlight.light_color = Color(1.0, 0.95, 0.85)
-	flashlight.shadow_enabled = true
-	flashlight.position = Vector3(0.15, -0.1, 0.0)
-	camera.add_child(flashlight)
+	lamp = OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.66, 0.36)
+	lamp.light_energy = 0.9
+	lamp.omni_range = 6.5
+	lamp.omni_attenuation = 1.3
+	lamp.light_specular = 0.25
+	lamp.shadow_enabled = true
+	lamp.shadow_bias = 0.08
+	lamp.light_size = 0.03
+	lamp.position = Vector3(-0.22, 1.12, -0.18)     # on the left of the chest, out of the gun's way
+	add_child(lamp)
 	view = ViewModel.new()
 	camera.add_child(view)
 	var hud := CanvasLayer.new()
@@ -317,7 +323,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_G:
 				god_mode = not god_mode
 				ammo_changed.emit()
-			KEY_F: flashlight.visible = not flashlight.visible
+			KEY_F: lamp.visible = not lamp.visible
 			KEY_L:
 				# testing: every eligible Zornhauptmann kill is a Last Defiance
 				Zornhauptmann.always_defiance = not Zornhauptmann.always_defiance
@@ -334,6 +340,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if lamp.visible:
+		# the flame: a slow breathing, a quicker waver, and a gutter when you run
+		_lamp_t += delta
+		var run := clampf(Vector2(velocity.x, velocity.z).length() / 6.0, 0.0, 1.0)
+		lamp.light_energy = 0.9 * (0.9 + 0.06 * sin(_lamp_t * 2.3) + 0.04 * sin(_lamp_t * 9.7 + 1.3) + 0.03 * sin(_lamp_t * 23.0)) * (1.0 - run * 0.15 * (0.5 + 0.5 * sin(_lamp_t * 31.0)))
 	view.stake_ready = ammo[STAKE] > 0
 	_update_prompt()
 	view.animate(delta, Vector2(velocity.x, velocity.z).length() if is_on_floor() else 0.0, _look)

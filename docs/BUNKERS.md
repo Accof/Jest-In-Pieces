@@ -54,6 +54,10 @@ Andrew's rule: the player must always be able to see where they are going.
   - every light dips to about 15% and recovers unsteadily over 1.4 s;
   - hanging lamps within 28 m swing on their flex as damped pendulums: the light, the flex, the cage and the bulb move together, and the shadows move with them;
   - grit falls from the ceiling round the player.
+- **28 Nov, after play:** still a little too dark in places, and the electric torch was wrong for 1917.
+  - The torch is gone. The player carries a small oil lamp hung on the webbing (`FpsPlayer.lamp`, F toggles): warm, about 6.5 m all round, flickering with the flame and guttering when running.
+  - The ambient goes from 1.3 to 1.7.
+  - `render_level` now stands the player at the camera, so the lamp lights the views as it does in play.
 - **Cost:** fewer lights than before. The daylight spots cast no shadows. The shadow and fog budgets are unchanged.
 - **`test_bunker_light`** checks all of the above on three bunker floors. A view of the swing isn't automated: the headless renderer doesn't keep multimesh transforms.
 - **Known:** a failing bulb's glass keeps glowing while its light is out, because the bulb meshes are instanced together. This is a small mismatch up close.

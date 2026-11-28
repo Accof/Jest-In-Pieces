@@ -57,6 +57,9 @@ func _ready() -> void:
 	for v: Array in views:
 		cam.global_position = v[1]
 		cam.look_at(v[2])
+		# the player stands where the camera is, so his lamp lights the view as in play
+		game.player.global_position = cam.global_position - Vector3(0, 1.65, 0)
+		game.player.rotation.y = cam.rotation.y
 		for i in 8:
 			await get_tree().process_frame
 		var img := get_viewport().get_texture().get_image()
