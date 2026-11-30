@@ -781,7 +781,7 @@ func _bulb(ceiling_point: Vector3, wall_mounted := false, may_die := true) -> bo
 	l.omni_range = 9.0
 	l.omni_attenuation = 1.4
 	l.light_volumetric_fog_energy = 2.5
-	l.light_size = 0.06
+	l.light_size = 0.0                            # (30 Nov) a soft-shadow size crawls with noise without TAA
 	l.shadow_enabled = true
 	l.shadow_bias = 0.06
 	l.distance_fade_enabled = true

@@ -216,7 +216,7 @@ func _ready() -> void:
 	lamp.light_specular = 0.25
 	lamp.shadow_enabled = true
 	lamp.shadow_bias = 0.08
-	lamp.light_size = 0.03
+	lamp.light_size = 0.0
 	lamp.position = Vector3(-0.22, 1.12, -0.18)     # on the left of the chest, out of the gun's way
 	add_child(lamp)
 	view = ViewModel.new()

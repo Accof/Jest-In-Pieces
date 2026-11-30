@@ -77,6 +77,13 @@ Andrew's rule: the player must always be able to see where they are going.
   - shadows are fainter with distance (full to 11 m, gone by 19 m), so changes in the order far off barely show;
   - the budget goes from 4 lights to 5;
   - `test_bunker_light` walks the whole route and fails on any shadow jumping more than 0.2 in a frame (it fails without the fade).
+- **30 Nov: surfaces shimmered as you moved,** worst in corners and on walls: dotted bands that crawl, visible as dots on the pillars in Andrew's screenshot. These were screen-space and soft-shadow noise, which the renderer leaves to temporal anti-aliasing to smooth, and there is none at 75% FSR 1. Fixed together:
+  - the bulbs' and the player's lamp's soft-shadow size goes to 0 (that's what drew the dotted penumbra bands);
+  - the shadow filter goes to High quality (`GraphicsSettings.apply`);
+  - SSAO in the bunkers is gentler (intensity 2.5 → 1.1, radius 1.2 → 0.7, detail 0.3), because the stronger ambient had made its crawl show;
+  - SSIL is off in the bunkers (meta `no_ssil`; the AO setting still turns SSAO on and off);
+  - the concrete's minimum roughness is 0.42 and its normal strength 0.8, so the bumps don't sparkle.
+  - In the same-level renders, speckled pixels drop by about half in the corridor, entrance and stairs views; the dotted pillar bands are gone. The room view stays about the same (2.0% → 2.4%).
 - **Cost:** about the old number of lights. The daylight spots cast no shadows. The shadow and fog budgets are unchanged.
 - **`test_bunker_light`** checks all of the above on three bunker floors. A view of the swing isn't automated: the headless renderer doesn't keep multimesh transforms.
 - **Known:** a failing bulb's glass keeps glowing while its light is out, because the bulb meshes are instanced together. This is a small mismatch up close.

@@ -19,7 +19,7 @@ uniform sampler2D normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D orm_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float metres_per_tile = 2.5;
 uniform vec3 tint : source_color = vec3(1.0);
-uniform float normal_strength = 1.0;
+uniform float normal_strength = 0.8;
 uniform float desaturate = 0.35;
 uniform int surface = 0;                         // 0 wall, 1 floor, 2 ceiling
 uniform vec3 damp_tint : source_color = vec3(0.55, 0.52, 0.47);
@@ -134,7 +134,7 @@ void fragment() {
 	}
 
 	ALBEDO = alb;
-	ROUGHNESS = clamp(rough, 0.25, 1.0);
+	ROUGHNESS = clamp(rough, 0.42, 1.0);       // no sharp glints to sparkle on the bumps
 	AO = orm.r;
 	AO_LIGHT_AFFECT = 0.6;
 	vec3 nw = normalize(t * nts.x + b * nts.y + n * max(nts.z, 0.05));

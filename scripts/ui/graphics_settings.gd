@@ -68,9 +68,12 @@ static func apply(vp: Viewport, env: Environment = null, world: Node = null) -> 
 			_: vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.positional_shadow_atlas_size = [0, 2048, 4096][shadows]
 	RenderingServer.directional_shadow_atlas_set_size([2048, 2048, 4096][shadows], true)
+	# (30 Nov) more samples on the shadow filter: the default few left a dither on
+	# every shadow's edge that crawled as the camera moved
+	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	if env:
 		env.ssao_enabled = ao
-		env.ssil_enabled = ao
+		env.ssil_enabled = ao and not env.has_meta(&"no_ssil")
 	if world:
 		_shadows(world, shadows > 0)
 	var mode := DisplayServer.window_get_mode()

@@ -867,10 +867,14 @@ func _build_environment() -> void:
 	env.ssr_fade_in = 0.2
 	env.ssr_fade_out = 2.0
 	env.ssao_enabled = true
-	env.ssao_intensity = 2.5
-	env.ssao_radius = 1.2
-	env.ssil_enabled = true
-	env.ssil_intensity = 0.6
+	# (30 Nov) gentler: with the ambient now strong, SSAO's darkening showed, and at
+	# 75 % scale without TAA it crawled in the corners as you moved. SSIL (noisy) off here.
+	env.ssao_intensity = 1.1
+	env.ssao_radius = 0.7
+	env.ssao_detail = 0.3
+	env.ssao_sharpness = 0.98
+	env.ssil_enabled = false
+	env.set_meta(&"no_ssil", true)
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.09, 0.085, 0.08)
 	env.fog_density = 0.012
