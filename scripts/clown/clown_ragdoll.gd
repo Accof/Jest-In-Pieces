@@ -603,8 +603,50 @@ static func profile_kneecapped() -> Dictionary:
 	}
 
 
+## (30 Nov, Andrew: "make the broken legs ragdoll more") A living body can have a
+## few bones on the physics while the rest is posed: a broken shin and its foot hang
+## from the thigh and swing, drag and flop for real as it limps about. They touch only
+## the world (not the rest of the body, which is posed and would jam them).
+var flopping: Array = []          ## bones simulated on a living body
+
+
+func flop(names: Array) -> void:
+	if active:
+		return
+	var add := false
+	for n in names:
+		var pb: PhysicalBone3D = bones.get(StringName(n))
+		if pb == null or StringName(n) in flopping:
+			continue
+		flopping.append(StringName(n))
+		pb.collision_mask = LAYER_WORLD
+		pb.gravity_scale = 1.0
+		pb.friction = 0.35                 # the foot drags and scrapes, it does not catch
+		pb.angular_damp = 0.6              # loose, but a leg has weight in it: no whipping
+		for i in 3:
+			pb.set("joint_constraints/%s/angular_spring_enabled" % ["x", "y", "z"][i], false)
+		add = true
+	if add:
+		simulator.physical_bones_stop_simulation()
+		simulator.physical_bones_start_simulation(flopping)
+		set_physics_process(true)
+
+
+func stop_flop() -> void:
+	if flopping.is_empty():
+		return
+	simulator.physical_bones_stop_simulation()
+	for n: StringName in flopping:
+		var pb: PhysicalBone3D = bones.get(n)
+		if pb:
+			pb.collision_mask = LAYER_WORLD | LAYER_RAGDOLL
+			pb.friction = 0.9
+	flopping.clear()
+
+
 ## Take the body back off the physics (it is getting up again).
 func stop() -> void:
+	stop_flop()
 	if not active:
 		return
 	simulator.physical_bones_stop_simulation()
@@ -643,10 +685,14 @@ func break_knee(side: String, dir: Vector3 = Vector3.ZERO) -> void:
 		pb.set(pre + "angular_limit_lower", -float(lims[ax][1]))
 	_tone_scale[name] = 0.0
 	pb.angular_damp = 0.05
+	loose[name] = true
+	_info[name].tone = -1.0
 	var foot: PhysicalBone3D = bones.get(StringName(side + "Foot"))
 	if foot:
 		_tone_scale[StringName(side + "Foot")] = 0.0
 		foot.angular_damp = 0.05
+		loose[StringName(side + "Foot")] = true
+		_info[StringName(side + "Foot")].tone = -1.0
 	if active:
 		var kick := (dir.cross(Vector3.UP) if dir.length() > 0.01 else Vector3.RIGHT).normalized() + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
 		PhysicsServer3D.body_apply_torque_impulse(pb.get_rid(), kick.normalized() * pb.mass * 0.9)
@@ -672,6 +718,9 @@ func break_elbow(side: String, dir: Vector3 = Vector3.ZERO) -> void:
 			pb.set(pre + "angular_limit_lower", -float(lims[ax][1]))
 		_tone_scale[name] = 0.0
 		pb.angular_damp = 0.05
+		loose[name] = true
+		if _info.has(name):
+			_info[name].tone = -1.0       # apply the change on the next frame
 	broken_elbows[side] = true
 	var fore: PhysicalBone3D = bones.get(StringName(side + "LowerArm"))
 	if active and fore:
@@ -680,6 +729,7 @@ func break_elbow(side: String, dir: Vector3 = Vector3.ZERO) -> void:
 
 
 var broken_elbows := {}   ## (tests) side -> true
+var loose := {}           ## bones whose joint is broken: next to no friction in it
 
 
 ## A frozen corpse comes back to life as a ragdoll (an explosion reached it).
@@ -705,6 +755,7 @@ func start(profile: Dictionary, hit_dir: Vector3 = Vector3.ZERO, velocity: Vecto
 	is_settled = false
 	_still_time = 0.0
 	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
+	stop_flop()
 	simulator.physical_bones_start_simulation()
 	active = true
 	# Each joint's muscle is a spring whose rest position is the pose the clown
@@ -864,6 +915,8 @@ func weaken(bone: StringName, scale: float) -> void:
 ## Remove bones from the simulation (used when a limb is blown off).
 func remove_bones(names: Array) -> void:
 	for n: StringName in names:
+		if n in flopping:
+			flopping.erase(n)
 		var pb: PhysicalBone3D = bones.get(n)
 		if pb:
 			bones.erase(n)
@@ -903,6 +956,8 @@ func _apply_tone() -> bool:
 		# A trace of stiffness is kept so the joint stays a soft spring, never a rigid motor.
 		var k: float = maxf(m[0] * tone * muscle_strength, 0.4)
 		var c: float = m[1] * tone * muscle_strength + m[2] * dead_joint_friction
+		if loose.has(d.n):
+			c = 0.25                       # a broken joint: nothing holds it
 		for i in 3:
 			var pre: String = "joint_constraints/%s/" % axes[i]
 			pb.set(pre + "angular_spring_stiffness", k)
@@ -924,8 +979,19 @@ func _apply_tone() -> bool:
 	return any
 
 
+const FLOP_SPIN := 12.0          ## rad/s: the most a flopping shin may turn
+
+
 func _physics_process(delta: float) -> void:
 	if not active:
+		for n: StringName in flopping:
+			var fb: PhysicalBone3D = bones.get(n)
+			if fb:
+				var w: Vector3 = PhysicsServer3D.body_get_state(fb.get_rid(), PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
+				if w.length() > FLOP_SPIN:
+					PhysicsServer3D.body_set_state(fb.get_rid(), PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, w.normalized() * FLOP_SPIN)
+		if flopping.is_empty():
+			set_physics_process(false)
 		return
 	time += delta * fall_speed
 	var ps := PhysicsServer3D

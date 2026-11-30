@@ -1311,6 +1311,9 @@ func _getup() -> void:
 		_apply_pose(_getup_kneel, _getup_stand, w)
 	if t >= GETUP_KNEEL + GETUP_STAND:
 		downed = false
+		# up on the good leg: the broken shin now hangs on the physics and flops
+		if broken_leg != "" and not dead and not _segment_gone(broken_leg + "LowerLeg"):
+			ragdoll.flop([StringName(broken_leg + "LowerLeg"), StringName(broken_leg + "Foot")])
 		_flinch = Vector3.ZERO
 		_flinch_vel = Vector3.ZERO
 		_stagger = Vector3.ZERO
@@ -2370,7 +2373,8 @@ func _process(delta: float) -> void:
 	# A broken leg: knee bent the wrong way, and the body lurches down onto it.
 	if broken_leg != "":
 		var s := 1.0 if broken_leg == "Left" else -1.0
-		_broken_knee_pose()
+		if ragdoll.flopping.is_empty():
+			_broken_knee_pose()                # (the physics swings it once it is up)
 		var on_bad := maxf(0.0, sin(walk_phase) * (-s)) * walk_amount
 		bob += on_bad * 0.09
 		_turn("Spine", Vector3.BACK, deg_to_rad(-10.0) * s * (0.4 + on_bad))
