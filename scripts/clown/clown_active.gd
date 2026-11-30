@@ -53,6 +53,16 @@ const PIN_SHARE := {&"Spine": 1.0, &"Chest": 1.0, &"Neck": 0.8,
 @export var max_spin := 22.0
 ## Strength never drops below this from hits alone (a man stays upright).
 @export var floor_strength := 0.05
+## (Phase C) Balance, 0..1: what keeps him on his feet. Each hit takes some
+## (by how hard it pushed), it comes back at `balance_back`/s. Low, the trunk is held
+## less firmly where it should be (it sways off), and he catch-steps the way he was
+## pushed (Clown.stumble); gone, he is knocked down (Clown.knock_down) and gets up.
+var balance := 1.0
+@export var balance_cost := 0.075        ## balance lost per N s of push (after the reflex)
+@export var balance_back := 0.55
+@export var stumble_below := 0.55
+@export var stumble_speed := 3.5         ## m/s of catch-step per unit of balance below that (plus a base step)
+var stumbles := 0                        ## (tests)
 ## A round has little momentum of its own; what shows is the body's reflex - it
 ## jerks away from the hit. The push on the bone is the round's times this,
 @export var reflex := 3.5
@@ -140,6 +150,7 @@ func start() -> void:
 		return
 	_prev_target.clear()
 	error.clear()
+	balance = 1.0
 	var names: Array = []
 	for n: StringName in UPPER:
 		var pb: PhysicalBone3D = ragdoll.bones.get(n)
@@ -221,6 +232,16 @@ func hurt(bone: StringName, impulse: Vector3, at: Vector3, amount := 0.8) -> voi
 			_weaken(other, amount * float(sp[other]))
 	var rid := pb.get_rid()
 	PhysicsServer3D.body_apply_impulse(rid, impulse * reflex, at - pb.global_position)
+	# off balance: a big push, or rounds coming faster than he can steady himself
+	balance -= impulse.length() * balance_cost
+	var flat := Vector3(impulse.x, 0, impulse.z)
+	if balance < 0.0:
+		balance = 0.4
+		clown.knock_down(flat.normalized() if flat.length() > 0.01 else Vector3.ZERO)
+		return
+	if balance < stumble_below and flat.length() > 0.01:
+		stumbles += 1
+		clown.stumble(flat.normalized() * (0.6 + (stumble_below - balance) * stumble_speed))
 	# turned away from it: knocked back about the joint below, and twisted if it
 	# landed to one side of the middle
 	var dir := impulse.normalized()
@@ -255,6 +276,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	var ps := PhysicsServer3D
+	balance = move_toward(balance, 1.0, balance_back * delta)
 	for n: StringName in UPPER:
 		var pb: PhysicalBone3D = ragdoll.bones.get(n)
 		if pb == null:
@@ -264,6 +286,8 @@ func _physics_process(delta: float) -> void:
 		pin[n] = move_toward(float(pin[n]), 1.0, recover * delta)
 		var m: float = muscle[n]
 		var p: float = pin[n] * float(PIN_SHARE.get(n, 1.0))
+		if n == &"Spine" or n == &"Chest":
+			p *= lerpf(0.35, 1.0, balance)           # unsteady: the trunk sways off where it should be
 		var target := target_of(n)
 		var rid := pb.get_rid()
 		var now: Transform3D = ps.body_get_state(rid, ps.BODY_STATE_TRANSFORM)

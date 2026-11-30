@@ -1108,18 +1108,49 @@ func _drop_gun() -> void:
 
 ## The knee gives: the body drops, writhes on the floor clutching it, then
 ## drags itself back up and limps on.
-func _go_down(side: String, dir: Vector3) -> void:
+## (Phase C) Knocked off balance (ClownActive's balance). A stumble is real
+## catch-steps: the body is carried the way it was pushed and the brain walks it
+## there (the feet step, they do not slide), for half a second or so.
+var stumble_vel := Vector3.ZERO
+var knockdowns := 0                   ## (tests)
+
+
+func stumble(push: Vector3) -> void:
+	if dead or downed or crawling or last_stand or pinned:
+		return
+	stumble_vel = (stumble_vel + Vector3(push.x, 0, push.z)).limit_length(2.2)
+	stagger_time = maxf(stagger_time, 0.6)
+
+
+## Balance gone: down he goes, alive, and gets back up (the knocked-down get-up).
+func knock_down(dir: Vector3) -> void:
+	if dead or downed or crawling or last_stand or pinned or mechanical:
+		return
+	knockdowns += 1
+	stumble_vel = Vector3.ZERO
+	var profile := ClownRagdoll.profile_bodyshot("blown_back" if randf() < 0.6 else "stagger")
+	# the rifle goes from his hands as he falls; he picks it up again as he gets up
+	if has_rifle:
+		_knocked_rifle = _drop_rifle()
+		has_rifle = false
+	_go_down("", dir, profile)
+
+
+var _knocked_rifle: Variant = null
+
+
+func _go_down(side: String, dir: Vector3, profile: Dictionary = {}) -> void:
 	downed = true
 	_down_stage = 0
 	_down_t = 0.0
-	_writhe_for = randf_range(2.4, 3.8)
+	_writhe_for = randf_range(2.4, 3.8) if profile.is_empty() else randf_range(1.2, 2.2)
 	attack_amount = 0.0
 	aim_amount = 0.0
 	crouch_amount = 0.0
 	var b := get_node_or_null("Brain")
 	if b:
 		b.process_mode = Node.PROCESS_MODE_DISABLED
-	ragdoll.start(ClownRagdoll.profile_kneecapped(), dir, velocity * 0.5)
+	ragdoll.start(ClownRagdoll.profile_kneecapped() if profile.is_empty() else profile, dir, velocity * 0.5)
 	for leg: String in broken_legs:
 		for part in ["UpperLeg", "LowerLeg", "Foot"]:
 			ragdoll.weaken(StringName(leg + part), 0.1 if part == "UpperLeg" else 0.0)
@@ -1186,7 +1217,7 @@ func _begin_getup() -> void:
 		var local: Transform3D = (g[p] as Transform3D).affine_inverse() * g[i] if p >= 0 else g[i]
 		_getup_from[i] = [local.basis.get_rotation_quaternion(), local.origin]
 	_getup_kneel = _capture_pose(_kneel_pose)
-	_getup_stand = _capture_pose(_broken_knee_pose)
+	_getup_stand = _capture_pose(_broken_knee_pose if broken_leg != "" else func() -> void: pass)
 	_apply_pose(_getup_from, _getup_from, 0.0)
 	_down_stage = 1
 	_down_t = 0.0
@@ -1296,11 +1327,16 @@ func _kneel_pose() -> void:
 	var sk := skeleton
 	var hips := sk.find_bone("Hips")
 	sk.set_bone_pose_position(hips, sk.get_bone_rest(hips).origin + Vector3(0, -0.42, -0.08))
-	var good := "Right" if broken_leg == "Left" else "Left"
+	# (Phase C) knocked down with both legs sound, he kneels on the left
+	var down_leg := broken_leg if broken_leg != "" else "Left"
+	var good := "Right" if down_leg == "Left" else "Left"
 	_turn(good + "UpperLeg", Vector3.RIGHT, deg_to_rad(-80.0))
 	_turn(good + "LowerLeg", Vector3.RIGHT, deg_to_rad(85.0))
-	_turn(broken_leg + "UpperLeg", Vector3.RIGHT, deg_to_rad(35.0))
-	_broken_knee_pose()
+	_turn(down_leg + "UpperLeg", Vector3.RIGHT, deg_to_rad(35.0))
+	if broken_leg != "":
+		_broken_knee_pose()
+	else:
+		_turn(down_leg + "LowerLeg", Vector3.RIGHT, deg_to_rad(95.0))
 	_turn("Spine", Vector3.RIGHT, deg_to_rad(28.0))
 	_turn("Neck", Vector3.RIGHT, deg_to_rad(-20.0))
 
@@ -1326,6 +1362,13 @@ func _getup() -> void:
 		_apply_pose(_getup_kneel, _getup_stand, w)
 	if t >= GETUP_KNEEL + GETUP_STAND:
 		downed = false
+		# knocked down, not shot down: he took his rifle back up off the floor
+		if _knocked_rifle != null:
+			if is_instance_valid(_knocked_rifle):
+				(_knocked_rifle as Node).queue_free()
+			_knocked_rifle = null
+			if not dead and not arm_out("Left") and not arm_out("Right"):
+				give_rifle()
 		# up on the good leg: the broken shin now hangs on the physics and flops
 		if broken_leg != "" and not dead and not _segment_gone(broken_leg + "LowerLeg"):
 			ragdoll.flop([StringName(broken_leg + "LowerLeg"), StringName(broken_leg + "Foot")])
@@ -1337,7 +1380,7 @@ func _getup() -> void:
 		var b := get_node_or_null("Brain")
 		if b:
 			b.process_mode = Node.PROCESS_MODE_INHERIT
-			if b.has_method("limp"):
+			if b.has_method("limp") and broken_leg != "":
 				b.limp()
 		always_pose = true
 
@@ -2273,6 +2316,7 @@ func _process(delta: float) -> void:
 	_lod_acc = 0.0
 	delta = minf(delta, 1.0 / 30.0)         # the springs below go unstable on a long frame
 	stagger_time = maxf(stagger_time - delta, 0.0)
+	stumble_vel = stumble_vel.move_toward(Vector3.ZERO, 1.6 * delta)   # caught within a step or two
 	# (soldiers: tuned to the Mixamo hit reactions: snapped back in about a
 	# tenth of a second, swung through and back the other way about a third
 	# of a second later, settled by about a second)
@@ -3815,9 +3859,9 @@ func _rf_knob() -> Vector3:
 
 
 ## Drop the rifle where it is (on death).
-func _drop_rifle() -> void:
+func _drop_rifle() -> RigidBody3D:
 	if _rifle == null or not is_instance_valid(_rifle):
-		return
+		return null
 	var xf := _rifle.global_transform
 	var body_ := RigidBody3D.new()
 	body_.collision_layer = 1 << 3
@@ -3842,6 +3886,7 @@ func _drop_rifle() -> void:
 	body_.angular_velocity = Vector3(randf_range(-4, 4), randf_range(-4, 4), randf_range(-4, 4))
 	_rifle = null
 	_muzzle = null
+	return body_
 
 
 func _rifle_part(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:

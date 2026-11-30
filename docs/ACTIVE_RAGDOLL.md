@@ -9,7 +9,7 @@ Andrew, 30 Nov 2026: refine the enemies' animation with active ragdolls, going f
 **Phases, one at a time on Andrew's word:**
 - **A.** A test scene with one soldier (done).
 - **B.** In the game for the near enemies: hit reactions, and death taking over from the living body (done).
-- **C.** Staggers and falls: pin strength drops, catch-steps, the existing get-up.
+- **C.** Staggers and falls: balance drains, catch-steps, knockdowns and the get-up (done).
 - **D.** The throat death and the downed states rebuilt on it, soft instead of rigid.
 - **E.** Tuning and performance limits.
 
@@ -74,4 +74,25 @@ Andrew, 30 Nov 2026: refine the enemies' animation with active ragdolls, going f
 - **A lethal round:** the full ragdoll took over (dead, ragdoll on, active off). The largest move of any of chest, spine, head and hands in one frame around the death was 0.079 m.
 - **A broken leg, back on his feet:** the flopping shin and the active upper body were on the physics together (sets `flop` and `active`).
 - test_active (phase A) still passes using each clown's own active body.
+
+## Phase C (30 Nov): staggers and knockdowns
+
+- **Balance** (`ClownActive.balance`, 0..1, only while the active body is on):
+  - each hit takes `balance_cost` (0.075) per N·s of push, so a rifle round (a quarter of its 12 N·s ragdoll impulse) takes about 0.22;
+  - it comes back at 0.55/s;
+  - while low, the trunk's pin is weaker (down to 35%), so the body sways off where it should be.
+- **Stumble** (`Clown.stumble`): below 0.55 he catch-steps the way the round pushed him, at 0.6 m/s plus 3.5 m/s per unit of balance below 0.55, slowing at 1.6 m/s².
+  - The brain handles a stumble first in its thinking, before reacting, aiming or anything else. It moves the real body with its own step (collisions, floors) and walks the legs (walk_amount from the stumble's speed), so the feet step.
+- **Knockdown** (`Clown.knock_down`): below 0 he goes down alive, on a body-shot fall profile (60% blown back, 40% stagger).
+  - The rifle falls from his hands.
+  - He lies there 1.2–2.2 s, then gets up with the existing get-up: he kneels on the left when no leg is broken, and stands to his idle pose, not a limp.
+  - He takes the rifle back up as he rises (the one on the floor goes).
+  - The active upper body comes back on once he's up.
+- **Who can be knocked down:** not the dead, the downed, crawlers, the last stand, the pinned or the machines.
+
+### Measured (test_stagger, a real level with the brain, all passing)
+- **One rifle round:** no stumble; balance back to 1.0 within a second.
+- **Three rounds, 8 frames apart:** one stumble. He was carried 0.24 m away from the shooter, with the legs walking (walk_amount up to 0.64), and stayed up.
+- **A burst** (rounds 3 frames apart): knocked down after a few, alive. Back up after 3.1 s with his rifle, not limping, the active body on again.
+- **Not settled:** whether the feet step cleanly in a stumble. The steadier foot moved 155% as far as the body, but the existing flinch also rocks the whole model on each hit, which moves both feet, so that number can't separate the two. It needs watching in play.
 

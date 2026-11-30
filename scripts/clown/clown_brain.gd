@@ -498,6 +498,16 @@ func _think(delta: float) -> void:
 	_cover_cooldown -= delta
 	player_threat = maxf(player_threat - delta, 0.0)
 	_choose_foe(delta)
+	if clown.stumble_vel.length() > 0.08:
+		# (Phase C) knocked off balance: carried the way he was pushed, stepping to
+		# catch himself - the body really moves, so the feet really step. Before
+		# anything else he had in mind: he cannot react, aim or think about it yet.
+		_vel = clown.stumble_vel
+		_step(clown.stumble_vel, delta)
+		clown.walk_amount = move_toward(clown.walk_amount, clampf(clown.stumble_vel.length() / 1.2, 0.3, 1.0), delta * 8.0)
+		clown.aim_amount = move_toward(clown.aim_amount, 0.0, delta * 4.0)
+		clown.attack_amount = 0.0
+		return
 	if foe == null or _foe_dead():
 		_settle(delta)
 		return
