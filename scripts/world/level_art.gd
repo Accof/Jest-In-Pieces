@@ -1058,7 +1058,7 @@ func _collider(size: Vector3, xf: Transform3D, surface := "") -> void:
 ## (measured 23 Nov: 3,300+ draw calls on a bunker floor). Now only the
 ## SHADOW_NEAR nearest the player cast shadows; the rest light without them.
 ## The look is the same: a bulb's shadow past the next room was never seen.
-const SHADOW_NEAR := 4
+const SHADOW_NEAR := 5
 ## And the fog: every bulb was also injected into the volumetric fog every
 ## frame (its `light_volumetric_fog_energy`), ~29 lights on a bunker floor —
 ## measured on Andrew's M2 as ~15 ms of a 37 ms frame (23 Nov: 27 fps, 45–48
@@ -1079,8 +1079,15 @@ func _shadow_budget() -> void:
 	for i in ranked.size():
 		var l: OmniLight3D = ranked[i][1]
 		var want: bool = i < SHADOW_NEAR and float(ranked[i][0]) < 20.0 * 20.0 and GraphicsSettings.shadows > 0   # (M12) the player's choice
-		if l.shadow_enabled != want:
-			l.shadow_enabled = want
+		# (30 Nov) shadows no longer pop: a light coming into the budget switches its
+		# shadow on unseen (at nothing) and fades it up; one leaving fades it out first.
+		# Further off the shadow is fainter anyway, so the order changing out there shows little.
+		var d := sqrt(float(ranked[i][0]))
+		var target := (1.0 - smoothstep(11.0, 19.0, d)) if want else 0.0
+		l.set_meta(&"shadow_to", target)
+		if target > 0.0 and not l.shadow_enabled:
+			l.shadow_opacity = 0.0
+			l.shadow_enabled = true
 		var fog_e: float = float(l.get_meta(&"fog_energy", l.light_volumetric_fog_energy)) if i < FOG_NEAR else 0.0
 		if not l.has_meta(&"fog_energy"):
 			l.set_meta(&"fog_energy", l.light_volumetric_fog_energy)
@@ -1132,6 +1139,21 @@ func _process(delta: float) -> void:
 		l.light_energy = e[1] * f * dip
 	if _swinging > 0:
 		_swing()
+	_fade_shadows(delta)
+
+
+## Each light's shadow eases toward what the budget wants (about 0.6 s end to end),
+## and is switched off only once it has faded right out.
+func _fade_shadows(delta: float) -> void:
+	for e: Array in _lights:
+		var l: OmniLight3D = e[0]
+		if not l.shadow_enabled:
+			continue
+		var to: float = l.get_meta(&"shadow_to", 1.0)
+		if l.shadow_opacity != to:
+			l.shadow_opacity = move_toward(l.shadow_opacity, to, delta * 1.7)
+		if to <= 0.0 and l.shadow_opacity <= 0.0:
+			l.shadow_enabled = false
 
 
 ## A shell lands somewhere overhead: a muffled thump through the slab, the lights dip,

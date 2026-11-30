@@ -72,6 +72,11 @@ Andrew's rule: the player must always be able to see where they are going.
     - trench lanterns and fires on the front are calmer too (lanterns ±3%, fires ±12%, slower).
   - **Failing and dead bulbs are rare:** dead 2–10%, failing 2–12% along the route. A failing bulb only dips now and then, and gives out at most once every 25 s (chance 0.008 per check). A shell's dip goes to 45% and comes back smoothly.
   - In the renders, the views that were 35–60% black are now 9–24%.
+- **30 Nov: shadows popped in** as you walked up, because the shadow budget switched a light's shadow straight on or off as it came into or left the nearest few. Now:
+  - a light entering the budget switches its shadow on at zero opacity and fades it up over about 0.6 s; one leaving fades out first, then switches off;
+  - shadows are fainter with distance (full to 11 m, gone by 19 m), so changes in the order far off barely show;
+  - the budget goes from 4 lights to 5;
+  - `test_bunker_light` walks the whole route and fails on any shadow jumping more than 0.2 in a frame (it fails without the fade).
 - **Cost:** about the old number of lights. The daylight spots cast no shadows. The shadow and fog budgets are unchanged.
 - **`test_bunker_light`** checks all of the above on three bunker floors. A view of the swing isn't automated: the headless renderer doesn't keep multimesh transforms.
 - **Known:** a failing bulb's glass keeps glowing while its light is out, because the bulb meshes are instanced together. This is a small mismatch up close.
