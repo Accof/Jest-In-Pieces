@@ -84,6 +84,10 @@ Andrew's rule: the player must always be able to see where they are going.
   - SSIL is off in the bunkers (meta `no_ssil`; the AO setting still turns SSAO on and off);
   - the concrete's minimum roughness is 0.42 and its normal strength 0.8, so the bumps don't sparkle.
   - In the same-level renders, speckled pixels drop by about half in the corridor, entrance and stairs views; the dotted pillar bands are gone. The room view stays about the same (2.0% → 2.4%).
+- **30 Nov, again:**
+  - **The same wall looked different from different distances.** The paint, damp and mud masks read the concrete's height from the texture at whatever mip the distance picked, so their edges moved as you walked up. Those masks now read the height at one fixed coarse mip (6), and the flaking edge is a little wider. The limewash also lets the concrete's texture show through instead of being flat grey.
+  - **Shadows still appeared as you walked up, even faded in.** The shadow budget is gone: every lamp casts its shadow of the bunker all the time, fading only as the lamp itself does (28–36 m). Only the 5 nearest also cast the shadows of what moves (the clowns, visual layer 2), through `shadow_caster_mask`. `test_bunker_light` walks the route and checks that no shadow ever comes or goes.
+  - **Cost:** measured draw calls on the same three spots of a bunker floor went from 504/958/851 to 797/1962/1488, about double. The shadow casters don't seem to be cached between frames. If the frame rate suffers, Shadows: Low or Off in the graphics settings still applies.
 - **Cost:** about the old number of lights. The daylight spots cast no shadows. The shadow and fog budgets are unchanged.
 - **`test_bunker_light`** checks all of the above on three bunker floors. A view of the swing isn't automated: the headless renderer doesn't keep multimesh transforms.
 - **Known:** a failing bulb's glass keeps glowing while its light is out, because the bulb meshes are instanced together. This is a small mismatch up close.

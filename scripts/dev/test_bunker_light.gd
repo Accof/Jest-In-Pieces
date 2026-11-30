@@ -87,37 +87,41 @@ func _run() -> void:
 	_check(float(late_dead) / maxi(late_n, 1) >= float(early_dead) / maxi(early_n, 1), "more dead deeper in")
 	_check(daylights > 0, "daylight falls in at the trench doors (%d)" % daylights)
 
-	# --- walking the route, no shadow pops: each one fades in and out
+	# --- walking the route, no shadow ever comes or goes: every lamp keeps its shadow of
+	# the bunker; only the nearest also cast the clowns'
 	var wa := _art()
 	while wa == null or not wa.bunker_style:
 		await _next_floor()
 		wa = _art()
 	var wpl: FpsPlayer = get_tree().get_first_node_in_group(&"player")
 	var wm: Maze = game.maze
+	var toggled := 0
+	var casters := 0
+	var max_full := 0
 	var prev := {}
-	var worst := 0.0
-	var popped := 0
-	var faded_in := 0
-	for k in range(0, wm.route.size(), 1):
+	for k in wm.route.size():
 		var target := wm.cell_center(wm.route[k])
-		var t_end: float = wa._t + 0.9
+		var t_end: float = wa._t + 0.6
 		while wa._t < t_end:
-			wpl.global_position = wpl.global_position.lerp(target, 0.08)
+			wpl.global_position = wpl.global_position.lerp(target, 0.1)
 			await get_tree().process_frame
+			var full := 0
 			for e: Array in wa._lights:
 				var l: OmniLight3D = e[0]
-				var o := l.shadow_opacity if l.shadow_enabled else 0.0
-				var was: float = prev.get(l, -1.0)
-				if was >= 0.0:
-					var jump := absf(o - was)
-					worst = maxf(worst, jump)
-					if jump > 0.2:
-						popped += 1
-					if was == 0.0 and o > 0.0:
-						faded_in += 1
-				prev[l] = o
-	_check(popped == 0, "walking the route, no shadow pops in or out (worst step %.3f a frame, %d fading in)" % [worst, faded_in])
-	_check(faded_in > 0, "and shadows do come and go as lights near and pass")
+				if not l.has_meta(&"casts"):
+					continue
+				var st := [l.shadow_enabled, l.shadow_opacity]
+				if prev.has(l) and prev[l] != st:
+					toggled += 1
+				prev[l] = st
+				if l.shadow_caster_mask == LevelArt.ALL_LAYERS:
+					full += 1
+			max_full = maxi(max_full, full)
+	for l: OmniLight3D in prev:
+		if l.shadow_enabled and is_equal_approx(l.shadow_opacity, 1.0):
+			casters += 1
+	_check(toggled == 0 and casters == prev.size() and casters > 0, "walking the route, no shadow comes or goes: all %d lamps keep theirs (%d changes)" % [casters, toggled])
+	_check(max_full <= LevelArt.SHADOW_NEAR, "only the nearest %d also cast moving things' shadows (most at once %d)" % [LevelArt.SHADOW_NEAR, max_full])
 
 	# --- on this floor: a failing bulb, and a shell overhead
 	var art := _art()

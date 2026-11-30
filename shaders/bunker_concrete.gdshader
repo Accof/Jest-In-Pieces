@@ -91,14 +91,18 @@ void fragment() {
 	alb *= tint * mix(0.82, 1.12, fbm(uv * 0.6 + 3.0));
 	float rough = orm.g;
 	float wear = COLOR.r;
-	float height = orm.b;
+	// (30 Nov) the masks (paint, damp, mud) read the height at one fixed, coarse mip:
+	// read at whatever mip the distance picked, their edges moved as you walked up
+	float height = mix(textureLod(orm_tex, tuv, 6.0).b, textureLod(orm_tex, tuv2, 6.0).b, mixer);
 	float h = UV2.x;
 
 	if (surface == 0) {
 		// limewash, flaking where the concrete underneath stands proud and where the damp has been at it
 		float flake = fbm(uv * 3.1) * 0.6 + height * 0.4;
-		float keep = COLOR.g * smoothstep(0.3, 0.42, flake + 0.18 - wear * 0.25 - (1.0 - smoothstep(0.4, 1.4, h)) * 0.35);
-		vec3 paint = lime * mix(0.82, 1.0, vnoise(uv * 1.7));
+		float keep = COLOR.g * smoothstep(0.26, 0.46, flake + 0.18 - wear * 0.25 - (1.0 - smoothstep(0.4, 1.4, h)) * 0.35);
+		// thin lime over concrete: the texture still shows through it
+		float luma = dot(alb, vec3(0.3, 0.55, 0.15));
+		vec3 paint = lime * mix(0.82, 1.0, vnoise(uv * 1.7)) * (0.72 + luma * 0.9);
 		alb = mix(alb, paint, keep);
 		rough = mix(rough, 0.93, keep);
 		nts.xy *= 1.0 - keep * 0.7;
