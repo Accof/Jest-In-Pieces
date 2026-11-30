@@ -2,7 +2,10 @@ extends Node3D
 ## Dev: how a rifleman's arms go when he is killed aiming (left) and
 ## crouched (right): the old settings (arms pulled all the way to hanging,
 ## full reflex fling, thrown wide) beside the new, frame by frame.
-##   godot --path . res://scenes/look_rifle_death.tscn -- [--old] [--tag=x]
+##   godot --path . res://scenes/look_rifle_death.tscn -- [--old] [--tag=x] [--side] [--head] [--held]
+## --side: the camera off to the side (the fall and the feet); --head: shot in the
+## head, not the chest; --held: the ragdoll as it was before 30 Nov (strings held
+## long, the pelvis walked along the floor, no topple), for comparison.
 ## Writes /tmp/rdeath_<tag>_<ms>.png (both men, from the front, at 0, 100,
 ## 250, 500, 900 and 1800 ms after the shot).
 
@@ -65,6 +68,11 @@ func _run() -> void:
 		add_child(c)
 		c.global_position = Vector3(-0.9 + 1.8 * i, 0, 0)
 		c.give_rifle()
+		if "--held" in OS.get_cmdline_user_args():
+			c.ragdoll.hold_time = 1.0
+			c.ragdoll.drift_scale = 1.0
+			c.ragdoll.hold_sideways = 1.0
+			c.ragdoll.topple = 0.0
 		c.always_pose = true
 		c.set_process(true)
 		pair.append(c)
@@ -82,14 +90,18 @@ func _run() -> void:
 	cam.fov = 45
 	cam.position = Vector3(0, 1.3, 5.0)
 	cam.look_at(Vector3(0, 0.9, 0))
+	if "--side" in OS.get_cmdline_user_args():
+		cam.fov = 55
+		cam.position = Vector3(6.5, 1.2, 0.0)
+		cam.look_at(Vector3(0, 0.7, 0))
 	await _shot(0)
 	for c in pair:
 		seed(5)
-		var pb: PhysicalBone3D = c.ragdoll.bones[&"Chest"]
+		var pb: PhysicalBone3D = c.ragdoll.bones[&"Neck" if "--head" in OS.get_cmdline_user_args() else &"Chest"]
 		c.hit({collider = pb, position = pb.global_position + c.global_basis.z * 0.12, direction = -c.global_basis.z, damage = 300.0,
 			impulse = 4.0, heavy = false, can_dismember = false, shot_id = 9})
 	var at := 0
-	for ms: int in [100, 250, 500, 900, 1800]:
+	for ms: int in [150, 300, 450, 650, 900, 1800]:
 		await _frames(int((ms - at) * 0.06))
 		at = ms
 		await _shot(ms)

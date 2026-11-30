@@ -33,6 +33,18 @@ const LAYER_RAGDOLL := 1 << 2
 @export var fall_weight := 1.7
 ## Plays every death profile faster. 1.0 is the original timing.
 @export var fall_speed := 1.35
+## (30 Nov, Andrew: "they slide or float out of a pose") The strings that hold the
+## pelvis up while the legs die made a body skate on planted feet (up to 1.3 m) and
+## hang in the air for most of a second. Now:
+## the time the strings hold (support, sink, legs) is cut to this share,
+@export var hold_time := 0.6
+## the walk of the pelvis along the floor (drift) is cut to this share,
+@export var drift_scale := 0.25
+## and the strings hold the pelvis up far more firmly than they move it sideways,
+@export var hold_sideways := 0.3
+## while the body is tipped the way it is going (m/s at the chest, the profile's
+## lean and side blended with the shot's direction), so it topples, not skates.
+@export var topple := 1.1
 ## How much each death is randomly varied in timing and reach (0 = identical every time).
 @export var variation := 0.15
 ## How far the arms are thrown out by reflex at the moment of death (0 = they
@@ -723,13 +735,59 @@ func start(profile: Dictionary, hit_dir: Vector3 = Vector3.ZERO, velocity: Vecto
 	if velocity.length() > 0.05:
 		for pb: PhysicalBone3D in bones.values():
 			PhysicsServer3D.body_set_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, velocity)
+	_topple(profile, flat)
 	_apply_tone()
 	set_physics_process(true)
+
+
+## Tip the trunk the way this death goes: where the profile's lean and side end up
+## (behind, ahead, to a side of the way it faced), blended with the way the round
+## was going, at the chest - the body falls over its feet instead of skating.
+func _topple(profile: Dictionary, shot_flat: Vector3) -> void:
+	var chest: PhysicalBone3D = bones.get(&"Chest")
+	if chest == null or topple <= 0.0:
+		return
+	var lean_end := 0.0
+	var side_end := 0.0
+	if profile.get("lean") is Array and not (profile.lean as Array).is_empty():
+		lean_end = (profile.lean as Array).back().y
+	if profile.get("side") is Array and not (profile.side as Array).is_empty():
+		side_end = (profile.side as Array).back().y
+	var way := _fwd * lean_end + _left * side_end
+	if way.length() < 0.05:
+		way = Vector3.ZERO
+	var shot := shot_flat.normalized() if shot_flat.length() > 0.01 else Vector3.ZERO
+	var dir := way.normalized() * 0.65 + shot * 0.35
+	if dir.length() < 0.05:
+		return
+	dir = dir.normalized()
+	toppled_to = dir
+	var v: Vector3 = PhysicsServer3D.body_get_state(chest.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+	PhysicsServer3D.body_set_state(chest.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, v + dir * topple)
+	var neck: PhysicalBone3D = bones.get(&"Neck")
+	if neck:
+		var nv: Vector3 = PhysicsServer3D.body_get_state(neck.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+		PhysicsServer3D.body_set_state(neck.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, nv + dir * topple * 1.2)
+
+
+var toppled_to := Vector3.ZERO    ## (tests) the way the trunk was tipped
 
 
 ## No two deaths the same: stretch the timing and the reach of a profile a little.
 func _vary(profile: Dictionary) -> Dictionary:
 	var p := profile.duplicate(true)
+	# the strings let go sooner (the first 0.08 s - the jolt of the hit - is kept)
+	for key in ["support", "sink", "legs"]:
+		if p.has(key) and hold_time != 1.0:
+			var pts: Array = p[key]
+			for i in pts.size():
+				var v: Vector2 = pts[i]
+				pts[i] = Vector2(v.x if v.x <= 0.08 else 0.08 + (v.x - 0.08) * hold_time, v.y)
+	for key in ["drift", "drift_fwd"]:
+		if p.has(key):
+			p[key] = float(p[key]) * drift_scale
+	if p.has("drift_time"):
+		p["drift_time"] = float(p["drift_time"]) * hold_time
 	if variation <= 0.0:
 		return p
 	var t_scale := randf_range(1.0 - variation, 1.0 + variation * 0.7)
@@ -854,6 +912,8 @@ func _physics_process(delta: float) -> void:
 		var target := _root_target + _root_drift * smoothstep(0.0, _root_drift_time, time) + Vector3.DOWN * _sample(&"sink")
 		var v: Vector3 = ps.body_get_state(hips.get_rid(), ps.BODY_STATE_LINEAR_VELOCITY)
 		var acc := (target - hips.global_position) * support_stiffness - v * support_damping + Vector3.UP * _gravity * fall_weight
+		acc.x *= hold_sideways
+		acc.z *= hold_sideways
 		ps.body_apply_central_force(hips.get_rid(), acc * total * support)
 		var chest: PhysicalBone3D = bones.get(&"Chest")
 		var upright := minf(support, _sample(&"spine"))

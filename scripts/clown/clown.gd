@@ -845,7 +845,7 @@ func _start_ragdoll(info: Dictionary, zone: StringName) -> void:
 		profile = ClownRagdoll.profile_wall_slide(wall_gap)
 	elif info.get("heavy", false):
 		profile = ClownRagdoll.profile_heavy(force_variant == "heavy_flat" or (force_variant == "" and randf() < 0.45))
-	elif force_variant == "" and velocity.length() > 1.5 and randf() < (0.4 if has_rifle else 0.6) and not drop:
+	elif force_variant == "" and velocity.length() > 1.5 and randf() < (0.25 if has_rifle else 0.6) and not drop:   # (30 Nov) rifle 0.4 -> 0.25: fewer pitch forward
 		profile = ClownRagdoll.profile_tumble()
 	elif zone == &"Neck":
 		# (24 Nov) a rifleman goes back more often than not: Andrew prefers
@@ -857,7 +857,7 @@ func _start_ragdoll(info: Dictionary, zone: StringName) -> void:
 		if v == "" and drop and randf() < 0.85:
 			v = ["blown_back", "stagger"].pick_random()
 		if v == "":
-			var fold_chance := 0.35 if (has_rifle and rifle_back_bias) else 0.7
+			var fold_chance := 0.2 if (has_rifle and rifle_back_bias) else 0.7   # (30 Nov) rifle 0.35 -> 0.2
 			v = ("double" if randf() < 0.15 else "double_flat") if (zone in [&"Spine", &"Hips"] and randf() < fold_chance) or randf() < (0.1 if has_rifle else 0.2) else ["stagger", "blown_back"].pick_random()
 		profile = ClownRagdoll.profile_bodyshot(v)
 	if zone in [&"UpperLeg", &"LowerLeg", &"Foot"] and not info.get("blast", false):

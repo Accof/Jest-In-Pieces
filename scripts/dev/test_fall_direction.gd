@@ -40,7 +40,7 @@ func _run() -> void:
 	for kind: String in ["rifle aim, head", "rifle aim, chest", "rifle crouch, head", "rifle walking, head", "club, head"]:
 		seed(1917)
 		var res := await _batch(kind, 24)
-		print("      %-22s back %2d  forward %2d  side %2d" % [kind, res.back, res.forward, res.side])
+		print("      %-22s back %2d  forward %2d  side %2d   feet slide %.2f m (worst %.2f)  hips down in %.2f s" % [kind, res.back, res.forward, res.side, res.slide, res.worst_slide, res.down])
 		if kind.begins_with("rifle"):
 			_check(res.back > res.forward, "%s: more go back than forward (%d v %d)" % [kind, res.back, res.forward])
 		else:
@@ -86,8 +86,42 @@ func _batch(kind: String, n: int) -> Dictionary:
 		c.velocity = vel
 		c.hit({collider = pb, position = pb.global_position + c.global_basis.z * 0.1, direction = -c.global_basis.z, damage = 300.0,
 			impulse = 4.0, heavy = false, can_dismember = false, shot_id = 9})
-	await _frames(240)
+	# (30 Nov) how it goes down: how far the feet slide along the floor while it
+	# falls (a body held up by its "strings" skates on planted feet), and how long
+	# until the hips are down near the floor (held up, it floats)
+	var foot0 := []
+	for c in men:
+		foot0.append([(c.ragdoll.bones[&"LeftFoot"] as PhysicalBone3D).global_position, (c.ragdoll.bones[&"RightFoot"] as PhysicalBone3D).global_position])
+	var slide := []
+	var down_t := []
+	for i in men.size():
+		slide.append(0.0)
+		down_t.append(4.0)
+	for f in 240:
+		await get_tree().physics_frame
+		for i in men.size():
+			var c := men[i]
+			var k := 0
+			for side in [&"LeftFoot", &"RightFoot"]:
+				var p: Vector3 = (c.ragdoll.bones[side] as PhysicalBone3D).global_position
+				var d0: Vector3 = foot0[i][k]
+				# only while the foot is on the floor: a leg flung up is not a slide
+				if p.y < 0.2:
+					slide[i] = maxf(slide[i], Vector2(p.x - d0.x, p.z - d0.z).length())
+				k += 1
+			if down_t[i] >= 4.0 and (c.ragdoll.bones[&"Hips"] as PhysicalBone3D).global_position.y < 0.45:
+				down_t[i] = f / 60.0
 	var res := {back = 0, forward = 0, side = 0}
+	var slides := 0.0
+	var worst_slide := 0.0
+	var downs := 0.0
+	for i in men.size():
+		slides += slide[i]
+		worst_slide = maxf(worst_slide, slide[i])
+		downs += down_t[i]
+	res.slide = slides / men.size()
+	res.worst_slide = worst_slide
+	res.down = downs / men.size()
 	for i in men.size():
 		var c := men[i]
 		var head: Vector3 = (c.ragdoll.bones[&"Neck"] as PhysicalBone3D).global_position
