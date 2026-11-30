@@ -58,9 +58,7 @@ func _run() -> void:
 	await _frames(15)
 	_aim(c)
 	await _frames(40)
-	var act := ClownActive.new()
-	c.add_child(act)
-	act.setup(c)
+	var act := c.active_body
 	act.start()
 	_check(act.active, "the upper body goes on the physics")
 	var watch := [&"Chest", &"Neck", &"LeftHand", &"RightHand"]
@@ -172,9 +170,7 @@ func _cost(n: int, on: bool) -> Dictionary:
 	for c: Clown in men:
 		_aim(c)
 		if on:
-			var a := ClownActive.new()
-			c.add_child(a)
-			a.setup(c)
+			var a := c.active_body
 			a.start()
 			acts.append(a)
 	await _frames(60)

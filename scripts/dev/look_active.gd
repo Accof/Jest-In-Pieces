@@ -61,9 +61,7 @@ func _run() -> void:
 		c.aim_point = c.global_position + c.global_basis.z * 8.0 + Vector3.UP * 1.3
 	await _frames(40)
 	for c in men:
-		var a := ClownActive.new()
-		c.add_child(a)
-		a.setup(c)
+		var a := c.active_body
 		a.start()
 		acts.append(a)
 	await _frames(45)

@@ -627,26 +627,61 @@ func flop(names: Array) -> void:
 			pb.set("joint_constraints/%s/angular_spring_enabled" % ["x", "y", "z"][i], false)
 		add = true
 	if add:
-		simulator.physical_bones_stop_simulation()
-		simulator.physical_bones_start_simulation(flopping)
+		partial_on(&"flop", flopping)
 		set_physics_process(true)
 
 
-func stop_flop() -> void:
+func stop_flop(and_sim := true) -> void:
 	if flopping.is_empty():
 		return
-	simulator.physical_bones_stop_simulation()
 	for n: StringName in flopping:
 		var pb: PhysicalBone3D = bones.get(n)
 		if pb:
 			pb.collision_mask = LAYER_WORLD | LAYER_RAGDOLL
 			pb.friction = 0.9
 	flopping.clear()
+	if and_sim:
+		partial_off(&"flop")
+	else:
+		_partial.erase(&"flop")
+
+
+## (Phase B, 30 Nov) A living body can have more than one set of bones on the
+## physics at once - the active upper body, a broken leg flopping - each by name.
+## Adding a set leaves the ones already running exactly as they are; taking one
+## away has to stop the simulator and start the rest again (they pick up from the
+## animation). The full ragdoll starting simply takes them all over, moving as they are.
+var _partial := {}                ## key -> Array of bone names
+var driver: Node = null           ## the ClownActive driving the upper body, if any
+
+
+func partial_on(key: StringName, names: Array) -> void:
+	_partial[key] = names.duplicate()
+	if not active:
+		simulator.physical_bones_start_simulation(names)
+
+
+func partial_off(key: StringName) -> void:
+	if not _partial.has(key):
+		return
+	_partial.erase(key)
+	if active:
+		return
+	simulator.physical_bones_stop_simulation()
+	var rest: Array = []
+	for k: StringName in _partial:
+		for n in _partial[k]:
+			if not n in rest:
+				rest.append(n)
+	if not rest.is_empty():
+		simulator.physical_bones_start_simulation(rest)
 
 
 ## Take the body back off the physics (it is getting up again).
 func stop() -> void:
 	stop_flop()
+	if driver and driver.active:
+		driver.stop()
 	if not active:
 		return
 	simulator.physical_bones_stop_simulation()
@@ -755,7 +790,16 @@ func start(profile: Dictionary, hit_dir: Vector3 = Vector3.ZERO, velocity: Vecto
 	is_settled = false
 	_still_time = 0.0
 	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
-	stop_flop()
+	# whatever was already on the physics (the active upper body, a flopping leg)
+	# carries on from where it is and how it is moving: no snap
+	var carried := {}
+	for k: StringName in _partial:
+		for n in _partial[k]:
+			carried[StringName(n)] = true
+	stop_flop(false)
+	if driver and driver.active:
+		driver.release()
+	_partial.clear()
 	simulator.physical_bones_start_simulation()
 	active = true
 	# Each joint's muscle is a spring whose rest position is the pose the clown
@@ -821,6 +865,8 @@ func start(profile: Dictionary, hit_dir: Vector3 = Vector3.ZERO, velocity: Vecto
 	# A clown killed on the move keeps going: every bone starts with its speed.
 	if velocity.length() > 0.05:
 		for pb: PhysicalBone3D in bones.values():
+			if carried.has(pb.bone_name):
+				continue                    # already moving on the physics, as it was
 			PhysicsServer3D.body_set_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, velocity)
 	_topple(profile, flat)
 	_apply_tone()

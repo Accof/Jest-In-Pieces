@@ -222,6 +222,7 @@ var _halved := false                 # torn in half by a blast (dead or crawling
 var skeleton: Skeleton3D
 var mesh: MeshInstance3D
 var ragdoll: ClownRagdoll
+var active_body: ClownActive         ## (Phase B) the upper body on the physics while alive and near
 var gore: ClownGore
 
 ## Leave empty for a random fall each time, or name one to force it
@@ -265,6 +266,10 @@ func _ready() -> void:
 	ragdoll.build(skeleton, spec.shapes)
 	for pb: PhysicalBone3D in ragdoll.bones.values():
 		pb.set_meta(&"clown", self)
+	# (Phase B) the active upper body: on for the few nearest the player (ClownActive)
+	active_body = ClownActive.new()
+	add_child(active_body)
+	active_body.setup(self)
 	_roll_grime()
 	if spec.has("helmet"):
 		_put_on_helmet()
@@ -454,6 +459,15 @@ func hit(info: Dictionary) -> void:
 	hurt.emit(self)
 	if not dead and not crawling and not downed and not last_stand:
 		_flinch_from(info.position, dir, react * (1.8 if severed else 1.0) * (0.35 if pinned else 1.0))
+		# the physical upper body takes the round: the bone is knocked and goes weak,
+		# and comes back (the flinch above moves the animation it comes back to)
+		if active_body and active_body.active:
+			var loss := clampf(react / 60.0, 0.3, 0.9)
+			var push: Vector3 = dir * float(info.get("impulse", 12.0)) * 0.25
+			if bone in ClownActive.UPPER:
+				active_body.hurt(bone, push, info.position, loss)
+			else:
+				active_body.hurt(&"Spine", push * 0.5, info.position, loss * 0.4)   # a leg or the hips: the trunk lurches
 	if info.get("crossbow", false) and not dead:
 		_bolt_impair(zone, limb_side)
 	if not dead and not broken_arms.is_empty():

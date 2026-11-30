@@ -8,7 +8,7 @@ Andrew, 30 Nov 2026: refine the enemies' animation with active ragdolls, going f
 
 **Phases, one at a time on Andrew's word:**
 - **A.** A test scene with one soldier (done).
-- **B.** In the game for the near enemies: hit reactions, and death fading out of the living body.
+- **B.** In the game for the near enemies: hit reactions, and death taking over from the living body (done).
 - **C.** Staggers and falls: pin strength drops, catch-steps, the existing get-up.
 - **D.** The throat death and the downed states rebuilt on it, soft instead of rigid.
 - **E.** Tuning and performance limits.
@@ -48,3 +48,30 @@ Andrew, 30 Nov 2026: refine the enemies' animation with active ragdolls, going f
 - The rifle is held at the hand by the existing hold code and goes with the physical hand; not checked closely.
 - Only the upper body. Legs stay animated until phase C (staggers).
 - The gains are tuned on one aiming soldier; the walk is tracked but not tuned.
+
+## Phase B (30 Nov): in the game, for the near enemies
+
+- **Every clown has an active body:** `Clown.active_body`, a `ClownActive` built with the ragdoll.
+- **Which men are active:** every 0.4 s each one checks.
+  - **On:** when eligible, within `RANGE_ON` (14 m) of the player, and fewer than `MAX_ACTIVE` (6) are running.
+  - **Off:** when it stops being eligible, or beyond `RANGE_OFF` (18 m) once it's back on its animation (within 9 cm), or after 3 s out there regardless.
+  - **Eligible:** alive and on its feet. Not downed, crawling, in a last stand, pinned, bleeding out of the throat, mechanical (the Klapper), already a ragdoll, hidden or switched off.
+  - With no player in the scene (test scenes), it's left as the scene sets it.
+  - `ClownActive.enabled` switches the whole thing off; `ClownActive.running` counts active men.
+- **A round (`Clown.hit`):**
+  - the existing flinch still moves the animation (the body rocks about its middle, the knees give), and the physical upper body follows it;
+  - then `hurt()` knocks the bone that was hit with a quarter of the round's ragdoll impulse (the reflex multiplies it), taking out 0.3–0.9 of its strength by the damage;
+  - a round to a leg or the hips lurches the trunk instead (a smaller hurt on the spine).
+- **Death and going down hand over without a snap:** `ClownRagdoll.start` no longer stops the simulator. The bones already on the physics (the active upper body, a flopping leg) carry on as they are, at the speed they had. The rest join them, and the death profile's springs start from the pose the body is really in. `ClownActive.release` hands the bones over with their settings restored.
+- **More than one set of bones at once:** `ClownRagdoll.partial_on(key, bones)` and `partial_off(key)`, used by the active upper body (`active`) and a broken leg's flopping shin (`flop`).
+  - Adding a set leaves the running ones alone.
+  - Taking one away restarts the rest from the animation (it only happens when a man is switched off far away, or when he gets up).
+
+### Measured (test_active_game, headless, all passing)
+- **Budget:** a player among 10 soldiers: 6 active (the limit), none beyond 14 m. Walked 60 m away, all 6 went off and the count came back to 0.
+- **A round to the head through `Clown.hit`, not lethal:** the head turned 46°; 2 s later it was 1° off the animation; he stayed alive and active.
+- **A round to the chest through `Clown.hit`, not lethal:** the chest turned 11° and moved 9 cm (the flinch plus the physics). Phase A's chest-only drive gave about 5°.
+- **A lethal round:** the full ragdoll took over (dead, ragdoll on, active off). The largest move of any of chest, spine, head and hands in one frame around the death was 0.079 m.
+- **A broken leg, back on his feet:** the flopping shin and the active upper body were on the physics together (sets `flop` and `active`).
+- test_active (phase A) still passes using each clown's own active body.
+

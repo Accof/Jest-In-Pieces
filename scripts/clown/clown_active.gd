@@ -78,12 +78,68 @@ func setup(c: Clown) -> void:
 	skeleton = c.skeleton
 	for n: StringName in UPPER:
 		_bone_idx[n] = skeleton.find_bone(n)
+	set_physics_process(false)
+	_check_t = randf() * CHECK_EVERY
+
+
+# --- which men are active (Phase B) ---------------------------------------------------
+## The upper body goes on the physics only for the living men near the player, and
+## only so many at once: it costs about what a dead ragdoll does. The rest are the
+## plain animation; they come on as they come near (or are switched off as they go
+## away, once they are back on their animation, so it never shows).
+const RANGE_ON := 14.0
+const RANGE_OFF := 18.0
+const MAX_ACTIVE := 6
+const CHECK_EVERY := 0.4
+static var running := 0
+static var enabled := true             ## (dev, tests) the whole thing on or off
+var _check_t := 0.0
+var _far_t := 0.0
+
+
+func _process(delta: float) -> void:
+	_check_t -= delta
+	if _check_t > 0.0:
+		return
+	_check_t = CHECK_EVERY
+	var pl := get_tree().get_first_node_in_group(&"player") as Node3D
+	if pl == null:
+		return                          # no player (a test scene): left as it is set
+	var ok := enabled and eligible()
+	var d := pl.global_position.distance_to(clown.global_position)
+	if active:
+		if not ok:
+			stop()
+		elif d > RANGE_OFF:
+			# off once it is back on its animation (a hand on a rifle never quite is: a
+			# few cm, at 18 m, does not show); or after a while out there regardless
+			_far_t += CHECK_EVERY
+			if settled() or _far_t > 3.0:
+				stop()
+		else:
+			_far_t = 0.0
+	elif ok and d < RANGE_ON and running < MAX_ACTIVE:
+		start()
+
+
+## Alive, on its feet and in one piece enough: not downed, crawling, sat in a last
+## stand, pinned to a wall, bleeding out of the throat, or one of the machines.
+func eligible() -> bool:
+	if clown == null or clown.dead or clown.downed or clown.crawling or clown.last_stand or clown.pinned:
+		return false
+	if clown.bleeding_out or clown.mechanical or ragdoll.active or not clown.is_inside_tree():
+		return false
+	if not clown.visible or clown.process_mode == Node.PROCESS_MODE_DISABLED:
+		return false
+	return ragdoll.bones.has(&"Chest") and ragdoll.bones.has(&"Spine")
 
 
 ## Put the upper body on the physics, starting exactly where the animation has it.
 func start() -> void:
 	if active or ragdoll.active:
 		return
+	_prev_target.clear()
+	error.clear()
 	var names: Array = []
 	for n: StringName in UPPER:
 		var pb: PhysicalBone3D = ragdoll.bones.get(n)
@@ -99,18 +155,29 @@ func start() -> void:
 			pb.set("joint_constraints/%s/angular_spring_enabled" % ax, false)
 		muscle[n] = 1.0
 		pin[n] = 1.0
-	ragdoll.simulator.physical_bones_stop_simulation()
-	ragdoll.simulator.physical_bones_start_simulation(names)
+	ragdoll.partial_on(&"active", names)
+	ragdoll.driver = self
 	active = true
+	running += 1
 	_prev_target.clear()
 	set_physics_process(true)
 
 
-## Off the physics again (the whole ragdoll taking over on death, or switched off).
+## Off the physics again: back to the plain animation (it is near it - see `settled`).
 func stop() -> void:
 	if not active:
 		return
+	release()
+	ragdoll.partial_off(&"active")
+
+
+## Stop driving, and hand the bones over as they are, moving: the full ragdoll is
+## taking them (death, going down) and carries on from here.
+func release() -> void:
+	if not active:
+		return
 	active = false
+	running = maxi(running - 1, 0)
 	for n: StringName in UPPER:
 		var pb: PhysicalBone3D = ragdoll.bones.get(n)
 		if pb:
@@ -118,9 +185,25 @@ func stop() -> void:
 			pb.linear_damp = ragdoll.limp_linear_damp
 			pb.angular_damp = ragdoll.limp_angular_damp
 			pb.can_sleep = true
-	if not ragdoll.active:
-		ragdoll.simulator.physical_bones_stop_simulation()
+	ragdoll._partial.erase(&"active")
 	set_physics_process(false)
+
+
+func _exit_tree() -> void:
+	if active:
+		active = false
+		running = maxi(running - 1, 0)
+
+
+## Back on the animation, near enough that switching it off would not show.
+func settled() -> bool:
+	for n: StringName in error:
+		if float(error[n]) > 0.09:
+			return false
+	for n: StringName in muscle:
+		if float(muscle[n]) < 0.9:
+			return false
+	return true
 
 
 ## A round (or a blow) lands: push the bone, and take the strength out of it and
