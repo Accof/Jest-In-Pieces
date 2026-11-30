@@ -635,15 +635,51 @@ func break_knee(side: String, dir: Vector3 = Vector3.ZERO) -> void:
 	# Snapped: the shin is forced back past straight and out to the side, and
 	# held there (no muscle, so the joint limits alone decide where it sits).
 	var sd := 1.0 if side == "Left" else -1.0
-	var lims := {"x": [-62.0, -38.0], "y": [-12.0, 12.0], "z": [22.0 * sd, 40.0 * sd] if sd > 0.0 else [40.0 * sd, 22.0 * sd]}
+	# (30 Nov) a wide, loose range around the break so the shin flops about in it
+	var lims := {"x": [-85.0, -5.0], "y": [-35.0, 35.0], "z": [8.0 * sd, 55.0 * sd] if sd > 0.0 else [55.0 * sd, 8.0 * sd]}
 	for ax: String in lims:
 		var pre := "joint_constraints/%s/" % ax
 		pb.set(pre + "angular_limit_upper", -float(lims[ax][0]))
 		pb.set(pre + "angular_limit_lower", -float(lims[ax][1]))
 	_tone_scale[name] = 0.0
+	pb.angular_damp = 0.05
+	var foot: PhysicalBone3D = bones.get(StringName(side + "Foot"))
+	if foot:
+		_tone_scale[StringName(side + "Foot")] = 0.0
+		foot.angular_damp = 0.05
 	if active:
 		var kick := (dir.cross(Vector3.UP) if dir.length() > 0.01 else Vector3.RIGHT).normalized() + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
 		PhysicsServer3D.body_apply_torque_impulse(pb.get_rid(), kick.normalized() * pb.mass * 0.9)
+
+
+## A broken arm on the body: the elbow goes past straight and any way it is pushed,
+## the forearm turns on the break, the wrist is loose - no muscle left in any of it,
+## so it flops wherever it is thrown (30 Nov).
+func break_elbow(side: String, dir: Vector3 = Vector3.ZERO) -> void:
+	var sd := 1.0 if side == "Left" else -1.0
+	var parts := {
+		StringName(side + "LowerArm"): {"x": [-140.0, 55.0], "y": [-70.0, 70.0], "z": [-45.0, 45.0]},
+		StringName(side + "Hand"): {"x": [-85.0, 85.0], "y": [-40.0, 40.0], "z": [-60.0, 60.0]},
+	}
+	for name: StringName in parts:
+		var pb: PhysicalBone3D = bones.get(name)
+		if pb == null:
+			continue
+		var lims: Dictionary = parts[name]
+		for ax: String in lims:
+			var pre := "joint_constraints/%s/" % ax
+			pb.set(pre + "angular_limit_upper", -float(lims[ax][0]))
+			pb.set(pre + "angular_limit_lower", -float(lims[ax][1]))
+		_tone_scale[name] = 0.0
+		pb.angular_damp = 0.05
+	broken_elbows[side] = true
+	var fore: PhysicalBone3D = bones.get(StringName(side + "LowerArm"))
+	if active and fore:
+		var kick := (dir.cross(Vector3.UP) if dir.length() > 0.01 else Vector3.RIGHT * sd).normalized()
+		PhysicsServer3D.body_apply_torque_impulse(fore.get_rid(), kick * fore.mass * 0.6)
+
+
+var broken_elbows := {}   ## (tests) side -> true
 
 
 ## A frozen corpse comes back to life as a ragdoll (an explosion reached it).

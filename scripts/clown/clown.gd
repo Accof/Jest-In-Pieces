@@ -458,6 +458,7 @@ func hit(info: Dictionary) -> void:
 		_bolt_impair(zone, limb_side)
 	if not dead and not broken_arms.is_empty():
 		_kick_arms(clampf(react / 10.0, 1.0, 6.0))
+		_kick_legs(clampf(react / 10.0, 1.0, 6.0))
 	if downed and not dead and ragdoll.active:
 		ragdoll.apply_hit(bone, dir * float(info.get("impulse", 12.0)) * 0.5, info.position)
 	if break_leg and not severed:
@@ -1032,6 +1033,7 @@ func _break_arm(side: String, at: Vector3, dir: Vector3) -> void:
 	gore.show_broken_arm(side)
 	for part in ["UpperArm", "LowerArm", "Hand"]:
 		ragdoll.weaken(StringName(side + part), 0.0)
+	ragdoll.break_elbow(side, dir)
 	if not dead:
 		_arm_lost(side)
 
@@ -1226,10 +1228,52 @@ func _capture_pose(pose: Callable) -> Dictionary:
 
 
 ## The snapped knee: shin bent back past straight and out to the side.
+## The shin hangs from the snapped knee (bent the wrong way and out) and swings
+## there: thrown about as the thigh moves through the limp and the body lurches,
+## twisting on the break, the foot flopping on the end of it; a hit jolts it.
+var _leg_swing := {}                          # side -> [pitch, v, twist, v, foot, v]
+var _leg_hip_prev := {}
+
 func _broken_knee_pose() -> void:
 	var s := 1.0 if broken_leg == "Left" else -1.0
-	_turn(broken_leg + "LowerLeg", Vector3.RIGHT, deg_to_rad(-48.0))
-	_turn(broken_leg + "LowerLeg", Vector3.FORWARD, deg_to_rad(-30.0) * s)
+	var dt := clampf(get_process_delta_time(), 0.001, 1.0 / 30.0)
+	if not _leg_swing.has(broken_leg):
+		_leg_swing[broken_leg] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	var st: Array = _leg_swing[broken_leg]
+	# how fast the thigh is swinging (the pivot the shin hangs from)
+	var ub := skeleton.find_bone(broken_leg + "UpperLeg")
+	var thigh := skeleton.get_bone_global_pose(ub).basis.y
+	var prev: Vector3 = _leg_hip_prev.get(broken_leg, thigh)
+	_leg_hip_prev[broken_leg] = thigh
+	var thigh_v := (thigh - prev) / dt
+	var w := TAU * 1.05
+	var t_now := Time.get_ticks_msec() / 1000.0
+	var fp: float = -w * w * st[0] - 2.0 * 0.07 * w * st[1] - thigh_v.z * 9.0 + _swing_acc.z * 2.5 + sin(t_now * 1.7) * 0.5
+	st[1] += fp * dt
+	st[0] = clampf(st[0] + st[1] * dt, -0.6, 0.75)
+	if st[0] <= -0.6 or st[0] >= 0.75:
+		st[1] *= -0.35
+	var w2 := TAU * 0.9
+	var ft: float = -w2 * w2 * st[2] - 2.0 * 0.08 * w2 * st[3] + thigh_v.x * 6.0 * s + st[1] * 0.8
+	st[3] += ft * dt
+	st[2] = clampf(st[2] + st[3] * dt, -0.6, 0.6)
+	var w3 := TAU * 1.8
+	var ff: float = -w3 * w3 * (st[4] + st[0] * 0.6) - 2.0 * 0.07 * w3 * st[5]
+	st[5] += ff * dt
+	st[4] = clampf(st[4] + st[5] * dt, -0.9, 0.9)
+	_turn(broken_leg + "LowerLeg", Vector3.RIGHT, deg_to_rad(-48.0) + st[0])
+	_turn(broken_leg + "LowerLeg", Vector3.FORWARD, deg_to_rad(-30.0) * s + st[2] * 0.5)
+	_turn(broken_leg + "LowerLeg", Vector3.UP, st[2] * s)
+	_turn(broken_leg + "Foot", Vector3.RIGHT, deg_to_rad(25.0) + st[4])
+
+
+## A hit jolts a dangling shin.
+func _kick_legs(strength: float) -> void:
+	for side: String in _leg_swing:
+		var st: Array = _leg_swing[side]
+		st[1] += randf_range(-1.0, 1.0) * strength * 1.5
+		st[3] += randf_range(-1.0, 1.0) * strength
+		st[5] += randf_range(-1.0, 1.0) * strength * 2.0
 
 
 ## Down on the broken leg's knee, the good foot planted, a hand on the thigh.
@@ -2714,10 +2758,13 @@ func dodge(side: float) -> bool:
 ## pushed about by the body: thrown back when it sets off, forward when it
 ## stops, out to the side when it turns, kicked by every footfall and by
 ## every hit.
-@export var arm_swing_freq := 0.85           ## the hanging arm's own swing (Hz)
-@export var arm_swing_damping := 0.11        ## 0 swings for ever, 1 hardly swings
-@export var arm_swing_push := 3.2            ## how hard the body's movement throws it
-var _swing := {}                             # side -> [pitch, v, roll, v, fore, v]
+## (30 Nov, Andrew: "flopping around a bit more") looser: it keeps swinging longer,
+## is thrown further, the forearm flops and turns about the break and the hand
+## flaps, and the body's small shifts keep it from ever hanging quite still.
+@export var arm_swing_freq := 0.8            ## the hanging arm's own swing (Hz)
+@export var arm_swing_damping := 0.055       ## 0 swings for ever, 1 hardly swings
+@export var arm_swing_push := 4.6            ## how hard the body's movement throws it
+var _swing := {}                             # side -> [pitch, v, roll, v, fore, v, twist, v, hand, v]
 var _swing_frame := -1
 var _swing_prev_vel := Vector3.ZERO
 var _swing_prev_yaw := 0.0
@@ -2743,30 +2790,45 @@ func dangle_arm(side: String, swing: float = 0.0, limp := false) -> void:
 		var yaw := global_rotation.y
 		_swing_turn = lerpf(_swing_turn, angle_difference(_swing_prev_yaw, yaw) / dt, 0.5)
 		_swing_prev_yaw = yaw
-	if not _swing.has(side):
-		_swing[side] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	if not _swing.has(side) or (_swing[side] as Array).size() < 10:
+		_swing[side] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	var st: Array = _swing[side]
+	# a standing body is never quite still: weight shifts, breathing
+	var t_now := Time.get_ticks_msec() / 1000.0 + (0.0 if side == "Left" else 2.3)
+	var shift := (sin(t_now * 1.3) * 0.6 + sin(t_now * 2.9 + 1.1) * 0.4) * 0.9
 	var w := TAU * arm_swing_freq
 	var c := 2.0 * arm_swing_damping * w
 	# pitch (+ = back): thrown back as it speeds up, forward as it stops; each
 	# step kicks it, harder at a run
 	var step := cos(walk_phase * 2.0) * swing * (5.0 + 9.0 * run_amount)
 	var stride := sin(walk_phase + (0.0 if side == "Left" else PI)) * swing * 6.0
-	var fp: float = -w * w * st[0] - c * st[1] + _swing_acc.z * arm_swing_push + step + stride
+	var fp: float = -w * w * st[0] - c * st[1] + _swing_acc.z * arm_swing_push + step + stride + shift
 	# roll (+ = out from the body): flung out to the outside of a turn, and by
 	# sideways moves
 	var fr: float = -w * w * st[2] - c * st[3] - _swing_acc.x * arm_swing_push * s + _swing_turn * absf(_swing_turn) * 0.6 * s * -1.0
 	st[1] += fp * dt
 	st[0] = clampf(st[0] + st[1] * dt, -1.2, 1.3)
 	st[3] += fr * dt
-	st[2] = clampf(st[2] + st[3] * dt, -0.12, 0.7)
-	if st[2] <= -0.12 or st[2] >= 0.7:
-		st[3] *= -0.3                       # it hits the body (or the end of its reach) and bounces
-	# the forearm flops from the broken elbow, lagging the upper arm
-	var w2 := TAU * arm_swing_freq * 1.6
-	var ff: float = -w2 * w2 * (st[4] + st[0] * 0.45) - 2.0 * 0.14 * w2 * st[5]
+	st[2] = clampf(st[2] + st[3] * dt, -0.15, 0.95)
+	if st[2] <= -0.15 or st[2] >= 0.95:
+		st[3] *= -0.35                      # it hits the body (or the end of its reach) and bounces
+	# the forearm flops from the broken elbow, lagging the upper arm, loose
+	var w2 := TAU * arm_swing_freq * 1.5
+	var ff: float = -w2 * w2 * (st[4] + st[0] * 0.7) - 2.0 * 0.06 * w2 * st[5]
 	st[5] += ff * dt
-	st[4] = clampf(st[4] + st[5] * dt, -1.0, 1.0)
+	st[4] = clampf(st[4] + st[5] * dt, -1.35, 1.35)
+	if absf(st[4]) >= 1.35:
+		st[5] *= -0.3
+	# and turns about the break as the arm swings out and back
+	var w3 := TAU * 1.1
+	var ft: float = -w3 * w3 * st[6] - 2.0 * 0.08 * w3 * st[7] + st[3] * 3.0 + st[1] * 1.2 * s
+	st[7] += ft * dt
+	st[6] = clampf(st[6] + st[7] * dt, -0.8, 0.8)
+	# the hand flaps on the end of it
+	var w4 := TAU * 1.9
+	var fh: float = -w4 * w4 * (st[8] + st[4] * 0.5) - 2.0 * 0.07 * w4 * st[9]
+	st[9] += fh * dt
+	st[8] = clampf(st[8] + st[9] * dt, -1.1, 1.1)
 	_turn(side + "UpperArm", Vector3.RIGHT, st[0])
 	_turn(side + "UpperArm", Vector3.BACK, (deg_to_rad(6.0) + st[2]) * s)
 	if limp:
@@ -2776,9 +2838,10 @@ func dangle_arm(side: String, swing: float = 0.0, limp := false) -> void:
 		_turn(side + "Hand", Vector3.RIGHT, deg_to_rad(18.0) + st[4] * 0.3)
 		return
 	_turn(side + "LowerArm", Vector3.BACK, deg_to_rad(-26.0) * s)
-	_turn(side + "LowerArm", Vector3.UP, deg_to_rad(38.0) * s)
+	_turn(side + "LowerArm", Vector3.UP, deg_to_rad(38.0) * s + st[6])
 	_turn(side + "LowerArm", Vector3.RIGHT, st[4])
-	_turn(side + "Hand", Vector3.RIGHT, deg_to_rad(48.0) + st[4] * 0.5)
+	_turn(side + "Hand", Vector3.RIGHT, deg_to_rad(48.0) + st[8])
+	_turn(side + "Hand", Vector3.BACK, st[6] * 0.6 * s)
 
 
 ## A hit jolts a dangling arm.
@@ -2786,8 +2849,11 @@ func _kick_arms(strength: float) -> void:
 	for side: String in broken_arms:
 		if _swing.has(side):
 			var st: Array = _swing[side]
-			st[1] += randf_range(-1.0, 1.0) * strength
-			st[3] += randf_range(0.0, 1.0) * strength * 0.6
+			st[1] += randf_range(-1.0, 1.0) * strength * 1.5
+			st[3] += randf_range(0.0, 1.0) * strength * 0.9
+			if st.size() >= 10:
+				st[7] += randf_range(-1.0, 1.0) * strength
+				st[9] += randf_range(-1.0, 1.0) * strength * 1.5
 
 
 # --- a soldier's walk and stance ---------------------------------------------------
