@@ -1232,6 +1232,7 @@ func _capture_pose(pose: Callable) -> Dictionary:
 ## there: thrown about as the thigh moves through the limp and the body lurches,
 ## twisting on the break, the foot flopping on the end of it; a hit jolts it.
 var _leg_swing := {}                          # side -> [pitch, v, twist, v, foot, v]
+var _hop_shift := Vector3.ZERO                ## the hips moved over the good leg
 var _leg_hip_prev := {}
 
 func _broken_knee_pose() -> void:
@@ -2370,15 +2371,25 @@ func _process(delta: float) -> void:
 			_turn("RightLowerArm", Vector3.RIGHT, deg_to_rad(-55.0) * run_amount * ag)
 		# the body drops a little onto each foot as it lands
 		bob = (0.5 + 0.5 * cos(walk_phase * 2.0)) * lerpf(0.035, 0.07, run_amount) * lg
-	# A broken leg: knee bent the wrong way, and the body lurches down onto it.
+	# A broken leg takes no weight (30 Nov: he stood on it as if it were whole). The
+	# thigh is held up out of the walk, the hip a little bent, so the broken shin
+	# hangs clear of the floor; the hips sit over the good leg and the body leans
+	# over it; walking, he hops on the good leg - down hard onto it each time it lands.
+	_hop_shift = Vector3.ZERO
 	if broken_leg != "":
 		var s := 1.0 if broken_leg == "Left" else -1.0
+		var thigh_i := skeleton.find_bone(broken_leg + "UpperLeg")
+		if _base_rot.has(thigh_i):
+			skeleton.set_bone_pose_rotation(thigh_i, _base_rot[thigh_i])
+		_turn(broken_leg + "UpperLeg", Vector3.RIGHT, deg_to_rad(-32.0) + sin(walk_phase) * 0.12 * walk_amount)
 		if ragdoll.flopping.is_empty():
 			_broken_knee_pose()                # (the physics swings it once it is up)
-		var on_bad := maxf(0.0, sin(walk_phase) * (-s)) * walk_amount
-		bob += on_bad * 0.09
-		_turn("Spine", Vector3.BACK, deg_to_rad(-10.0) * s * (0.4 + on_bad))
-		_turn("Spine", Vector3.RIGHT, deg_to_rad(12.0))
+		# the hop: the good leg lands once a stride, and the body drops onto it
+		var land := pow(maxf(0.0, cos(walk_phase)), 3.0) * walk_amount
+		bob += 0.03 + land * 0.07
+		_turn("Spine", Vector3.BACK, deg_to_rad(9.0) * s * (0.7 + land * 0.5))
+		_turn("Spine", Vector3.RIGHT, deg_to_rad(12.0 + land * 6.0))
+		_hop_shift = Vector3(-s * 0.08, 0, 0)
 	# Crouched behind cover.
 	if crouch_amount * (1.0 - _clip_share) > 0.01:
 		var c := crouch_amount * (1.0 - _clip_share)
@@ -2410,7 +2421,7 @@ func _process(delta: float) -> void:
 	var lean_shift := Vector3.ZERO
 	if human:
 		lean_shift = _soldier_body_language(delta, gait)
-	_model.position = _stagger + lean_shift + _model_sway + Vector3.DOWN * (bob + 0.47 * crouch_amount * (1.0 - _clip_share) + 0.025 * _stance_w) + _mix.off
+	_model.position = _stagger + lean_shift + _hop_shift + _model_sway + Vector3.DOWN * (bob + 0.47 * crouch_amount * (1.0 - _clip_share) + 0.025 * _stance_w) + _mix.off
 	if extra_pose.is_valid():
 		extra_pose.call()
 	if has_rifle and _rifle and is_instance_valid(_rifle):

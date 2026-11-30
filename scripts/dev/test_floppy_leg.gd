@@ -4,6 +4,8 @@ extends Node3D
 ## hang on the physics. Checks they swing (the knee's bend changes through a good
 ## range), stay on the leg (the knee-to-ankle length holds; the foot stays near the
 ## knee) and do not sink into the floor, and that dying hands them back to the full ragdoll.
+## Standing, he takes no weight on the broken leg: hips over the good one, the broken
+## foot clear of the floor, the body leaning over the good leg.
 ##   godot --headless --fixed-fps 60 --path . res://scenes/test_floppy_leg.tscn
 
 var fails := 0
@@ -53,6 +55,23 @@ func _run() -> void:
 	_check(not c.downed and not c.dead, "he gets up on the good leg (%.1f s)" % t)
 	_check(c.ragdoll.flopping.size() == 2, "and the broken shin and foot hang on the physics (%s)" % [c.ragdoll.flopping])
 	var sk := c.skeleton
+	# standing: no weight on the broken leg
+	c.walk_amount = 0.0
+	await _frames(60)
+	var hips_p: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Hips")).origin
+	var chest_p: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Chest")).origin
+	var good_foot: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightFoot")).origin
+	var bad_foot: Vector3 = (c.ragdoll.bones[&"LeftFoot"] as PhysicalBone3D).global_position
+	var to_good := Vector2(good_foot.x - hips_p.x, good_foot.z - hips_p.z).length()
+	var to_bad := Vector2(bad_foot.x - hips_p.x, bad_foot.z - hips_p.z).length()
+	# sideways only: across the body, toward the good (right) side
+	var right_way := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightUpperLeg")).origin) - (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftUpperLeg")).origin)
+	right_way.y = 0.0
+	var lean_good := (chest_p - hips_p).dot(right_way.normalized())
+	print("      standing: hips %.2f m from the good foot, %.2f from the broken; broken foot %.2f m up; chest leans %.3f m to the good side" % [to_good, to_bad, bad_foot.y, lean_good])
+	_check(to_good < to_bad, "standing, his hips are over the good leg")
+	_check(bad_foot.y > 0.08, "and the broken foot hangs clear of the floor (%.2f m)" % bad_foot.y)
+	_check(lean_good > 0.0, "and he leans over the good leg")
 	var thigh_i := sk.find_bone("LeftUpperLeg")
 	var shin_pb: PhysicalBone3D = c.ragdoll.bones[&"LeftLowerLeg"]
 	var foot_pb: PhysicalBone3D = c.ragdoll.bones[&"LeftFoot"]
