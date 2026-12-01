@@ -19,6 +19,10 @@ The Klappersoldat is unchanged. The Eisenkasper calls one of its static helpers 
 | `art/eisenkasper/eisenkasper.glb`, `_gibs.glb`, `.json` | The built body (keeps the model's own 4K colour, metal/roughness and normal maps) |
 | `tools/gen_eisenkasper_sfx.py` → `art/eisenkasper/sfx/*.wav` | Synthesised placeholder sounds |
 | `scripts/clown/eisenkasper.gd` | `class_name Eisenkasper extends Clown` |
+| `scripts/clown/mech_parts.gd` | (overhaul) `MechParts`: parts shot off a machine, reusable |
+| `scripts/fx/mech_debris.gd` | (overhaul) `MechDebris`: a piece on the ground, frozen once at rest |
+| `art/eisenkasper/eisenkasper_parts.glb` | (overhaul) the debris: each part's plate, thickened |
+| `shaders/clown_body.gdshader` | (overhaul) `part_mask`: a part's plate hidden, its recess shown |
 | `scripts/clown/clown.gd` | `BODIES["eisenkasper"]`: model, rest box, ragdoll shapes, eyes, muzzles |
 | `scripts/clown/clown_brain.gd` | `relentless` (off for everyone else) |
 | `scripts/game/game.gd` | `spawn_eisenkasper(side)` |
@@ -39,7 +43,32 @@ python3 tools/build_eisenkasper.py art/eisenkasper/source/eisenkasper_tripo.glb 
   - anything out past the hips at gun height (the drums and the cables hanging from them) belongs to the arm.
 - **Caps and gibs:** stump caps and gibs as on every body. They are dressed as iron and brass in the game, as on the Klappersoldat.
 - **Helmet:** the Stahlhelm is riveted on, so it has no separate helmet.
-- **Written to the json:** the eyes (the brightest red texels on the face) and the muzzles (the far end of each gun).
+- **Written to the json:** the eyes (the brightest red texels on the face), the muzzles (the far end of each gun) and (overhaul) the parts.
+- **(Overhaul, 1 Dec) the hanging cables are gone.** Tripo's model had cables hanging free: loops under each drum, leads from the torso down past the hips, a strand off the shin. Skinned rigidly they spanned bones that move apart and stretched like rubber (Andrew: "stringy tethers ... stretch badly"). `remove_strands` finds and deletes them (866 vertices, 1,842 faces):
+  - **thin:** the surface's thickness, a ray in along the normal, under 3 cm;
+  - **tubular, not a sheet:** from the middle of that thickness, rays across in the surface's plane hit the far wall close by in most directions. A sheet's rays don't, so the tabard's tatters and the plates stay;
+  - **free:** some of it 5 cm or more from any thick surface, so wires lying flat on the plate stay;
+  - **dark:** iron and cable colour, not the tabard's red and cream cloth;
+  - each cable's run is then followed a few rings either way along its thin vertices, so no stubs are left.
+- **(Overhaul) islands fixed.** A patch of one segment cut off from the rest of it and set in another goes to the segment around it (889 faces). Before this, the inner half of each drum was skinned to the hips and its band stretched to the hip whenever the arm moved, and the elbow's stump caps were far too wide. Each vertex's bone now follows its faces' segment.
+- **(Overhaul) the parts:** 12 pieces picked out of the fused mesh by where they are, each rigid on one bone. In the game they are shot off him:
+
+  | Part | Bone | Under it |
+  |---|---|---|
+  | `helmet` | Head | an iron cranium (added in the game) |
+  | `grille` (the respirator's bars) | Head | a recess |
+  | `shoulder_l`, `shoulder_r` | the shoulders | a recess |
+  | `chest_plate` (the harlequin front) | Chest | a recess |
+  | `back_wheel` (the back plate with the wheel) | Chest | a recess |
+  | `boiler_pipe` (the hooked pipe) | Chest | a stub that steams |
+  | `knee_l`, `knee_r`, `shin_l` | the lower legs | a recess |
+  | `thigh_l`, `thigh_r` | the upper legs | a recess |
+
+  - **Coding:** each part's plate is coded into SegmentID's v beside the segment's u: plate k at 0.5 + (k + 1) × 0.003, its recess at 0.5 + (k + 17) × 0.003. A stump cap stays at 0.25.
+  - **The recess:** a copy of the plate pushed in 2.5–3.5 cm toward the bone and joined to the plate's rim by walls. It is hidden until the plate goes. The shader then draws it as dark oily iron with rust in the seams and a few worn bright edges.
+  - **The debris:** a copy of each plate, thickened 12 mm, its origin at its middle (`eisenkasper_parts.glb`).
+  - **On a gib**, the plates and recesses are surfaces of their own (`Part_k`, `Under_k`), set to match the body when the gib comes off.
+  - **The original model is untouched:** `art/eisenkasper/source/eisenkasper_tripo.glb`. The git tag `eisenkasper-before-overhaul` marks the commit before the overhaul.
 
 ## How he moves (`eisenkasper.gd`)
 The shared soldier walk and the motion-capture clips are not used.
@@ -88,16 +117,38 @@ The shared soldier walk and the motion-capture clips are not used.
 - **Hit:** sparks and a ping at the hit, sometimes an arc, and the eyes flicker now and then. Oil comes from the mechanical gore.
   - Instead of a flinch, a jolt runs through the chest.
   - A hit of 45 or more (`stutter_damage`) stalls the gait for 0.3–0.5 s, drops the guns, rattles the plates and grinds.
-- **Heavily damaged** (below 45% health): sparks or an arc from a wound every 1.5–4 s.
-- **The shutdown:** a scripted death, unless killed by a blast, a stake, while down or already a ragdoll.
-  - A burst of sparks and an arc, the shutdown sound (the motor running down, relays clacking), the eyes flickering, scrap plate blown off.
-  - The guns are dropped, not lowered: they fall with a hard bounce.
-  - The head lets go in three jerks, lolling forward.
-  - A knee gives: the pelvis sinks 32 cm over the other foot and the body leans the way it will fall (forward, or back if shot hard from the front).
-  - At 1.5–2.1 s he goes over onto the ragdoll with every bone's speed. Mass ×2.2, stiff joints giving way.
-  - A heavy metal impact (with the screen shaking within 10 m), more scrap, residual jerks and sparks for 3–5 s, the eyes guttering out, smoke from two wounds for 45 s, and an oil puddle once he settles.
-- **Blast deaths:** the ragdoll at once, with the same after-effects.
-- **The kill:** counted once, at the moment of death.
+- **Heavily damaged** (below 45% health): sparks or an arc from a wound every 1.5–4 s. Below 30% (`hitch_below`) the walk also catches every few seconds: a short hitch and a grind, then on, still deliberate.
+- **(Overhaul) parts shot off** (`MechParts`):
+  - **What takes them off:** each hit counts against the parts within 22 cm of it (rest space). A part comes off once it has taken 26 + 260 per m² of its plate: 38 for the grille, 93 for the helmet.
+  - **At most 2 a hit**, the most overdone first, so a killing shot doesn't strip him bare.
+  - **Stages:** at or under 80/60/40/20% of his health, at least 1/3/5/7 parts are off (`deteriorate_at`, `deteriorate_parts`). The ones nearest the last hit go first. The helmet is kept back until under 25%.
+  - **These are only for looks:** health and damage are unchanged.
+  - **When one comes off:** its plate is hidden on the body and its recess shown. Gears, a strut and a cable are set in the recess. A piece of debris (`MechDebris`) is dropped where the plate was, at its exact pose, moving with the body plus a small push (capped at 3 m/s). There are sparks and a ping, sometimes an arc.
+  - **The helmet** leaves an iron cranium with brass rivets and a gear. **The pipe** leaves a stub that steams for 9 s.
+  - **Debris:** heavy (32 kg per m² of plate, 0.5–9 kg each), a box collider, colliding with the world only (layer 4). The player and the living walk through it, so it never blocks a trench or traps anyone.
+  - **Debris sound:** it clangs when it hits (`part_clatter`, up to 3 times, louder and lower for heavy pieces, sparks on a hard hit).
+  - **Debris at rest:** once still for 0.5 s (or after 12 s) it is frozen and costs no more physics. At most 24 move at once and 90 are kept; past those caps, the oldest are frozen or removed.
+- **(Overhaul) the death: the double-knee shutdown**, a scripted death unless killed by a blast, a stake, while down or already a ragdoll. It also needs both legs on and room to kneel; otherwise he goes straight to the ragdoll.
+  1. **Failure (0–0.4 s):** he stops mid-stride, a jolt runs through the frame, the guns drop with their weight, the eyes flicker, sparks, a harsh grinding (`failure`).
+  2. **The knees (to about 0.75 s):** both go at once, with no bracing. The hips drop and come forward over the planted feet; the shins fold down onto the ground and both knees hit it together. Each knee's place is a shin's length ahead of its foot, on the ground there, so craters, duckboards and slopes are handled.
+     - The crash: `knees` plus a clatter, mud, water or dust thrown up by the ground's own surface (the impacts system), sparks, the screen shaking within 12 m.
+     - The hips bounce and settle, the torso rocks, the hanging arms swing.
+     - Each of the knee, shin and thigh plates has a 30% chance to come off.
+  3. **Kneeling malfunction (to 2.8 s):** upright on his knees, arms hanging dead and straight down.
+     - The head twitches in small servo jerks and slowly sinks.
+     - The waist bearing hunts a little.
+     - The eyes flicker, sparks and arcs come from his wounds, oil runs, now and then a grind.
+     - The motors strain and falter (`struggle`). Now and then a loose plate falls.
+  4. **Power failure (2.8 s):** the eyes go out for good, the hum and the motors stop dead (`power_off`: a relay's clunk, a whine cut short), then silence. The head drops and his weight starts forward.
+  5. **Face first (from about 3.15 s):** he tips forward about his knees, falling as a body does under gravity. Past 24° the ragdoll takes over from exactly that pose, with every bone's speed (the tip is applied to the root bone, not the model node, so there is no snap).
+     - The ragdoll profile keeps the knees folded and the spine's shape for a moment, with nothing in the arms or neck: he goes down on his face, arms limp.
+     - On impact: `fall` (the heaviest crash, a long rattle of iron), the ground thrown up under his chest, the screen shaking. The helmet, grille, chest plate and shoulders each have a 25% chance to come off.
+  6. **After:** sparks and crackles, smoke from two wounds for 45 s, and an oil puddle once he settles. Nothing else moves; the earlier random limb jerks were removed.
+  - **No room ahead:** a wall within 0.8 m in front makes him go over sooner, at 10°.
+  - **No room to kneel:** a drop or a wall where his knees would go sends him straight to the ragdoll after 0.25 s.
+  - **Damage is kept:** what was shot off stays off on the ragdoll and on any gib.
+- **Blast deaths:** the ragdoll at once, with the same after-effects; the eyes gutter out.
+- **The kill:** counted once, at the moment of death. The sequence only draws: the AI stops at once, the director counts him dead, and the player is free.
 
 ## Sound (`art/eisenkasper/sfx`, synthesised placeholders)
 - **Footsteps** (`step_0..2`): a deep thump, the boot's iron ringing, grit, a plate's rattle.
@@ -105,12 +156,14 @@ The shared soldier walk and the motion-capture clips are not used.
   - They carry 55 m (`step_reach`), so he is heard in the fog before he is seen.
   - Within 7 m the player's view shakes a little.
 - **Motor hum** (`hum`, looped): mains buzz and a worn bearing's wobble. Quiet, and only within 16 m of the camera (`hum_reach`), so several of them don't drone.
-- **Others:** `servo` (arms up and down), `bearing` (waist swivel), `settle` (stopping), `reload_latch` / `reload_feed` / `reload_lock`, `shutdown`, `impact`. Plus the Klappersoldat's `grind`, `squeak`, `rattle`, `ping`, `crackle`, `spark` and `clatter` through `MechFx`.
+- **Others:** `servo` (arms up and down), `bearing` (waist swivel), `settle` (stopping), `reload_latch` / `reload_feed` / `reload_lock`, `impact` (a blast death's landing).
+- **(Overhaul) the death and the debris:** `failure` (the motors seizing: grinding, gears skipping), `knees` (both knees down: a deep crunch, two clangs a few hundredths apart, grit), `struggle` (2.2 s: a motor straining and faltering, relays, gears), `power_off` (a relay's clunk, a whine cut short, a fizz), `fall` (the whole of him down on his front), `part_clatter` (a plate of old iron on the ground). The old `shutdown` is no longer used.
+- **(Overhaul) footfalls in mud or water** throw a little up through the impacts system, within 25 m of the player. Plus the Klappersoldat's `grind`, `squeak`, `rattle`, `ping`, `crackle`, `spark` and `clatter` through `MechFx`.
 - **Players:** each Eisenkasper has three pooled 3D players, one for steps and one for the hum.
 
 ## On the battlefield (`front_director.gd`, event `eisenkasper`)
 - **Where to find him:** only on the **Drowned Front** floors, the outdoor survival floors (floor 3, 6, 9 of a run: every `trench_every` 3rd), or straight in with `scenes/play_front.tscn`. Bunker floors have none. The test scene is `scenes/eisenkasper_test.tscn`.
-- **An opening wave of 4–5 every Front floor** (`eisen_at_start` (4, 5), rolled per floor; Andrew, 1 Dec: "Nevermind director timings. just spawn about 4 or 5 of them from the start"). This replaced the timed guarantee of two (3b5ecca), which he never came across.
+- **An opening wave of 4–5 every Front floor** (`eisen_at_start` (4, 5), rolled per floor; Andrew, 1 Dec: "Nevermind director timings. just spawn about 4 or 5 of them from the start"). This replaced the timed guarantee of two (3b5ecca); Andrew never came across those two in play.
   - They start 4 s into the floor (`eisen_start_delay`), one a second, whatever the director's mode, gap or live cap.
   - The first two cross No Man's Land; the rest are put by `eisen_opening_where` (field 0.5, theirs 0.25, ours 0.25).
   - The opening crossings walk **toward the player's line**, not away from it.
@@ -124,11 +177,12 @@ The shared soldier walk and the motion-capture clips are not used.
 - The survival objective is unchanged.
 
 ## Checks
-- **`scenes/test_eisenkasper.tscn`** (Drowned Front, floor 2, headless): 26 checks, all pass. They cover:
+- **`scenes/test_eisenkasper.tscn`** (Drowned Front, floor 2, headless): 35 checks, all pass. They cover:
   - **placement:** one across No Man's Land, one in their trenches and one in ours, each out of sight; the per-floor cap.
   - **40 s of walking:** 10.6–14.5 m each, 42–46 footfalls, never stuck (longest 0.6 s), planted-foot slip 0.000 m.
   - **the fight from 15 m:** 19 pairs fired, guns fully up, walked in to 6.9 m and never backed off, 2 bursts, a reload.
-  - **killed:** one kill counted, the shutdown on his feet then the ragdoll, a heavy landing, an oil puddle.
+  - **killed (overhaul):** 7 of 12 plates shot off on the way; the kill counted at once and only once; the scripted death, not the ragdoll.
+  - **the double-knee death:** both knees on the ground together at 0.73 s (within 1 cm of each other in height); upright on his knees (head over hips 0.98); the eyes out at 2.80 s, on his knees; the ragdoll at 4.02 s; a heavy landing; flat on the ground, fallen forward head first; what was shot off still off (9); an oil puddle.
   - **the opening wave:** 4–5 rolled, all in within 12 s even in combat mode, none in the director's live count, at least two crossing No Man's Land toward the player.
 - **`scenes/eisenkasper_test.tscn -- auto=all`** (headless):
   - **walk:** 3.1 m in 5 s including the start, slip 0.000.
@@ -136,15 +190,17 @@ The shared soldier walk and the motion-capture clips are not used.
   - **turns:** 90° (hips round on 3 steps), −135° (4 steps), 180°; twist never past 75°.
   - **guns:** up to 0.99 in 1 s; 10 pairs in a 1.5 s burst; down again.
   - **heavy hit:** stalled, then walked on.
-  - **death:** shutdown, ragdoll, landing.
+  - **death (overhaul, `auto=die`):** kneels in 0.75 s, the hips from 0.94 to 0.49 m, the knees at 8 cm, the head at 1.2 m; stays so to 2.8 s; tips; on the ragdoll he ends with chest and head at 0.1–0.14 m, flat on his front.
+  - **parts (overhaul, `auto=parts`):** shot in stages, the parts come off in order of the hits (4 off at 59% health), front, side, back and three-quarter frames each stage.
   - **4 walking together:** about 1 ms a frame.
   - **trench:** walked its length and up the 24 cm step.
 - **The earlier timed guarantee** (3b5ecca, replaced): on a 200 s headless Front floor, its two came at 97 s and 175 s. Andrew didn't come across either in play, hence the opening wave.
-- **Renders** (windowed, in the test scene): the walk from the side, raising and firing and lowering, the turn (the torso swivelling on still feet, then the steps), the shutdown.
+- **Renders** (windowed, in the test scene): the walk from the side and (overhaul) the front, raising and firing and lowering, the turn (the torso swivelling on still feet, then the steps), (overhaul) the double-knee death from the side and three-quarters, and the parts coming off from four sides.
+- **Regressions (overhaul):** test_dismember, test_front, test_game, test_death, test_grenade and test_war pass. test_director failed one check once ("the followers kept within 14 m of the leader") and passed in full on a rerun. test_klapper fails only its "meat and bone inside" check, as before.
 - **Regressions** (after the opening wave): test_director, test_front, test_threats, test_events and test_game pass. test_war failed one check once ("the other side's fire cuts them down", 1 man) and passed in full on a rerun. test_klapper fails only its "meat and bone inside" check, as it did before this work.
 
 ## The test scene (`scenes/eisenkasper_test.tscn`)
-- **Layout:** an evenly lit grey floor to judge the model and the movement by, plus a stretch of trench (earth walls, duckboards, a raised step, the way out onto open ground). You are the player, in god mode.
+- **Layout:** an evenly lit grey floor to judge the model and the movement by, plus a stretch of trench (earth walls, duckboards, a raised step, the way out onto open ground) and (overhaul) a 10° ramp and a tilted lip of earth to die on. You are the player, in god mode. The label shows the parts off and the debris kept and moving.
 - **Keys:**
 
   | Key | Does |
@@ -160,6 +216,10 @@ The shared soldier walk and the motion-capture clips are not used.
   | F9 | Grenade |
   | F10 | Three more walking about |
   | F11 | Reset |
+  | P | (overhaul) knock the next part off |
+  | O | (overhaul) a hit worth 18% of his health, at a random bone: the stages |
+  | K | (overhaul) kill all of them at once |
+  | M | (overhaul) kill him on the ramp (uneven ground) |
 
   He has no brain in this scene; the scene drives him directly. Navigation is tested on the real Front.
 
@@ -168,11 +228,18 @@ The shared soldier walk and the motion-capture clips are not used.
 - **Guns:** `gun_damage` 7, `fire_rate` 7, `burst_seconds`, `burst_pause`, `drum_rounds` 60, `reload_seconds` 3.2, `gun_range` 26, `keep_distance` 7, `raise_time` 0.55, `lower_time` 0.95.
 - **Gait:** `step_length` 0.6, `stance_width` 0.17, `foot_lift` 0.07, `weight_shift` 0.055, `start_delay` 0.4, `settle_dip` 0.02, `bearing_rate` 70, `max_twist` 75, `hips_follow` 30.
 - **Damage:** `stutter_damage` 45, `sparking_below` 0.45.
-- **Death:** `shutdown_seconds` 1.5–2.1, `residual` 3–5, `smoke_seconds` 45, `puddle_radius`.
+- **Death:** `residual` 3–5, `smoke_seconds` 45, `puddle_radius`. The death's timings are constants in `eisenkasper.gd`: `KNEEL_AT` 0.4, `KNEEL_FALL` 0.36, `POWER_OFF_AT` 2.8, `TIP_AT` 3.15.
+- **Deterioration:** `deteriorate_at` [0.8, 0.6, 0.4, 0.2], `deteriorate_parts` [1, 3, 5, 7], `hitch_below` 0.3.
+- **Parts** (`MechParts`): `hp_base` 26, `hp_per_m2` 260, `reach` 0.22, `debris_density` 32, `max_per_hit` 2. **Debris** (`MechDebris`): `MAX_KEPT` 90, `MAX_MOVING` 24, `SETTLE_SPEED`, `SETTLE_TIME` 0.5, `MAX_AGE` 12.
 - **Eyes and sound:** `eye_glow` 2.2, `eye_light_energy` 0.25, `eye_halo_size` 0.11, `step_reach` 55, `step_db` 3, `hum_db` −16, `hum_reach` 16.
 - **Director:** `eisen_at_start` (4, 5), `eisen_start_delay` 4, `eisen_opening_where`, `eisen_per_floor` 5, `eisen_where`, `eisen_side`, and the catalogue weights and cooldown.
 
 ## Known limits
+- **(Overhaul) the parts are cut from a fused mesh by position.** Their edges are where the selection fell, not along real seams. The recesses are a pushed-in copy of the plate with dark-iron shading and a few gears, not modelled machinery. Close up, the walls of a recess can look jagged.
+- **(Overhaul) the helmet's underside:** what lay under the helmet was hollow, so it is replaced by a generic iron cranium (a hemisphere with rivets and a gear).
+- **(Overhaul) loose cables and steam:** cables in the recesses are rigid (they move with their bone; no sway). Steam is only from the torn pipe, using the existing smoke.
+- **(Overhaul) the death on rough ground:** the knees find the ground under them, and a drop of over 45 cm sends him straight to the ragdoll. It has been tested on the flat and on the real Front's ground (headless). The ramp and lip in the test scene are there to look at by hand (M), and haven't been rendered yet.
+- **(Overhaul) no reference GIF was attached** to the overhaul brief, so the death follows the written description.
 - **Not played by hand.** The movement has been judged on still frames only.
 - **Fog not seen:** not yet seen in the Front's fog. The attempt to film him crossing No Man's Land in the game didn't show him (the camera or the haze; on this machine the windowed Front renders only a few frames a minute).
 - **Sounds:** synthesised placeholders.

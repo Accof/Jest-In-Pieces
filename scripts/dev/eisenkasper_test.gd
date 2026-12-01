@@ -30,6 +30,7 @@ var auto := ""
 var tag := "x"
 var render := false
 const LAP := [Vector3(-3, 0, -2), Vector3(3, 0, -2), Vector3(3, 0, -8), Vector3(-3, 0, -8)]
+const SLOPE_AT := Vector3(-8.0, 0.55, -15.0)          ## (overhaul) on the ramp, facing down it
 const TRENCH := [Vector3(9.0, 0, 2.5), Vector3(9.0, 0, -9.5), Vector3(12.0, 0, -11.5), Vector3(13.0, 0, -15.0)]
 
 
@@ -104,7 +105,12 @@ func _build() -> void:
 	_slab(Vector3(9.0, 0.12, -4.5), Vector3(1.6, 0.24, 3.0), wood)          # the step up
 	for k in 2:
 		_slab(Vector3(9.0, 0.03, -6.6 - k * 0.9), Vector3(1.4, 0.06, 0.8), wood)
-	for p: Vector3 in [Vector3(-3, 4.5, 0), Vector3(3, 4.5, -6), Vector3(10, 4.0, -6)]:
+	# (overhaul) uneven ground to die on: a ramp falling toward +Z, a lip of earth
+	var ramp := _slab(Vector3(-8.0, 0.3, -15.0), Vector3(5.0, 0.6, 6.0), earth)
+	ramp.rotation.x = deg_to_rad(-10.0)
+	var lip := _slab(Vector3(-4.6, 0.12, -13.5), Vector3(1.5, 0.5, 2.5), earth)
+	lip.rotation.z = deg_to_rad(18.0)
+	for p: Vector3 in [Vector3(-3, 4.5, 0), Vector3(3, 4.5, -6), Vector3(10, 4.0, -6), Vector3(-8, 4.5, -14)]:
 		var l := OmniLight3D.new()
 		l.position = p
 		l.omni_range = 11.0
@@ -119,7 +125,7 @@ func _mat(c: Color, rough: float) -> StandardMaterial3D:
 	return m
 
 
-func _slab(pos: Vector3, size: Vector3, mat: Material) -> void:
+func _slab(pos: Vector3, size: Vector3, mat: Material) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.position = pos
@@ -135,6 +141,7 @@ func _slab(pos: Vector3, size: Vector3, mat: Material) -> void:
 	mi.mesh = bm
 	body.add_child(mi)
 	add_child(body)
+	return body
 
 
 # --- driving him (no brain here: the test fields) -----------------------------------------
@@ -143,8 +150,9 @@ func _process(delta: float) -> void:
 	for c in crowd:
 		_drive(c, delta)
 	if is_instance_valid(e):
-		_label.text = "Eisenkasper  [%s]  gait %s  footfalls %d  slip %.3f m  twist %.0f deg (max %.0f)  raise %.2f  health %.0f\nF1 idle  F2 lap  F3 trench  F4 turn  F5 guns  F6 burst  F7 heavy hit  F8 kill  F9 grenade  F10 crowd  F11 reset" % [
-			_mode, e.state_name, e.footfalls, e.planted_slip, rad_to_deg(wrapf(e._yaw - e._hips_yaw, -PI, PI)), e.max_twist_seen, e._raise, e.health]
+		_label.text = "Eisenkasper  [%s]  gait %s  footfalls %d  slip %.3f m  twist %.0f deg (max %.0f)  raise %.2f  health %.0f\nF1 idle  F2 lap  F3 trench  F4 turn  F5 guns  F6 burst  F7 heavy hit  F8 kill  F9 grenade  F10 crowd  F11 reset\nP knock a part off  O damage stage (60%% of his health in turn)  K kill all  M kill him on the slope   parts off %d/%d  debris %d (moving %d)" % [
+			_mode, e.state_name, e.footfalls, e.planted_slip, rad_to_deg(wrapf(e._yaw - e._hips_yaw, -PI, PI)), e.max_twist_seen, e._raise, e.health,
+			e.mech.gone_count() if e.mech else 0, e.mech.parts.size() if e.mech else 0, MechDebris.live_count(), MechDebris.moving_count()]
 
 
 func _drive(c: Eisenkasper, delta: float) -> void:
@@ -220,6 +228,26 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_F10:
 			_mode = "crowd"
 			_crowd()
+		KEY_P:
+			_mode = "part"
+			for i in e.mech.parts.size():
+				if e.mech.detach(i, -player.camera.global_basis.z):
+					break
+		KEY_O:
+			_mode = "damage stage"
+			_damage_stage(e)
+		KEY_K:
+			_mode = "kill all"
+			for c: Eisenkasper in [e] + crowd:
+				if is_instance_valid(c) and not c.dead:
+					_hit(c, 9999.0, &"Chest")
+		KEY_M:
+			_mode = "kill on the slope"
+			e.global_position = SLOPE_AT
+			e.global_position.y = e._floor_y(SLOPE_AT)
+			e._plant_now()
+			await _frames(20)
+			_hit(e, 9999.0, &"Chest")
 		KEY_F11:
 			for c in crowd:
 				if is_instance_valid(c):
@@ -234,6 +262,15 @@ func _hit(c: Eisenkasper, dmg: float, bone: StringName) -> void:
 	var dir := (pb.global_position - from).normalized()
 	c.hit({collider = pb, position = pb.global_position - dir * 0.1, direction = dir, damage = dmg, impulse = 10.0,
 		heavy = false, can_dismember = false, shot_id = randi(), weapon = "Rifle"})
+
+
+## A hit worth a fifth of his health at a random bone (not the killing one):
+## the parts come off as his health falls.
+func _damage_stage(c: Eisenkasper) -> void:
+	var bones := [&"Chest", &"Spine", &"LeftUpperLeg", &"RightUpperLeg", &"LeftLowerLeg", &"RightLowerLeg", &"LeftUpperArm", &"RightUpperArm", &"Hips"]
+	var dmg := minf(c.max_health * 0.18, c.health - 1.0)
+	if dmg > 0.0:
+		_hit(c, dmg, bones.pick_random())
 
 
 func _crowd() -> void:
@@ -271,10 +308,12 @@ func _follow(seconds: float, name_: String, every: float, side := Vector3(3.2, 1
 	var next := 0.0
 	while t < seconds:
 		await get_tree().process_frame
-		t += get_process_delta_time()
+		t += minf(get_process_delta_time(), 1.0 / 30.0)       # his own clock (capped as his _process is)
 		if render and t >= next and is_instance_valid(e):
 			next += every
 			var at := e.global_position + Vector3.UP * 1.0
+			if e.dead:
+				at = e.global_position + e.global_basis.z * 0.6 + Vector3.UP * 0.7
 			await _shot("%s_%02d" % [name_, k], at, at + side)
 			k += 1
 
@@ -295,7 +334,11 @@ func _auto_walk() -> void:
 	_walk(e, [Vector3(0, 0, 6), Vector3(0, 0, -12)])
 	e.planted_slip = 0.0
 	var p0 := e.global_position
-	await _follow(5.0, "walk", 0.2, Vector3(3.0, 0.9, 0.0))
+	var wside := Vector3(3.0, 0.9, 0.0)
+	if OS.has_environment("EKSIDE"):
+		var c := OS.get_environment("EKSIDE").split(",")
+		wside = Vector3(float(c[0]), float(c[1]), float(c[2]))
+	await _follow(5.0, "walk", 0.2, wside)
 	var dist := e.global_position.distance_to(p0)
 	print("   walked %.2f m in 5 s, %d footfalls, foot slip %.3f m, state %s" % [dist, e.footfalls, e.planted_slip, e.state_name])
 
@@ -355,9 +398,49 @@ func _auto_hit() -> void:
 
 func _auto_die() -> void:
 	await _frames(30)
+	if OS.has_environment("EKWALK"):
+		_walk(e, [Vector3(0, 0, 8)])
+		await _frames(150)
 	_hit(e, 9999.0, &"Chest")
-	await _follow(5.0, "die", 0.15, Vector3(3.0, 1.2, 2.5))
+	if OS.has_environment("EKDBG"):
+		var sk := e.skeleton
+		for i in 24:
+			await _frames(15)
+			var hy := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Hips")).origin)
+			var kl := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftLowerLeg")).origin)
+			var kr := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightLowerLeg")).origin)
+			var hd := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head")).origin)
+			var cpb: PhysicalBone3D = e.ragdoll.bones.get(&"Chest")
+			var hpb: PhysicalBone3D = e.ragdoll.bones.get(&"Neck")
+			if e.ragdoll.active and cpb == null:
+				print("keys ", e.ragdoll.bones.keys(), " valid ", is_instance_valid(e.ragdoll))
+				return
+			if e.ragdoll.active:
+				hy = cpb.global_position
+				hd = hpb.global_position
+			print("    t %.2f stage %d k %.2f tip %.0f rag %s hips %s knees %.2f %.2f head %s eye %.2f" % [e._sd_t, e._sd_stage, e._kneel_k, rad_to_deg(e._tip), e.ragdoll.active, hy.snapped(Vector3.ONE * 0.01), kl.y, kr.y, hd.snapped(Vector3.ONE * 0.01), e._eye_level])
+		return
+	var side := Vector3(3.0, 1.2, 2.5)
+	if OS.has_environment("EKSIDE"):
+		var c := OS.get_environment("EKSIDE").split(",")
+		side = Vector3(float(c[0]), float(c[1]), float(c[2]))
+	await _follow(5.5, "die", float(OS.get_environment("EKEVERY")) if OS.has_environment("EKEVERY") else 0.15, side)
 	print("   dead %s, shutdown went over at the end: ragdoll %s, landed %s" % [e.dead, e.ragdoll.active, e._landed])
+
+
+## (overhaul) Shot to pieces in stages, looked at from the front, the side, the
+## back and three-quarters at each stage: the plates gone, what is under them.
+func _auto_parts() -> void:
+	await _frames(20)
+	for stage in (int(OS.get_environment("EKSTAGES")) if OS.has_environment("EKSTAGES") else 5):
+		if stage > 0:
+			_damage_stage(e)
+			await _frames(40)
+		var c := e.global_position + Vector3.UP * 1.25
+		for v: Array in [["front", Vector3(0, 0.2, 2.6)], ["side", Vector3(2.6, 0.2, 0)], ["back", Vector3(0, 0.3, -2.6)], ["q", Vector3(1.9, 0.5, 1.9)]]:
+			await _shot("parts%d_%s" % [stage, v[0]], c, c + (v[1] as Vector3))
+		print("   stage %d: health %.0f, parts off %d (%s), debris %d" % [stage, e.health, e.mech.gone_count(),
+			", ".join(e.mech.parts.filter(func(p: Dictionary) -> bool: return p.gone).map(func(p: Dictionary) -> String: return String(p.name))), MechDebris.live_count()])
 
 
 func _auto_crowd() -> void:

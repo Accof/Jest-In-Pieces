@@ -177,11 +177,52 @@ func _run() -> void:
 		hits += 1
 		await _frames(2)
 	_check(g.dead, "shot dead (%d rounds of 60)" % hits)
-	_check(g.shutdowns == 1 and not g.ragdoll.active, "the shutdown first, on his feet")
-	await _frames(int(2.5 * 60))
-	_check(g.ragdoll.active, "then over onto the ragdoll")
-	await _frames(4 * 60)
+	var lost: int = g.mech.gone_count()
+	_check(lost >= 3, "plates shot off him on the way (%d of %d)" % [lost, g.mech.parts.size()])
+	_check(g.shutdowns == 1 and not g.ragdoll.active, "the shutdown first, not the ragdoll")
+	_check(int(game.kills) - kills0 == 1, "the kill counts at once (%d)" % (int(game.kills) - kills0))
+	# the double-knee shutdown: down on both knees together, upright there a
+	# while, the eyes out, then over onto his face
+	var sk := g.skeleton
+	var knees_at := -1.0
+	var both := 99.0
+	var upright_min := 99.0
+	var eyes_out_at := -1.0
+	var rag_at := -1.0
+	var tt := 0.0
+	var ground: float = g.global_position.y
+	for i in 6 * 60:
+		await get_tree().process_frame
+		tt += 1.0 / 60.0
+		if not g.ragdoll.active:
+			var kl := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftLowerLeg")).origin).y - ground
+			var kr := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightLowerLeg")).origin).y - ground
+			if knees_at < 0.0 and kl < 0.16 and kr < 0.16:
+				knees_at = tt
+			if knees_at < 0.0:
+				both = minf(both, absf(kl - kr))
+			if knees_at > 0.0 and tt < knees_at + 1.2:
+				var hd := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head")).origin
+				var hp := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Hips")).origin
+				upright_min = minf(upright_min, (hd - hp).normalized().y)
+		if eyes_out_at < 0.0 and not g._powered:
+			eyes_out_at = tt
+		if rag_at < 0.0 and g.ragdoll.active:
+			rag_at = tt
+	print("      knees down %.2f s, knees apart %.2f m, upright %.2f, eyes out %.2f s, ragdoll %.2f s" % [knees_at, both, upright_min, eyes_out_at, rag_at])
+	_check(knees_at > 0.4 and knees_at < 1.3, "both knees on the ground at %.2f s" % knees_at)
+	_check(both < 0.06, "the knees together (%.2f m apart in height at most)" % both)
+	_check(upright_min > 0.85, "upright on his knees (%.2f)" % upright_min)
+	_check(eyes_out_at > knees_at + 1.2 and rag_at > eyes_out_at, "eyes out on his knees, before he goes over (%.2f, %.2f)" % [eyes_out_at, rag_at])
+	await _frames(3 * 60)
 	_check(g._landed, "a heavy landing")
+	var cpb: PhysicalBone3D = g.ragdoll.bones[&"Chest"]
+	var nb: PhysicalBone3D = g.ragdoll.bones[&"Neck"]
+	var face := (nb.global_position - cpb.global_position)
+	print("      chest %s head %s" % [cpb.global_position.snapped(Vector3.ONE * 0.01), nb.global_position.snapped(Vector3.ONE * 0.01)])
+	_check(cpb.global_position.y - ground < 0.35 and nb.global_position.y - ground < 0.35, "flat on the ground")
+	_check(face.dot(g._fall_dir) > 0.25, "fallen forward, head first (%.2f)" % face.dot(g._fall_dir))
+	_check(g.mech.gone_count() >= lost, "what was shot off stays off (%d)" % g.mech.gone_count())
 	_check(int(game.kills) - kills0 == 1, "one kill (%d)" % (int(game.kills) - kills0))
 	for i in 10 * 60:
 		await get_tree().physics_frame
