@@ -223,6 +223,7 @@ var skeleton: Skeleton3D
 var mesh: MeshInstance3D
 var ragdoll: ClownRagdoll
 var active_body: ClownActive         ## (Phase B) the upper body on the physics while alive and near
+var living: ClownLiving              ## (1 Dec) down but alive: the whole body fighting on the floor
 var gore: ClownGore
 
 ## Leave empty for a random fall each time, or name one to force it
@@ -270,6 +271,10 @@ func _ready() -> void:
 	active_body = ClownActive.new()
 	add_child(active_body)
 	active_body.setup(self)
+	# (1 Dec) and on the floor, alive: the whole body on the physics with muscles (ClownLiving)
+	living = ClownLiving.new()
+	add_child(living)
+	living.setup(self)
 	_roll_grime()
 	if spec.has("helmet"):
 		_put_on_helmet()
@@ -348,6 +353,7 @@ func hit(info: Dictionary) -> void:
 		if m:
 			m.release_now()
 	var bone := StringName(pb.bone_name)
+	_last_hit_bone = bone
 	var zone := _zone(bone)
 	var dir: Vector3 = info.direction.normalized()
 	var raw: float = info.damage
@@ -475,6 +481,8 @@ func hit(info: Dictionary) -> void:
 		_kick_legs(clampf(react / 10.0, 1.0, 6.0))
 	if downed and not dead and ragdoll.active:
 		ragdoll.apply_hit(bone, dir * float(info.get("impulse", 12.0)) * 0.5, info.position)
+		if living and living.active:
+			living.jolt(bone)
 	if break_leg and not severed:
 		_break_leg(limb_side, info.position, dir)
 	if break_arm and not severed:
@@ -693,6 +701,10 @@ func _begin_throat(info: Dictionary, zone: StringName) -> void:
 	var d: Vector3 = info.get("direction", Vector3.ZERO)
 	ragdoll.start(ClownRagdoll.profile_throat(_thr.T, ragdoll.fall_speed), Vector3(d.x, 0, d.z), velocity * 0.3)
 	ragdoll.arm_fling = fling
+	# (Phase D) alive in there: staggering, then fighting on the floor (ClownLiving)
+	if living and ClownLiving.enabled:
+		living.stay_down = true
+		living.begin(&"throat", Vector3(d.x, 0, d.z), &"Neck")
 	gore.start_bleeding()
 	set_process(true)
 
@@ -724,7 +736,8 @@ func _throat_process(delta: float) -> void:
 			var dir := (neck_pb.global_basis.orthonormalized() * (_thr.dir as Vector3)).normalized()
 			var pulse := 0.5 + 0.5 * clampf(float(_thr.beat) * float(_thr.rate), 0.0, 1.0)   # strongest just after a beat
 			Blood.add_droplet(at, (dir + Vector3.UP * 0.1) * randf_range(0.6, 1.8) * (0.35 + 0.65 * life) * pulse + Vector3(randf_range(-0.2, 0.2), randf_range(-0.1, 0.2), randf_range(-0.2, 0.2)), randf_range(0.035, 0.07))
-	# writhing: twisting, kicking, the back arching; weaker as it dies
+	# writhing: twisting, kicking, the back arching; weaker as it dies (with the
+	# living body these jolts ride on top of what the muscles are doing)
 	if not throat_interrupted and life > 0.0:
 		_thr.writhe -= d
 		if _thr.writhe <= 0.0:
@@ -734,7 +747,8 @@ func _throat_process(delta: float) -> void:
 			if pb and is_instance_valid(pb):
 				var kick := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()
 				var on_floor := t > 1.4
-				PhysicsServer3D.body_apply_torque_impulse(pb.get_rid(), kick * pb.mass * randf_range(0.4, 1.0) * (0.35 + 0.65 * life) * (1.0 if on_floor else 0.45))
+				var soft := 0.7 if (living and living.active) else 1.0     # (the muscles do the rest)
+				PhysicsServer3D.body_apply_torque_impulse(pb.get_rid(), kick * pb.mass * randf_range(0.4, 1.0) * (0.35 + 0.65 * life) * (1.0 if on_floor else 0.45) * soft)
 				# and a knee drawn up, now one side, now the other
 				if on_floor and randf() < 0.45:
 					var leg: PhysicalBone3D = ragdoll.bones.get([&"LeftUpperLeg", &"RightUpperLeg"].pick_random())
@@ -796,6 +810,13 @@ func _spurt(neck_pb: PhysicalBone3D, strength: float) -> void:
 		Blood.spawn_pool(under.position, under.normal, 0.4 + 0.5 * clampf(float(_thr.t) / float(_thr.T), 0.0, 1.0))
 
 
+## How much of the bleed-out has gone (0..1), for ClownLiving.
+func throat_life_used() -> float:
+	if _thr.is_empty():
+		return 1.0
+	return clampf(float(_thr.t) / maxf(float(_thr.T), 0.01), 0.0, 1.0)
+
+
 ## Where the hole in the throat is now (world), while bleeding out.
 func throat_wound_position() -> Vector3:
 	var neck_pb: PhysicalBone3D = ragdoll.bones.get(&"Neck")
@@ -827,6 +848,8 @@ func _release_throat() -> void:
 
 
 func _end_throat() -> void:
+	if living and living.active:
+		living.stop()
 	_release_throat()
 	bleeding_out = false
 	set_process(false)
@@ -1122,6 +1145,116 @@ func stumble(push: Vector3) -> void:
 	stagger_time = maxf(stagger_time, 0.6)
 
 
+## (1 Dec, Andrew: "a proper unscripted stagger") Knocked off balance on his feet, the
+## legs are not the walk played backwards: each foot stays where it is planted while
+## the body is carried, and when his weight has gone too far past one he throws that
+## foot out under it - to where he is going, not where a stride would put it - and
+## plants it again, knees bent, the body low. Each stagger is the steps it needed.
+var _step_feet := {}                       ## side -> planted (world)
+var _step_air := {}                      ## side -> [from, to, t, dur] while that foot is in the air
+var _steps_w := 0.0                   ## how much the steps have the legs (0..1)
+var _last_foot := {}                  ## side -> where it was drawn last frame (world, on the floor)
+var catch_steps := 0                  ## (tests) feet thrown out to catch him
+
+
+func _catch_steps(delta: float) -> void:
+	var want := 1.0 if (stumble_vel.length() > 0.08 and not downed and not dead and broken_leg == "") else 0.0
+	var on_way := not _step_air.is_empty()
+	var sk := skeleton
+	if want == 0.0 and _steps_w <= 0.0:
+		_step_feet.clear()
+		# where the feet are drawn now: the first step starts from there (the walk's
+		# own pose may change under him the moment he is knocked off balance)
+		for side: String in ["Left", "Right"]:
+			var fp := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(side + "Foot")).origin
+			_last_foot[side] = Vector3(fp.x, global_position.y, fp.z)
+		return
+	if _steps_w <= 0.0:
+		_steps_w = 1.0                  # the feet stay exactly where they were
+	var to_skel := sk.global_transform.affine_inverse()
+	var flat_v := Vector3(stumble_vel.x, 0, stumble_vel.z)
+	var homes := {}
+	for side: String in ["Left", "Right"]:
+		var s := 1.0 if side == "Left" else -1.0
+		# where this foot belongs under him: a wide stance, ahead of the body by its speed
+		homes[side] = global_transform * Vector3(0.14 * s, 0.0, 0.0) + flat_v * 0.22
+		if not _step_feet.has(side):
+			if _last_foot.has(side):
+				_step_feet[side] = _last_foot[side]
+			else:
+				var fp := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(side + "Foot")).origin
+				_step_feet[side] = Vector3(fp.x, global_position.y, fp.z)
+	# the steps take the legs as he staggers, and give them back once he has his feet
+	_steps_w = move_toward(_steps_w, 1.0 if (want > 0.0 or on_way) else 0.0, delta * (8.0 if want > 0.0 else 3.0))
+	if _step_air.is_empty():
+		var worst := ""
+		var far := 0.15 if want > 0.0 else 0.06
+		for side: String in ["Left", "Right"]:
+			var d := Vector2((homes[side] as Vector3).x - (_step_feet[side] as Vector3).x, (homes[side] as Vector3).z - (_step_feet[side] as Vector3).z).length()
+			if d > far:
+				far = d
+				worst = side
+		if worst != "":
+			var dest: Vector3 = homes[worst] + flat_v * 0.12
+			dest.y = global_position.y
+			_step_air = {worst: [_step_feet[worst], dest, 0.0, clampf(0.3 - flat_v.length() * 0.05, 0.17, 0.3)]}
+			catch_steps += 1
+	for side: String in _step_air.keys():
+		var sw: Array = _step_air[side]
+		sw[2] = float(sw[2]) + delta / float(sw[3])
+		var k := clampf(float(sw[2]), 0.0, 1.0)
+		var e := k * k * (3.0 - 2.0 * k)
+		_step_feet[side] = (sw[0] as Vector3).lerp(sw[1], e) + Vector3.UP * sin(PI * k) * 0.1
+		if k >= 1.0:
+			_step_feet[side] = sw[1]
+			_step_air.erase(side)
+	if _steps_w <= 0.001:
+		return
+	# low on bent knees while he fights for it
+	_model.position += Vector3.DOWN * 0.07 * _steps_w * clampf(flat_v.length(), 0.4, 1.0)
+	var keep := {}
+	for side: String in ["Left", "Right"]:
+		for part: String in ["UpperLeg", "LowerLeg", "Foot"]:
+			var bi := sk.find_bone(side + part)
+			keep[bi] = sk.get_bone_pose_rotation(bi)
+	to_skel = sk.global_transform.affine_inverse()
+	for side: String in ["Left", "Right"]:
+		var ankle: Vector3 = to_skel * ((_step_feet[side] as Vector3) + Vector3.UP * 0.1)
+		var hip := sk.get_bone_global_pose(sk.find_bone(side + "UpperLeg")).origin
+		_leg_reach(side, ankle, hip + Vector3(0, -0.45, 0.5))
+		# the sole flat on the floor, the toes the way he faces
+		var fb := sk.find_bone(side + "Foot")
+		var gp := sk.get_bone_global_pose(fb)
+		_rotate_global(fb, Quaternion(sk.get_bone_global_rest(fb).basis.orthonormalized()) * Quaternion(gp.basis.orthonormalized()).inverse())
+	if _steps_w < 1.0:
+		for bi: int in keep:
+			sk.set_bone_pose_rotation(bi, (keep[bi] as Quaternion).slerp(sk.get_bone_pose_rotation(bi), _steps_w))
+
+
+## Two-bone reach for a leg (skeleton space): the ankle onto `target`, the knee toward `pole`.
+func _leg_reach(side: String, target: Vector3, pole: Vector3) -> void:
+	var sk := skeleton
+	var ub := sk.find_bone(side + "UpperLeg")
+	var lb := sk.find_bone(side + "LowerLeg")
+	var fb := sk.find_bone(side + "Foot")
+	var h := sk.get_bone_global_pose(ub).origin
+	var k := sk.get_bone_global_pose(lb).origin
+	var f := sk.get_bone_global_pose(fb).origin
+	var a := h.distance_to(k)
+	var b := k.distance_to(f)
+	var to_t := target - h
+	var d := clampf(to_t.length(), absf(a - b) + 0.01, (a + b) * 0.999)
+	var dir := to_t.normalized()
+	var cos_a := clampf((a * a + d * d - b * b) / (2.0 * a * d), -1.0, 1.0)
+	var bend := (pole - h) - dir * (pole - h).dot(dir)
+	if bend.length() < 0.001:
+		bend = Vector3.BACK
+	bend = bend.normalized()
+	var knee := h + dir * (a * cos_a) + bend * (a * sqrt(1.0 - cos_a * cos_a))
+	aim_bone(ub, lb, knee)
+	aim_bone(lb, fb, h + dir * d)
+
+
 ## Balance gone: down he goes, alive, and gets back up (the knocked-down get-up).
 func knock_down(dir: Vector3) -> void:
 	if dead or downed or crawling or last_stand or pinned or mechanical:
@@ -1129,14 +1262,59 @@ func knock_down(dir: Vector3) -> void:
 	knockdowns += 1
 	stumble_vel = Vector3.ZERO
 	var profile := ClownRagdoll.profile_bodyshot("blown_back" if randf() < 0.6 else "stagger")
-	# the rifle goes from his hands as he falls; he picks it up again as he gets up
-	if has_rifle:
-		_knocked_rifle = _drop_rifle()
-		has_rifle = false
 	_go_down("", dir, profile)
 
 
 var _knocked_rifle: Variant = null
+var _last_hit_bone := &""
+
+
+## (1 Dec) Getting up, he takes his rifle back up off the floor: it comes up off the
+## floor into his hands as his arms come onto it (over `PICKUP` s of the stand).
+const PICKUP := 0.4
+var _pickup_t := -1.0
+var _pickup_from := Transform3D()
+
+
+func _pick_up_rifle(ts: float) -> void:
+	if dead or arm_out("Left") or arm_out("Right"):
+		return
+	if not has_rifle:
+		if _knocked_rifle == null:
+			return
+		if not is_instance_valid(_knocked_rifle) or (_knocked_rifle as Node3D).global_position.distance_to(global_position) > 2.2:
+			return                         # too far: he is given it at the end
+		var body_ := _knocked_rifle as RigidBody3D
+		body_.freeze = true
+		body_.collision_layer = 0
+		_pickup_from = body_.global_transform
+		give_rifle()
+		_rifle.visible = false
+		_pickup_t = 0.0
+	if _rifle == null or not is_instance_valid(_rifle):
+		return
+	# the arms come off the get-up's pose onto the rifle
+	var w := smoothstep(0.0, PICKUP, ts)
+	var sk := skeleton
+	var keep := {}
+	for side: String in ["Left", "Right"]:
+		for part: String in ["UpperArm", "LowerArm", "Hand"]:
+			var bi := sk.find_bone(side + part)
+			keep[bi] = sk.get_bone_pose_rotation(bi)
+	_hold_rifle()
+	if w < 1.0:
+		for bi: int in keep:
+			sk.set_bone_pose_rotation(bi, (keep[bi] as Quaternion).slerp(sk.get_bone_pose_rotation(bi), w))
+	# and the rifle up off the floor into them
+	if is_instance_valid(_knocked_rifle):
+		var body_ := _knocked_rifle as Node3D
+		var to := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Chest")) * _rifle.transform
+		if w < 1.0:
+			body_.global_transform = _pickup_from.interpolate_with(to, w)
+		else:
+			body_.queue_free()
+			_knocked_rifle = null
+			_rifle.visible = true
 
 
 func _go_down(side: String, dir: Vector3, profile: Dictionary = {}) -> void:
@@ -1147,6 +1325,17 @@ func _go_down(side: String, dir: Vector3, profile: Dictionary = {}) -> void:
 	attack_amount = 0.0
 	aim_amount = 0.0
 	crouch_amount = 0.0
+	stumble_vel = Vector3.ZERO
+	# (1 Dec) the rifle goes from his hands as he falls - however he falls (a leg shot
+	# out from under him too: held through the fall it hung in the air where his chest
+	# had been) - and he picks it up again as he gets up
+	if has_rifle:
+		var r := _drop_rifle()
+		if r:
+			if _knocked_rifle != null and is_instance_valid(_knocked_rifle):
+				(_knocked_rifle as Node).queue_free()
+			_knocked_rifle = r
+		has_rifle = false
 	var b := get_node_or_null("Brain")
 	if b:
 		b.process_mode = Node.PROCESS_MODE_DISABLED
@@ -1155,12 +1344,26 @@ func _go_down(side: String, dir: Vector3, profile: Dictionary = {}) -> void:
 		for part in ["UpperLeg", "LowerLeg", "Foot"]:
 			ragdoll.weaken(StringName(leg + part), 0.1 if part == "UpperLeg" else 0.0)
 		ragdoll.break_knee(leg, dir)
+	# alive down there: he braces, fights on the floor, and gets himself up (ClownLiving)
+	if living and ClownLiving.enabled:
+		living.writhe_for = _writhe_for
+		living.stay_down = leg_out("Left") and leg_out("Right")
+		living.begin(&"fall", dir, StringName(broken_leg + "LowerLeg") if broken_leg != "" else _last_hit_bone)
 	gore.start_bleeding()
 	set_process(true)
 
 
 func _downed_process(delta: float) -> void:
 	_down_t += delta
+	if _down_stage == 0 and living and living.active:
+		# ClownLiving has him (it gets him up itself); both legs gone (the second may go
+		# while he is down), he will not get up: once the fight is out of him he goes
+		# to the last stand
+		living.stay_down = leg_out("Left") and leg_out("Right")
+		if living.stay_down and _down_t > _writhe_for and living.stage != &"falling":
+			living.stop()
+			_begin_last_stand()
+		return
 	if _down_stage == 0:
 		# writhing: the body twists, the good leg kicks, a hand goes to the knee
 		_writhe_next -= delta
@@ -1187,7 +1390,7 @@ func _downed_process(delta: float) -> void:
 		_getup()
 
 
-func _begin_getup() -> void:
+func _begin_getup(facing := Vector3.ZERO) -> void:
 	var sk := skeleton
 	var count := sk.get_bone_count()
 	var world := []
@@ -1202,11 +1405,16 @@ func _begin_getup() -> void:
 		floor_y = b.maze.floor_height(hips)
 	global_position = Vector3(hips.x, floor_y, hips.z)
 	var player := get_tree().get_first_node_in_group(&"player") as Node3D
-	if player:
+	if facing.length() > 0.01:
+		# (1 Dec) up the way his body lies (he turns to the fight once he is up), not
+		# spun round on the floor to face it
+		rotation = Vector3(0, atan2(facing.x, facing.z), 0)
+	elif player:
 		var to := player.global_position - global_position
 		rotation = Vector3(0, atan2(to.x, to.z), 0)
 	_model.position = Vector3.ZERO
 	_model.rotation = Vector3.ZERO
+	_pickup_t = -1.0
 	var inv := sk.global_transform.affine_inverse()
 	var g := []
 	for i in count:
@@ -1360,15 +1568,19 @@ func _getup() -> void:
 	else:
 		var w := smoothstep(0.0, 1.0, (t - GETUP_KNEEL) / GETUP_STAND)
 		_apply_pose(_getup_kneel, _getup_stand, w)
+		_pick_up_rifle(t - GETUP_KNEEL)
 	if t >= GETUP_KNEEL + GETUP_STAND:
 		downed = false
-		# knocked down, not shot down: he took his rifle back up off the floor
+		# (the rifle he dropped: back in his hands as he rose - or, if it went too far, a
+		# spare off his back, so a rifleman is never left with his hands empty)
 		if _knocked_rifle != null:
 			if is_instance_valid(_knocked_rifle):
 				(_knocked_rifle as Node).queue_free()
 			_knocked_rifle = null
-			if not dead and not arm_out("Left") and not arm_out("Right"):
+			if not dead and not has_rifle and not arm_out("Left") and not arm_out("Right"):
 				give_rifle()
+		if _rifle and is_instance_valid(_rifle):
+			_rifle.visible = true
 		# up on the good leg: the broken shin now hangs on the physics and flops
 		if broken_leg != "" and not dead and not _segment_gone(broken_leg + "LowerLeg"):
 			ragdoll.flop([StringName(broken_leg + "LowerLeg"), StringName(broken_leg + "Foot")])
@@ -2480,6 +2692,7 @@ func _process(delta: float) -> void:
 	if human:
 		lean_shift = _soldier_body_language(delta, gait)
 	_model.position = _stagger + lean_shift + _hop_shift + _model_sway + Vector3.DOWN * (bob + 0.47 * crouch_amount * (1.0 - _clip_share) + 0.025 * _stance_w) + _mix.off
+	_catch_steps(delta)
 	if extra_pose.is_valid():
 		extra_pose.call()
 	if has_rifle and _rifle and is_instance_valid(_rifle):
@@ -3372,6 +3585,39 @@ func _hold_rifle() -> void:
 		reach("Left", fore, ls + Vector3(0.3, -0.6, 0.05).lerp(Vector3(0.15, -0.65, 0.0), ab))
 	_set_hand("RightHand", r_basis)
 	_set_hand("LeftHand", l_basis)
+	_rifle_in_hand(xf)
+
+
+## (1 Dec, Andrew: "their rifle is just jutting out in front of them in mid air") With
+## the upper body on the physics (ClownActive) the hands drawn are the physical ones;
+## the rifle placed by the animation stayed where the animation had it as the body
+## swayed off it - a hit, a stumble, getting up. So it rides in the physical right hand,
+## held there just as the animation holds it, and the left follows on the fore-end.
+func _rifle_in_hand(xf: Transform3D) -> void:
+	var pb: PhysicalBone3D = ragdoll.bones.get(&"RightHand")
+	var on := active_body != null and active_body.active and pb != null and not ragdoll.active
+	if not on:
+		if _rifle.top_level:
+			_rifle.top_level = false
+			var chest := skeleton.get_bone_global_pose(skeleton.find_bone("Chest"))
+			_rifle.transform = chest.affine_inverse() * xf
+		return
+	var sk := skeleton
+	var lb: PhysicalBone3D = ragdoll.bones.get(&"LeftHand")
+	var r_anim := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand")).origin
+	var r_phys := (pb.global_transform * pb.body_offset.affine_inverse()).origin
+	var world := sk.global_transform * xf
+	var q := Quaternion.IDENTITY
+	if lb and not arm_out("Left"):
+		# turned so it still lies from the right hand through the left, as the hands are now
+		var l_anim := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftHand")).origin
+		var l_phys := (lb.global_transform * lb.body_offset.affine_inverse()).origin
+		var a := (l_anim - r_anim).normalized()
+		var b := (l_phys - r_phys).normalized()
+		if a.length() > 0.5 and b.length() > 0.5 and a.dot(b) < 0.99999:
+			q = Quaternion(a, b)
+	_rifle.top_level = true
+	_rifle.global_transform = Transform3D(Basis(q), r_phys) * Transform3D(Basis.IDENTITY, -r_anim) * world
 
 
 ## How a hand sits on the rifle: the glove's thickness between the palm's
@@ -3775,6 +4021,8 @@ static var _sfx_cache := {}
 func give_rifle() -> void:
 	has_gun = true
 	has_rifle = true
+	if _rifle_attach and is_instance_valid(_rifle_attach) and _rifle_attach.get_child_count() == 0:
+		_rifle_attach.queue_free()          # the empty one left when the last rifle was dropped
 	_rifle_attach = BoneAttachment3D.new()
 	_rifle_attach.bone_name = "Chest"
 	skeleton.add_child(_rifle_attach)

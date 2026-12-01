@@ -69,6 +69,9 @@ var stumbles := 0                        ## (tests)
 ## and the bone is turned away about its joint too (rad/s per N s of round).
 @export var reflex_turn := 0.9
 
+## Farther than this (m) from where the animation has it, a bone is put straight back.
+const SNAP_BACK := 0.8
+var snaps := 0                           ## (tests)
 var clown: Clown
 var ragdoll: ClownRagdoll
 var skeleton: Skeleton3D
@@ -288,12 +291,24 @@ func _physics_process(delta: float) -> void:
 		var p: float = pin[n] * float(PIN_SHARE.get(n, 1.0))
 		if n == &"Spine" or n == &"Chest":
 			p *= lerpf(0.35, 1.0, balance)           # unsteady: the trunk sways off where it should be
+		elif n != &"Neck":
+			p *= lerpf(0.5, 1.0, balance)            # and the arms swing out with him, the rifle in them
+			m *= lerpf(0.6, 1.0, balance)
 		var target := target_of(n)
 		var rid := pb.get_rid()
 		var now: Transform3D = ps.body_get_state(rid, ps.BODY_STATE_TRANSFORM)
 		var v: Vector3 = ps.body_get_state(rid, ps.BODY_STATE_LINEAR_VELOCITY)
 		var w: Vector3 = ps.body_get_state(rid, ps.BODY_STATE_ANGULAR_VELOCITY)
 		error[n] = now.origin.distance_to(target.origin)
+		if float(error[n]) > SNAP_BACK:
+			# left behind (he was moved, or it snagged on a wall): no hit or sway does
+			# that - put it back where it belongs rather than drag it through the world
+			ps.body_set_state(rid, ps.BODY_STATE_TRANSFORM, target)
+			ps.body_set_state(rid, ps.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
+			ps.body_set_state(rid, ps.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
+			_prev_target[n] = target
+			snaps += 1
+			continue
 		# the animation's own motion this frame, so a moving target is followed, not chased
 		var anim_v := Vector3.ZERO
 		var anim_w := Vector3.ZERO

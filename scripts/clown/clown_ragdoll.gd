@@ -653,6 +653,9 @@ func stop_flop(and_sim := true) -> void:
 ## animation). The full ragdoll starting simply takes them all over, moving as they are.
 var _partial := {}                ## key -> Array of bone names
 var driver: Node = null           ## the ClownActive driving the upper body, if any
+## (1 Dec) A living man on the floor (ClownLiving): it owns the joints' springs while
+## it runs - the death curves do not touch them - and it lets go when he gets up or dies.
+var puppet: Node = null
 
 
 func partial_on(key: StringName, names: Array) -> void:
@@ -679,6 +682,8 @@ func partial_off(key: StringName) -> void:
 
 ## Take the body back off the physics (it is getting up again).
 func stop() -> void:
+	if puppet:
+		puppet.stop()
 	stop_flop()
 	if driver and driver.active:
 		driver.stop()
@@ -695,6 +700,8 @@ func stop() -> void:
 
 ## Switch to another death curve while already simulating.
 func restart(profile: Dictionary) -> void:
+	if puppet:
+		puppet.stop()                  # alive no longer: the death curve has him
 	_profile = _vary(profile)
 	time = 0.0
 	limp = false
@@ -986,6 +993,8 @@ func bone_pose(bone_idx: int) -> Transform3D:
 
 
 func _apply_tone() -> bool:
+	if puppet != null:
+		return true                    # alive: ClownLiving has the muscles
 	var any := false
 	var axes := ["x", "y", "z"]
 	for d: Dictionary in _order:

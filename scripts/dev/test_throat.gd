@@ -190,6 +190,8 @@ func _one(room: Node3D, kind: String, at: Vector3, name_ := "", interrupt_at := 
 	var hands_best := 9.0
 	var hips_low := 9.0
 	var move_total := 0.0
+	var limb_total := 0.0
+	var limb_last := {}
 	var last := Vector3.ZERO
 	var spurts_at: Array = []
 	var last_spurts := 0
@@ -221,6 +223,12 @@ func _one(room: Node3D, kind: String, at: Vector3, name_ := "", interrupt_at := 
 					hd += (c.ragdoll.bones[StringName(side + "Hand")] as PhysicalBone3D).global_position.distance_to(c.throat_wound_position()) * 0.5
 				hands_best = minf(hands_best, hd)
 			hips_low = minf(hips_low, hips.global_position.y - at.y)
+			if t > 2.5 and t < 5.0:
+				for e: StringName in [&"LeftHand", &"RightHand", &"LeftFoot", &"RightFoot"]:
+					var ep: Vector3 = (c.ragdoll.bones[e] as PhysicalBone3D).global_position - hips.global_position
+					if limb_last.has(e):
+						limb_total += ep.distance_to(limb_last[e])
+					limb_last[e] = ep
 			if t > 2.5 and t < 5.0 and last != Vector3.ZERO:
 				move_total += hips.global_position.distance_to(last) + (c.ragdoll.bones[&"LeftLowerLeg"] as PhysicalBone3D).global_position.distance_to(last) * 0.0
 			last = hips.global_position
@@ -236,6 +244,7 @@ func _one(room: Node3D, kind: String, at: Vector3, name_ := "", interrupt_at := 
 	out.hands = hands_best
 	out.hips_low = hips_low
 	out.writhe = move_total
+	out.limbs = limb_total
 	out.spurts = c.throat_spurts
 	out.gaps = []
 	for i in range(1, spurts_at.size()):
@@ -285,8 +294,8 @@ func _deaths() -> void:
 		wall.global_position = Vector3(0, 1.3, -1.4)
 		var o := await _one(room, kind, Vector3(0, 0, -3), kind if render else "")
 		wall.queue_free()
-		print("      %s: hit %s, throat %s, deaths %d, weapon dropped %s; hands to the neck %.2f m; hips down to %.2f m; writhing %.2f m; %d spurts, gaps %s; %d decals (%d on walls), %d pools; ended at %.1f s" % [
-			kind, o.hit, o.throat, o.deaths, o.dropped, o.hands, o.hips_low, o.writhe, o.spurts, str(o.gaps.slice(0, 8).map(func(g: float) -> String: return "%.2f" % g)), o.decals, o.walls, o.pools, o.ended])
+		print("      %s: hit %s, throat %s, deaths %d, weapon dropped %s; hands to the neck %.2f m; hips down to %.2f m; writhing %.2f m (hands and feet %.1f m); %d spurts, gaps %s; %d decals (%d on walls), %d pools; ended at %.1f s" % [
+			kind, o.hit, o.throat, o.deaths, o.dropped, o.hands, o.hips_low, o.writhe, o.limbs, o.spurts, str(o.gaps.slice(0, 8).map(func(g: float) -> String: return "%.2f" % g)), o.decals, o.walls, o.pools, o.ended])
 		_check(o.hit and o.dead and o.throat and o.bleeding, "%s: a fatal round through the neck is the throat death" % kind)
 		_check(o.deaths == 1, "%s: counted at once, once (%d)" % [kind, o.deaths])
 		_check(o.dropped, "%s: drops what it was holding" % kind)

@@ -107,7 +107,7 @@ func _run() -> void:
 		var l: Vector3 = sk.global_transform * sk.get_bone_global_pose(lf).origin
 		var r: Vector3 = sk.global_transform * sk.get_bone_global_pose(rf).origin
 		var db := Vector2(c.global_position.x - last_body.x, c.global_position.z - last_body.z).length()
-		if db > 0.002:
+		if db > 0.002 and c._steps_w >= 1.0:
 			body_travel += db
 			foot_slide += minf(Vector2(l.x - last_l.x, l.z - last_l.z).length(), Vector2(r.x - last_r.x, r.z - last_r.z).length())
 		last_l = l
@@ -118,11 +118,13 @@ func _run() -> void:
 	_check(c.active_body.stumbles > 0 and most > 0.2, "three quick rounds: he stumbles back (%.2f m)" % most)
 	# (the foot measure is printed, not checked: the existing flinch rocks the whole
 	# model on the hit too, which moves both feet whatever the stumble does)
-	_check(walked > 0.3, "the legs walk it (walk %.2f)" % walked)
+	_check(c.catch_steps >= 1, "his feet step to catch him (%d steps)" % c.catch_steps)
+	_check(slide_share < 0.6, "a planted foot stays planted - they step, not skate (%.0f%%)" % (slide_share * 100.0))
 	_check(not c.downed and not c.dead, "and stays up")
 	await _frames(150)
 	# --- a burst
 	var rifle_before: bool = c.has_rifle
+	var gap_before := _hand_gap(c)
 	for k in 8:
 		_shoot(c, [&"Chest", &"Spine", &"Neck", &"Chest"][k % 4])
 		await _frames(3)
@@ -141,5 +143,38 @@ func _run() -> void:
 	_check(c.has_rifle == rifle_before, "with his rifle back in his hands")
 	_check(c.broken_leg == "", "walking, not limping (no leg was broken)")
 	_check(c.active_body.active, "and the active upper body is back on")
+	# the hands (as drawn: the physics bodies) on the rifle, not the rifle in the air
+	await _frames(60)
+	var gap := _hand_gap(c)
+	print("      hands to the rifle after the get-up: right %.2f m, left %.2f m (before the burst: %.2f / %.2f)" % [gap.x, gap.y, gap_before.x, gap_before.y])
+	_check(gap.x < 0.12 and gap.y < 0.15, "his hands are on the rifle again (%.2f / %.2f m)" % [gap.x, gap.y])
 	print("STAGGER: %d failed" % fails)
 	get_tree().quit()
+
+
+## How far each drawn hand (its physics body when the arm is on the physics) is
+## from where it holds the rifle: right on the wrist of the stock, left on the fore-end.
+func _hand_gap(c: Clown) -> Vector2:
+	if c._rifle == null or not is_instance_valid(c._rifle):
+		return Vector2(9, 9)
+	var out := Vector2.ZERO
+	var k := 0
+	for side: String in ["Right", "Left"]:
+		var pb: PhysicalBone3D = c.ragdoll.bones.get(StringName(side + "Hand"))
+		var at: Vector3
+		if c.active_body.active and pb:
+			at = (pb.global_transform * pb.body_offset.affine_inverse()).origin
+		else:
+			var sk := c.skeleton
+			at = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(side + "Hand")).origin
+		var rx: Transform3D = c._rifle.global_transform
+		if side == "Right":
+			out[k] = at.distance_to(rx * c.hold_grip)
+		else:
+			# the left hand may slide along the fore-end: how far it is off the barrel's line
+			var a0: Vector3 = rx * Vector3(0, c.hold_fore_y, 0.35)
+			var a1: Vector3 = rx * Vector3(0, c.hold_fore_y, 0.8)
+			out[k] = at.distance_to(Geometry3D.get_closest_point_to_segment(at, a0, a1))
+		k += 1
+	return out
+

@@ -10,7 +10,7 @@ Andrew, 30 Nov 2026: refine the enemies' animation with active ragdolls, going f
 - **A.** A test scene with one soldier (done).
 - **B.** In the game for the near enemies: hit reactions, and death taking over from the living body (done).
 - **C.** Staggers and falls: balance drains, catch-steps, knockdowns and the get-up (done).
-- **D.** The throat death and the downed states rebuilt on it, soft instead of rigid.
+- **D.** The throat death and the downed states rebuilt on it, soft instead of rigid (done, 1 Dec).
 - **E.** Tuning and performance limits.
 
 ## Phase A (30 Nov): `ClownActive`, test_active, look_active
@@ -95,4 +95,76 @@ Andrew, 30 Nov 2026: refine the enemies' animation with active ragdolls, going f
 - **Three rounds, 8 frames apart:** one stumble. He was carried 0.24 m away from the shooter, with the legs walking (walk_amount up to 0.64), and stayed up.
 - **A burst** (rounds 3 frames apart): knocked down after a few, alive. Back up after 3.1 s with his rifle, not limping, the active body on again.
 - **Not settled:** whether the feet step cleanly in a stumble. The steadier foot moved 155% as far as the body, but the existing flinch also rocks the whole model on each hit, which moves both feet, so that number can't separate the two. It needs watching in play.
+
+## 1 Dec: physical falls, catch steps, the rifle in the hands, and Phase D
+
+Andrew, after phase C: "they don't really behave like active ragdolls ... no natural kicking or moving of the legs or arms. They just fall and get back up unnaturally ... when the rifle soldiers get back up their rifle is just jutting out in front of them in mid air."
+
+### The floating rifle (two causes)
+1. **A soldier shot down by a leg kept his rifle** through the fall, the floor and the get-up. Nothing held it there, so it hung where his chest had been.
+   - Now every fall (`_go_down`) drops it.
+   - As he stands, it comes up off the floor into his hands (`_pick_up_rifle`, over 0.4 s), with his arms blending onto it.
+   - The hold then runs every frame of the stand. A first fix stopped holding once it was picked up, and the arms went back to the get-up pose: the same floating rifle.
+2. **With the upper body on the physics, the hands drawn are the physical ones**, but the rifle was placed by the animation. When the body swayed (a hit, a stumble, walking off a get-up) the rifle stayed and the hands went.
+   - Now it rides in the physical right hand (`_rifle_in_hand`), turned so it still lies from the right hand through the left.
+   - Measured: right hand 0.10 m from the grip, left 0.04–0.11 m off the fore-end's line. It had been 0.2–0.45 m.
+   - Shots don't use the muzzle's direction (only the flash does), so aim is unchanged.
+- **Also: a bone left more than 0.8 m behind is put straight back** (`ClownActive.SNAP_BACK`). A soldier moved after spawning had a physical hand caught on a wall 6 m away.
+
+### Down but alive: `ClownLiving` (scripts/clown/clown_living.gd)
+The whole body on the physics, with muscles. Each joint's 6DOF spring is aimed at a pose that keeps changing, which is what he is trying to do; the strength of the pull is how much he has left. While it runs it owns the springs (`ClownRagdoll.puppet`: the death curves leave them alone). It lets go when he gets up or dies (`ragdoll.stop` and `restart` call `puppet.stop`).
+
+- **Poses:** built once per clown from the skeleton's own posing code (`_capture_pose` with `_turn` and `reach`), turned into the joints' terms (the child body's rotation in the parent body's frame).
+  - The set: brace back, forward and to either side; curl, arch, lift the head; kick (drawn and out, each leg); on a side; prone set and push-up; sit up (either hand behind); throat (plain, hunched, arched); a step with either leg.
+  - Mixing in a step or a kick touches only the legs (a roll, the trunk too), so the arms keep the main pose.
+- **Driving:** the aimed-at pose moves toward the goal at `will` (7/s); the tone eases toward its goal.
+  - On top is a tremble: two sines per joint, 9° at full agitation, 30% on the arms at the throat.
+  - Stiffness is `MUSCLE[part][0] × tone × strength`, damping in proportion. Broken joints get none.
+- **Stages (a knockdown, or a knee shot out):**
+  - **falling:** a brace chosen from the push against how he faces.
+    - Back: sits into it, chin tucked, arms behind.
+    - Forward: hands out, head up.
+    - To a side: that arm out, the other across.
+    - One leg tries to step under him; the knees give after 0.35 s. Weighted gravity until he's down, then plain gravity.
+  - **writhe:** one effort after another, 0.35–0.85 s each.
+    - On his back: curl, kick (drawn up, then driven out), roll (a turn of the trunk about its length), arch, lift the head, or a hand pulled to the wound (`_hand_pull`).
+    - Face down: kicks, rolls, heaves (up off his face onto his hands) and clutching.
+    - Shot again (`jolt`): the strength drops out, he does something else, and getting up is put off.
+  - **rise:** by which way his chest faces.
+    - **prone:** hands under the shoulders, then the push-up onto hands and knees.
+    - **sit:** sits up on a hand behind, one knee up.
+    - Gentle helping forces under the chest and hips stand in for the floor and his whole weight.
+    - Once he's half up, `_begin_getup(facing)` takes over from the pose the physics left him in. He faces the way his body lies, not spun to the player.
+  - Both legs gone (checked every frame: the second may break while he's down): no rise; once the fight is out of him, the last stand as before.
+- **Phase D, the throat** (`mode = &"throat"`):
+  - **On his feet:** hands at his own throat (aimed at his neck bone), hunching, rearing back and staggering a step at a time as the legs go.
+  - **On the floor:** the fight, as hard as ever until the last of the bleed-out. Arching with a kick out, curling with a knee up, rolling side to side, and heaving up off his face.
+  - The existing pull of the hands onto the wound and the old writhing jolts (at 70%) ride on top of the muscles. The arm springs are kept soft so the pull to the wound wins.
+
+### Catch steps on his feet (`Clown._catch_steps`)
+- The stumble's legs are no longer the walk played backwards. Each foot stays where it's planted (leg IK, `_leg_reach`, sole flat) while the body is carried.
+- When a foot's place under him (a wide stance, ahead by his speed) is more than 15 cm from where it's planted, he throws it out there over 0.17–0.3 s, 10 cm high, and plants it.
+- The body drops onto bent knees. When the stumble's over, a last step brings the feet back under him and the walk takes the legs back.
+- The feet start from where they were last drawn: the clip pose changes the instant he's knocked off balance, and planting from the pre-clip pose jumped both feet 0.35 m.
+- While his balance is low, the arms' strength drops too (pin to 50%, muscle to 60%), so they swing out with him, rifle and all.
+
+### Measured
+- **test_living** (a real level, a rifleman knocked down eight times: five from the front, three from behind, then a knee shot out). Every time he:
+  - braced (hands 0.40–0.59 m off the grip as he went);
+  - fought on the floor (hands and feet travelled 2.4–6.3 m relative to the hips, 2–4 efforts);
+  - got himself up (chest to 0.59–0.60 m sitting, 0.49–0.50 m on hands and knees, before the animation took over);
+  - stood again in 4.7–6.2 s with his hands on the rifle (right 0.09–0.11 m, left within 0.11 m of the fore-end).
+  - Shot from the front, all five sat up; from behind, all three fell on their faces and pushed up.
+  - Fastest bone 7.9 m/s; no hand or foot more than 1.39 m from the chest.
+  - The knee: down, the same fight, up on the good leg in 5.9–7 s, limping, the shin flopping, rifle in his hands.
+- **test_stagger:** three rounds, one stumble, carried 0.26 m on three catch steps. The planted foot moved 0% as far as the body while the steps had the legs. The burst, the knockdown and the get-up as before, hands 0.08 / 0.06 m.
+- **test_throat:** three clean runs, all four kinds. This test failed on every run before today: the WitzSoldat and Rattlejack hands, and the writhing coming and going.
+  - Hands to the wound 0.12–0.19 m.
+  - Hips travelled 0.06–1.8 m and hands and feet 2.8–7.7 m between 2.5 and 5 s. With the old writhing it was 0.02–0.05 m of hips.
+- **Renders** (look_getup with `--behind`, `--shots`, `--gap`, `--cam`; test_throat `render`): the back fall sits into it, kicks with knees up, sits up on a hand and kneels up. The face-down fall pushes up onto hands and knees. The rifle comes up off the floor into his hands.
+
+### Known
+- In look_getup the camera is often behind a corridor wall: the level's walls, not the scene.
+- The rifle's pick-up is a straight blend from the floor to the hands over 0.4 s, not a hand reaching down for it.
+- A knee shot out on a soldier with the active body off (beyond 14 m) still gets the living floor fight; only the stagger needs the active body.
 

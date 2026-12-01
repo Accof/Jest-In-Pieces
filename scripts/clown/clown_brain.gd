@@ -504,7 +504,7 @@ func _think(delta: float) -> void:
 		# anything else he had in mind: he cannot react, aim or think about it yet.
 		_vel = clown.stumble_vel
 		_step(clown.stumble_vel, delta)
-		clown.walk_amount = move_toward(clown.walk_amount, clampf(clown.stumble_vel.length() / 1.2, 0.3, 1.0), delta * 8.0)
+		clown.walk_amount = move_toward(clown.walk_amount, 0.0, delta * 8.0)   # (the legs are his catch steps)
 		clown.aim_amount = move_toward(clown.aim_amount, 0.0, delta * 4.0)
 		clown.attack_amount = 0.0
 		return
