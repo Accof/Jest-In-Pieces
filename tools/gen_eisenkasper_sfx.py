@@ -143,4 +143,77 @@ debris = np.zeros(n)
 for k in range(10):
     place(debris, ring(int(SR * 0.12), [rng.uniform(1500, 4000)], [0.03], [1.0]) * rng.uniform(0.1, 0.3), 0.05 + rng.uniform(0, 0.6))
 save("impact", boom * 1.2 + crash * 0.6 + debris + bandnoise(n, 400, 4000) * env(n, 0.002, 0.08) * 0.5, 0.95)
+
+# (overhaul, 1 Dec) ---------------------------------------------------------------------
+# part_clatter: a plate of old iron coming down on the ground - a dull clang, a
+# wobble as it settles, grit
+n = int(SR * 1.1)
+x = t(1.1)
+clang = ring(n, [260, 545, 930, 1480, 2210], [0.35, 0.22, 0.14, 0.08, 0.05], [0.7, 0.5, 0.35, 0.22, 0.12]) * env(n, 0.001, 0.5)
+wob = np.zeros(n)
+for k, at in enumerate([0.16, 0.27, 0.34, 0.39]):
+    place(wob, ring(int(SR * 0.12), [540 + 30 * k, 980], [0.04, 0.02], [0.5, 0.25]) * (0.6 - 0.12 * k), at)
+thud = np.sin(2 * np.pi * (70 * x + 10 * (1 - np.exp(-x / 0.03)))) * env(n, 0.002, 0.06)
+save("part_clatter", clang + wob + thud * 0.8 + bandnoise(n, 1200, 6000) * env(n, 0.001, 0.03) * 0.3, 0.85)
+
+# failure: the motors seize - a harsh grinding tearing through, gears skipping
+n = int(SR * 0.9)
+x = t(0.9)
+grind = bandnoise(n, 120, 1400) * (0.55 + 0.45 * np.sign(np.sin(2 * np.pi * 23 * x)))
+skips = np.zeros(n)
+for k in range(7):
+    place(skips, ring(int(SR * 0.06), [rng.uniform(900, 2200), rng.uniform(2500, 3800)], [0.02, 0.01], [0.8, 0.4]), 0.04 + k * 0.11 + rng.uniform(0, 0.03))
+fr = 180 * np.exp(-x / 0.35) + 40
+ph = 2 * np.pi * np.cumsum(fr) / SR
+labour = (np.sign(np.sin(ph)) * 0.4 + np.sin(2 * ph) * 0.3) * np.exp(-x / 0.5)
+save("failure", (grind * 0.7 + skips * 0.7 + labour) * env(n, 0.005, 0.6), 0.9)
+
+# knees: both knees of a ton of iron hit the ground at once - a deep crunch,
+# two clangs a few hundredths apart, mud and grit
+n = int(SR * 1.6)
+x = t(1.6)
+boom = np.sin(2 * np.pi * (34 * x + 22 * (1 - np.exp(-x / 0.05)))) * env(n, 0.002, 0.3)
+k1 = ring(n, [150, 310, 590, 980, 1600], [0.5, 0.35, 0.22, 0.13, 0.07], [0.6, 0.5, 0.35, 0.22, 0.12]) * env(n, 0.001, 0.8)
+k2 = np.zeros(n)
+place(k2, ring(n, [170, 340, 650, 1100], [0.45, 0.3, 0.2, 0.1], [0.5, 0.45, 0.3, 0.18]) * env(n, 0.001, 0.7), 0.045)
+crunch = bandnoise(n, 300, 3500) * env(n, 0.002, 0.09) * 0.7
+grit = np.zeros(n)
+for k in range(12):
+    place(grit, ring(int(SR * 0.05), [rng.uniform(2000, 5000)], [0.012], [1.0]) * rng.uniform(0.05, 0.2), 0.05 + rng.uniform(0, 0.45))
+save("knees", boom * 1.3 + k1 * 0.55 + k2 * 0.5 + crunch + grit, 0.97)
+
+# struggle: the last machinery labouring on its knees - a motor straining and
+# faltering, catching, slipping; relays chattering; gears grinding (2.2 s)
+n = int(SR * 2.2)
+x = t(2.2)
+fr = 45 + 14 * np.sin(2 * np.pi * 0.9 * x) + 9 * np.sin(2 * np.pi * 2.7 * x + 1.0) - 12 * x
+ph = 2 * np.pi * np.cumsum(fr) / SR
+motor = (np.sin(ph) + 0.6 * np.sin(2 * ph) + 0.35 * np.sign(np.sin(3 * ph)) * 0.5)
+motor *= 0.6 + 0.4 * (np.sin(2 * np.pi * 3.3 * x) > -0.3)
+gears = bandnoise(n, 150, 900) * (0.4 + 0.6 * np.abs(np.sin(2 * np.pi * 1.4 * x))) * 0.5
+relays = np.zeros(n)
+for at in sorted(rng.uniform(0.1, 2.0, 9)):
+    place(relays, ring(int(SR * 0.04), [rng.uniform(2600, 3400)], [0.008], [1.0]) * 0.5, at)
+save("struggle", (motor * 0.55 + gears + relays) * np.clip(x / 0.1, 0, 1) * np.clip((2.2 - x) / 0.25, 0, 1), 0.75)
+
+# power_off: the last of it cut - a relay clunk, a falling whine cut short, a
+# fizz, then nothing
+n = int(SR * 0.7)
+x = t(0.7)
+clunk = ring(n, [210, 640, 1450], [0.12, 0.06, 0.03], [0.8, 0.4, 0.2]) * env(n, 0.001, 0.15)
+whine = np.sin(2 * np.pi * np.cumsum(420 * np.exp(-x / 0.12) + 30) / SR) * np.exp(-x / 0.14) * 0.5
+fizz = bandnoise(n, 3500, 10000) * np.exp(-x / 0.06) * 0.35
+save("power_off", clunk + whine + fizz, 0.75)
+
+# fall: the whole of him down on his front - the heaviest crash, armour and
+# plate ringing, a long rattle of loose iron settling
+n = int(SR * 2.2)
+x = t(2.2)
+boom = np.sin(2 * np.pi * (30 * x + 26 * (1 - np.exp(-x / 0.07)))) * env(n, 0.002, 0.35)
+crash = ring(n, [120, 260, 470, 820, 1330, 2100], [0.8, 0.55, 0.35, 0.22, 0.12, 0.07], [0.6, 0.55, 0.4, 0.3, 0.18, 0.1]) * env(n, 0.001, 1.2)
+rattle = np.zeros(n)
+for k in range(22):
+    at = 0.08 + (k / 22) ** 1.6 * 1.5 + rng.uniform(0, 0.03)
+    place(rattle, ring(int(SR * 0.08), [rng.uniform(1200, 4200)], [0.02], [1.0]) * rng.uniform(0.08, 0.3) * (1 - k / 26), at)
+save("fall", boom * 1.4 + crash * 0.6 + rattle + bandnoise(n, 300, 3000) * env(n, 0.002, 0.12) * 0.6, 0.98)
 print("written to", OUT)

@@ -28,6 +28,13 @@ uniform int hidden_mask = 0;
 // Segments whose stump faces must stay hidden: everything below the cut when a
 // whole chain comes off (otherwise the knee and ankle caps float in the air).
 uniform int cap_hide_mask = 0;
+// (Eisenkasper, 1 Dec) parts shot off: bit k set = part k is gone. A part's
+// plate is coded into SegmentID's v (0.5 + (k + 1) * 0.003, the glTF flip
+// either side), its recess beside it (k + 17). The plate is hidden once its
+// bit is set, the recess (dark iron framework) only then shown. 0 for every
+// other body, whose v is 0.5 or a stump cap's.
+uniform int part_mask = 0;
+const float PART_STEP = 0.003;
 
 const int MAX_WOUNDS = 16;
 uniform int wound_count = 0;
@@ -73,6 +80,7 @@ uniform vec3 cut_max = vec3(0.0);
 
 varying vec3 rest_pos;
 varying float hide;
+varying float recess;
 
 float hash13(vec3 p) {
 	p = fract(p * 0.1031);
@@ -99,6 +107,19 @@ void vertex() {
 	bool wound_cap = abs(UV2.y - 0.5) > 0.1;
 	bool cap_off = ((cap_hide_mask >> seg) & 1) == 1;
 	hide = (wound_cap ? (!gone || cap_off) : gone) ? 1.0 : 0.0;
+	recess = 0.0;
+	float poff = abs(UV2.y - 0.5);
+	if (!wound_cap && poff > PART_STEP * 0.5) {
+		int k = int(round(poff / PART_STEP));
+		if (k >= 17) {
+			recess = 1.0;
+			if (((part_mask >> (k - 17)) & 1) == 0) {
+				hide = 1.0;
+			}
+		} else if (k >= 1 && ((part_mask >> (k - 1)) & 1) == 1) {
+			hide = 1.0;
+		}
+	}
 	if (hide > 0.5) {
 		VERTEX = vec3(0.0);
 	} else {
@@ -304,10 +325,23 @@ void fragment() {
 	// dust dulls whatever sheen the dry cloth or leather had
 	metal *= 1.0 - dusted * 0.8;
 	dry_rough = mix(dry_rough, 0.95, dusted * 0.8);
-	if (use_normal && FRONT_FACING) {
+	if (use_normal && FRONT_FACING && recess < 0.5) {
 		NORMAL_MAP = texture(normal_tex, UV).rgb;
 		// the weave's relief fades under thick blood, and is gone in a hole
 		NORMAL_MAP_DEPTH = 1.0 - clamp(max(max(wet, blood * 0.6), mud * 0.7), 0.0, 1.0);
+	}
+	if (recess > 0.5) {
+		// what was under a plate: dark, oily iron framework, rust in the seams,
+		// a few brighter worn edges (the game sets gears and struts in it)
+		float n1 = noise3(rest_pos * 38.0);
+		float n2 = noise3(rest_pos * 140.0);
+		vec3 iron = vec3(0.085, 0.078, 0.07) * (0.6 + 0.8 * n2);
+		vec3 rust = vec3(0.26, 0.1, 0.04) * (0.5 + n1);
+		col = mix(iron, rust, smoothstep(0.5, 0.78, n1) * 0.8);
+		col = mix(col, vec3(0.32, 0.28, 0.22), smoothstep(0.86, 0.95, n2) * 0.5);
+		col *= 0.35 + 0.65 * smoothstep(-0.2, 0.6, FRONT_FACING ? 1.0 : 0.0);
+		dry_rough = mix(0.35, 0.75, n1);
+		metal = 0.75;
 	}
 	ALBEDO = col;
 	ROUGHNESS = mix(mix(dry_rough, 0.6, damp), 0.3, wet);

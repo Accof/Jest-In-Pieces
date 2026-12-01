@@ -84,10 +84,16 @@ extends Clown
 @export var stutter_damage := 45.0
 ## Below this share of his health he sparks now and then on his own.
 @export var sparking_below := 0.45
+## (overhaul) Visual deterioration: at or under each fraction of his health, at
+## least this many parts are off him (the nearest the hit go first). Purely
+## visual: health and damage are unchanged.
+@export var deteriorate_at: Array[float] = [0.8, 0.6, 0.4, 0.2]
+@export var deteriorate_parts: Array[int] = [1, 3, 5, 7]
+## Under this fraction of his health the walk catches now and then (a hitch).
+@export var hitch_below := 0.3
 
 @export_group("Death")
-## Seconds of the shutdown before he goes over (a knee gives part-way).
-@export var shutdown_seconds := Vector2(1.5, 2.1)
+## Seconds after the fall that the last sparks and crackles keep coming.
 @export var residual := Vector2(3.0, 5.0)
 @export var smoke_seconds := 45.0
 @export var puddle_radius := Vector2(0.55, 0.85)
@@ -173,10 +179,8 @@ var _spark_next := 3.0
 var _servo_t := 0.0
 # death
 var _sd_t := -1.0
-var _sd_len := 1.8
 var _sd_info := {}
 var _sd_zone := &""
-var _knee := "Left"
 var _fall_dir := Vector3.ZERO
 var _dead_t := -1.0
 var _dead_for := 4.0
@@ -186,6 +190,8 @@ var _fatal_dir := Vector3.FORWARD
 var _last_chest_speed := 0.0
 var _landed := false
 # sound
+var mech: MechParts                 ## the parts that are shot off him (mech_parts.gd)
+var _powered := true                ## false once the power has failed (the eyes stay out)
 var _ek_sfx: Array[AudioStreamPlayer3D] = []
 var _ek_sfx_next := 0
 var _steps_player: AudioStreamPlayer3D
@@ -236,6 +242,23 @@ func _ready() -> void:
 		_gun_axis[side] = (mz - hand).normalized()
 	_dress()
 	_make_sound()
+	# the parts that come off him (the model's plates, helmet, grille, a pipe)
+	mech = MechParts.new()
+	add_child(mech)
+	mech.setup(self, _json().get("parts", []), "res://art/eisenkasper/eisenkasper_parts.glb")
+	mech.push_mask()
+	# the legs, for kneeling: thigh and shin, and how high a knee sits on the ground
+	var bu := skeleton.get_bone_global_rest(skeleton.find_bone("LeftUpperLeg")).origin
+	var bl := skeleton.get_bone_global_rest(skeleton.find_bone("LeftLowerLeg")).origin
+	var bf := skeleton.get_bone_global_rest(skeleton.find_bone("LeftFoot")).origin
+	_thigh_len = bu.distance_to(bl)
+	_hips_rest_pos = skeleton.get_bone_pose_position(skeleton.find_bone("Hips"))
+	_shin_len = bl.distance_to(bf)
+	var lpb: PhysicalBone3D = ragdoll.bones.get(&"LeftLowerLeg")
+	if lpb:
+		for cs in lpb.get_children():
+			if cs is CollisionShape3D and (cs as CollisionShape3D).shape is CapsuleShape3D:
+				_knee_h = ((cs as CollisionShape3D).shape as CapsuleShape3D).radius + 0.02
 	gore.part_severed.connect(_on_part_severed)
 	ragdoll.settled.connect(_on_corpse_settled)
 	ragdoll.landed.connect(_on_landed)
@@ -334,7 +357,20 @@ func _dress() -> void:
 			_right_muzzle = mz
 
 
+static var _json_cache := {}
+
+
+static func _json() -> Dictionary:
+	if _json_cache.is_empty():
+		var f := FileAccess.open("res://art/eisenkasper/eisenkasper.json", FileAccess.READ)
+		if f:
+			_json_cache = JSON.parse_string(f.get_as_text())
+	return _json_cache
+
+
 func _on_part_severed(segment: StringName, gib: Node3D) -> void:
+	if mech:
+		mech.dress_gib(gib)
 	for h: Variant in _dress_parts.get(segment, []):
 		if is_instance_valid(h) and is_instance_valid(gib):
 			(h as Node3D).reparent(gib, true)
@@ -505,6 +541,15 @@ func _gate(d: float) -> void:
 				_rattle = 1.0
 				_dip_v -= settle_dip * 9.0
 				_play("settle", _chest_pos(), -6.0)
+	# (overhaul) badly damaged, the gait catches now and then: a hitch, a grind,
+	# and on (still deliberate: no stumble)
+	if _gait == Gait.WALK and health < max_health * hitch_below and not dead:
+		_hitch_t -= d
+		if _hitch_t <= 0.0:
+			_hitch_t = randf_range(2.5, 6.0)
+			_stall = maxf(_stall, randf_range(0.12, 0.22))
+			_jolt = maxf(_jolt, 0.3)
+			MechFx.sound(self, "grind", _chest_pos(), -12.0, randf_range(0.6, 0.75))
 	if _stall > 0.0:
 		_scale = 0.0
 	state_name = ["idle", "shift", "walk", "stop"][_gait]
@@ -739,6 +784,8 @@ func _footfall(side: String) -> void:
 			_steps_player.play()
 	if randf() < 0.3:
 		MechFx.sound(self, "rattle", _chest_pos(), -18.0, randf_range(0.7, 0.9))
+	# (overhaul) in mud or shallow water the foot throws some up
+	_foot_splash(at)
 	# the ground shakes a little under the player when he is close
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if cam:
@@ -815,10 +862,15 @@ func _arms(d: float) -> void:
 		var low := Vector3(0.26 * s, -0.95, 0.1).normalized()
 		var high := Vector3(0.18 * s, -0.62, 0.72).normalized()
 		var edir := low.slerp(high, r)
+		if _limp > 0.0:
+			# dead weight: hanging straight down, swinging with the body's jolts
+			edir = edir.slerp(Vector3(0.1 * s, -1.0, -0.02).normalized(), _limp).rotated(Vector3.RIGHT, -_arm_swing * 0.5)
 		var elbow := sh + edir * len_u - Vector3(0, 0, 0.03) * _kick
 		aim_bone(ua, la, elbow)
 		# the gun: forward and down at rest; at the target, raised
 		var gdir_low := Vector3(0.1 * s, -0.5, 0.86).normalized()
+		if _limp > 0.0:
+			gdir_low = gdir_low.slerp(Vector3(0.05 * s, -0.96, 0.27).normalized(), _limp).rotated(Vector3.RIGHT, -_arm_swing * 0.7)
 		var gdir := gdir_low
 		var lag := sin(Time.get_ticks_msec() * 0.004 + s) * 0.008 * clampf(_v.length(), 0.0, 1.0)
 		gdir = (gdir + Vector3(0, lag, 0)).normalized()
@@ -966,7 +1018,32 @@ func hit(info: Dictionary) -> void:
 		_wounds.pop_front()
 	if not dead and randf() < 0.25:
 		_flicker(randf_range(0.08, 0.22))
+	var was_dead := dead
 	super.hit(info)
+	if mech and not info.get("blast", false):
+		mech.hit(StringName(pb.bone_name), pos, dir, raw)
+	if not dead:
+		_deteriorate(StringName(pb.bone_name), pos, dir)
+
+
+## (overhaul) What he has lost shows how far gone he is: at each stage of his
+## health a part at least comes off (the one nearest the last hit), on top of
+## what the hits themselves knocked off. Only the look: health is unchanged.
+func _deteriorate(bone: StringName, pos: Vector3, dir: Vector3) -> void:
+	if mech == null:
+		return
+	var frac := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
+	var want := 0
+	for i in deteriorate_at.size():
+		if frac <= deteriorate_at[i]:
+			want = deteriorate_parts[i]
+	var rp := gore.rest_point(bone, pos)
+	var tries := 0
+	while mech.gone_count() < want and tries < 4:
+		tries += 1
+		var i := mech.nearest(rp, [] if frac < 0.25 else [&"helmet"])
+		if i < 0 or not mech.detach(i, dir * 0.6):
+			break
 
 
 ## No pain: a jolt through the frame, the servos stuttering; a heavy hit stalls
@@ -1011,29 +1088,48 @@ func _wound_point() -> Vector3:
 
 
 # --- death ------------------------------------------------------------------------------
-## Dead. Not a sack of bones: the shutdown. The power fails (the eyes flicker, the
-## guns drop with their weight, the head lolls forward in jerks as the servos let
-## go), a knee gives and he sinks, then over he goes, heavily, onto the ragdoll.
-## A blast, the stake or a body already down go straight to the ragdoll.
+## (overhaul, 1 Dec) Dead: the double-knee shutdown, authored, then physics.
+##  1. failure (0-0.4 s): he falters mid-stride, a jolt through the frame, the
+##     guns start to drop, the eyes flicker, sparks, a harsh grinding.
+##  2. the knees go (to ~0.8 s): both at once, no bracing - the hips drop and
+##     come forward over the planted feet, the shins fold down onto the ground,
+##     both knees strike it together: a crash, mud or water thrown up, loose
+##     plates jarred off. The torso stays upright.
+##  3. kneeling malfunction (to 2.8 s): upright on his knees, arms hanging,
+##     the head twitching and slowly sinking, the waist bearing hunting, eyes
+##     flickering, sparks, oil, the motors straining.
+##  4. power failure (2.8-3.2 s): the eyes go out, the motors stop dead,
+##     silence; the waist lets go and his weight starts forward.
+##  5. face first (from 3.2 s): he tips forward from the knees under gravity and,
+##     past ~25 degrees, the ragdoll takes over with every bone's speed; he
+##     lands flat on his front, arms limp, a heavy crash.
+##  6. after: sparks, smoke, oil pooling under the wreck; no more movement.
+## A blast, the stake, a body already down go straight to the ragdoll. A wall
+## too close in front, or no room to kneel, cuts it short to the ragdoll.
+## The kill counts at the moment of death (the sequence only draws).
 func _die(info: Dictionary, zone: StringName) -> void:
 	var scripted: bool = not (info.get("blast", false) or info.get("stake", false) or info.has("profile") \
 		or pinned or not pins.is_empty() or info.get("pinned", false) \
 		or crawling or downed or last_stand or ragdoll.active or _halved)
 	_fatal_at = info.get("position", _chest_pos())
 	_fatal_dir = (info.get("direction", Vector3.FORWARD) as Vector3).normalized()
-	if scripted:
+	if scripted and not (_segment_gone("LeftUpperLeg") or _segment_gone("RightUpperLeg") or _segment_gone("LeftLowerLeg") or _segment_gone("RightLowerLeg")):
 		dead = true
 		_record_death(info, zone)
 		shutdowns += 1
 		_sd_t = 0.0
-		_sd_len = randf_range(shutdown_seconds.x, shutdown_seconds.y)
 		_sd_info = info.duplicate()
 		_sd_zone = zone
-		_knee = ["Left", "Right"].pick_random()
-		# over forward unless the shot came from in front and hard
-		var fwd := Vector3(global_basis.z.x, 0, global_basis.z.z).normalized()
-		var from_front := _fatal_dir.dot(fwd) < -0.3
-		_fall_dir = -fwd if (from_front and randf() < 0.35) else fwd
+		_sd_stage = 0
+		_kneel_k = 0.0
+		_tip = 0.0
+		_tip_v = 0.0
+		_limp = 0.0
+		_arm_swing = 0.0
+		_arm_swing_v = 0.0
+		_fall_dir = Vector3(global_basis.z.x, 0, global_basis.z.z).normalized()
+		_sd_base_off = _model.position
+		_kneel_plan()
 		if brain:
 			brain.speed_scale = 0.0
 		gore.start_bleeding()
@@ -1044,69 +1140,347 @@ func _die(info: Dictionary, zone: StringName) -> void:
 	_residual_next = 0.4
 	MechFx.sparks(self, _fatal_at, -_fatal_dir + Vector3.UP * 0.3, 2.0)
 	MechFx.arc(self, _fatal_at, 0.35)
-	_play("shutdown", _chest_pos(), 0.0)
+	_play("failure", _chest_pos(), 0.0)
 	_flicker(0.9)
 	_scrap(_fatal_at, -_fatal_dir, randi_range(1, 3))
 	_start_smoke()
 	set_process(true)
-	get_tree().create_timer(10.0 + _sd_len).timeout.connect(func() -> void:
+	get_tree().create_timer(12.0).timeout.connect(func() -> void:
 		if is_instance_valid(self) and not puddled:
 			_lay_puddle())
 
 
-## The shutdown, posed every frame until he goes over.
+## Where the knees will come down: each one a shin's length ahead of its
+## planted foot, on the ground there (craters, duckboards, a slope); the hips
+## above them, the thighs upright. Measured once, at death.
+func _kneel_plan() -> void:
+	_kneel = {}
+	var fwd := _fall_dir
+	var hips_now := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("Hips")).origin
+	var knees := Vector3.ZERO
+	var ok := true
+	for side: String in ["Left", "Right"]:
+		var f: Dictionary = _ek_feet.get(side, {})
+		var ankle: Vector3 = f.get("pos", global_position) if not f.is_empty() else global_position
+		if f.get("land_t", 0.0) < 0.0:
+			# a foot in the air: put down where it is
+			ankle.y = _floor_y(ankle) + _ankle_h
+		var dy: float = ankle.y - (_floor_y(ankle + fwd * _shin_len) + _knee_h)
+		var run := sqrt(maxf(_shin_len * _shin_len - dy * dy, 0.01))
+		var k := ankle + fwd * run
+		k.y = _floor_y(k) + _knee_h
+		if absf(k.y - ankle.y) > 0.45:
+			ok = false                     # a drop or a wall there: no kneeling
+		_kneel[side] = {ankle = ankle, knee = k}
+		knees += k
+	knees *= 0.5
+	# the pelvis over the knees, the thighs upright (a touch behind: he sits back on them)
+	var hips_to := knees + Vector3.UP * (_thigh_len * 0.985) - fwd * 0.03
+	_kneel["drop"] = hips_to - hips_now
+	_kneel["pivot"] = knees
+	# room in front to go down on his face?
+	var q := PhysicsRayQueryParameters3D.create(knees + Vector3.UP * 0.6, knees + Vector3.UP * 0.3 + fwd * 1.6, 1)
+	var hit_ := get_world_3d().direct_space_state.intersect_ray(q)
+	_kneel["room"] = 1.6 if hit_.is_empty() else (hit_.position as Vector3).distance_to(knees + Vector3.UP * 0.45)
+	_kneel["ok"] = ok
+
+
 func _shutdown_process(d: float) -> void:
 	_sd_t += d
 	var t := _sd_t
-	var u := clampf(t / _sd_len, 0.0, 1.0)
 	for bi: int in _base_rot:
 		skeleton.set_bone_pose_rotation(bi, _base_rot[bi])
 	for bi: int in _shoulder_base:
 		skeleton.set_bone_pose_rotation(bi, _shoulder_base[bi])
-	# the feet stay where they are; the guns fall; no more aim
 	_ek_step = {}
 	test_aim = Vector3.INF
 	aim_amount = 0.0
-	var power := 1.0 - smoothstep(0.0, 0.45, t)
-	_raise_v += ((0.0 - _raise) * 60.0 - _raise_v * 6.0) * d     # dropped, not lowered: a hard bounce
-	_raise += _raise_v * d
-	_raise = maxf(_raise, -0.25)
-	# the knee goes: the pelvis sinks over the other foot, the body leans the way it will fall
-	var sink := smoothstep(0.35, 0.95, u)
-	var s := 1.0 if _knee == "Left" else -1.0
-	_shift = lerpf(_shift, -s * weight_shift * 1.3, clampf(d * 4.0, 0.0, 1.0))
-	_dip = sink * 0.32
-	_dip_v = 0.0
-	_legs_update(0.0, false)
-	var local_fall := global_basis.inverse() * _fall_dir
-	var lean_axis := Vector3.UP.cross(local_fall).normalized() if local_fall.length() > 0.01 else Vector3.RIGHT
-	_turn("Spine", lean_axis, deg_to_rad(4.0 + 16.0 * sink))
-	_turn("Chest", lean_axis, deg_to_rad(6.0 * sink))
-	# the head: let go in three jerks, lolling forward
-	var drop := floorf(clampf(t / 0.28, 0.0, 3.0)) / 3.0 * 0.55 + sin(t * 31.0) * 0.03 * power
-	_turn("Neck", Vector3.RIGHT, drop * 0.5)
-	_turn("Head", Vector3.RIGHT, drop)
-	_arms(d)
-	_jolt = maxf(_jolt, 0.4 * power)
-	_torso(d)
+	if not _kneel.get("ok", true) and t > 0.25:
+		_go_over()                          # nowhere to kneel: straight down
+		return
+	# 1. failure ----------------------------------------------------------------
+	var power := 1.0 - smoothstep(2.75, 2.85, t)
+	_limp = smoothstep(0.05, 0.5, t)
+	# the guns fall with their weight (dropped, not lowered)
+	_raise_v += ((0.0 - _raise) * 70.0 - _raise_v * 5.0) * d
+	_raise = clampf(_raise + _raise_v * d, -0.2, 1.08)
+	if t < 0.4:
+		_jolt = maxf(_jolt, 0.6 * (1.0 - t / 0.4))
+	# 2. the knees ----------------------------------------------------------------
+	var drop_t := clampf((t - KNEEL_AT) / KNEEL_FALL, 0.0, 1.0)
+	var k := drop_t * drop_t              # gravity: slow off the mark, then all at once
+	if t < KNEEL_AT:
+		k = -0.06 * smoothstep(0.25, KNEEL_AT, t)        # a first give at the knees
+	if _sd_stage == 0 and drop_t >= 1.0:
+		_sd_stage = 1
+		_knees_down()
+	# the jar of it: the hips bounce a little and settle, the torso rocks
+	_dip_v += (-_dip * 260.0 - _dip_v * 13.0) * d
+	_dip += _dip_v * d
+	_arm_swing_v += (-_arm_swing * 30.0 - _arm_swing_v * 2.2) * d
+	_arm_swing += _arm_swing_v * d
+	_kneel_k = k
+	# 4/5. power gone: the weight goes forward, then down on his face --------------
+	if t >= POWER_OFF_AT and _sd_stage == 1:
+		_sd_stage = 2
+		_power_off()
+	if t >= POWER_OFF_AT:
+		var lean_room: float = clampf(float(_kneel.get("room", 1.6)) / 1.6, 0.2, 1.0)
+		if t >= TIP_AT:
+			# falling about the knees: g/L, accelerating
+			_tip_v += (9.8 / 1.1) * sin(maxf(_tip, 0.04)) * d * lean_room
+			_tip += _tip_v * d
+		else:
+			_tip = lerpf(0.0, deg_to_rad(3.5), smoothstep(POWER_OFF_AT, TIP_AT, t))
+		if _tip > deg_to_rad(24.0) or (lean_room < 0.5 and _tip > deg_to_rad(10.0)):
+			_pose_kneel(d, power)
+			_snapshot(d)
+			_go_over()
+			return
+	# 3. kneeling malfunction --------------------------------------------------------
+	_pose_kneel(d, power)
+	if _sd_stage == 1:
+		_malfunction(d, t)
 	_snapshot(d)
-	if t >= _sd_len:
-		_go_over()
+	if t > 6.0:
+		_go_over()                          # (never: but never stuck either)
+
+
+const KNEEL_AT := 0.4                    ## s: the knees give
+const KNEEL_FALL := 0.36                 ## s: and hit the ground
+const POWER_OFF_AT := 2.8                ## s: the eyes go out
+const TIP_AT := 3.15                     ## s: over he goes
+var _kneel := {}
+var _kneel_k := 0.0
+var _tip := 0.0
+var _tip_v := 0.0
+var _limp := 0.0                         # 0..1: the arms hanging dead
+var _arm_swing := 0.0                        # the hanging arms swinging (radians)
+var _arm_swing_v := 0.0
+var _sd_stage := 0
+var _hitch_t := 3.0
+var _twitch_t := 0.0
+var _twitch := Vector3.ZERO              # head yaw, head pitch, waist yaw jerks
+var _twitch_to := Vector3.ZERO
+var _sink := 0.0                         # the head's slow sinking
+var _struggle: AudioStreamPlayer3D
+var _knee_h := 0.08
+var _sd_base_off := Vector3.ZERO         # the body's shift at the moment of death (root frame)
+var _hips_rest_pos := Vector3.ZERO
+var _shin_len := 0.3
+var _thigh_len := 0.45
+
+
+## The pose on the way down and on his knees: the model dropped and brought
+## forward over the knees (or tipped about them), the legs folded onto the
+## ground by IK to the planted ankles, the feet on their toes.
+func _pose_kneel(d: float, power: float) -> void:
+	var drop: Vector3 = _kneel.get("drop", Vector3.ZERO)
+	var pivot: Vector3 = _kneel.get("pivot", global_position)
+	var k := _kneel_k
+	var off := drop * k if k >= 0.0 else Vector3.UP * (k * 0.5)
+	off.y += -_dip
+	# the body in the root's frame: dropped, then turned about the knees' line.
+	# Folded into the root bone (the Hips), not the model node, so the ragdoll
+	# starts from exactly this pose (the bones' own transforms carry it).
+	var inv := global_transform.affine_inverse()
+	var local_off := inv.basis * off + _sd_base_off
+	var axis_w := Vector3.UP.cross(_fall_dir).normalized()
+	var piv_local := inv * pivot
+	var rot := Basis(inv.basis * axis_w, _tip) if _tip > 0.0001 else Basis.IDENTITY
+	var m := Transform3D(rot, piv_local - rot * piv_local) * Transform3D(Basis.IDENTITY, local_off)
+	_model.transform = Transform3D.IDENTITY
+	var sk_in := _model.global_transform.affine_inverse() * skeleton.global_transform    # the skeleton in the model
+	var hb := skeleton.find_bone("Hips")
+	var hp := Transform3D(Basis(skeleton.get_bone_pose_rotation(hb)), _hips_rest_pos)
+	var x := sk_in.affine_inverse() * m * sk_in * hp
+	skeleton.set_bone_pose_position(hb, x.origin)
+	skeleton.set_bone_pose_rotation(hb, x.basis.get_rotation_quaternion())
+	# the legs: ankles stay where the feet were planted, knees forward to the ground
+	var to_skel := skeleton.global_transform.affine_inverse()
+	var inv_b := skeleton.global_basis.orthonormalized().inverse()
+	for side: String in ["Left", "Right"]:
+		var plan: Dictionary = _kneel.get(side, {})
+		if plan.is_empty():
+			continue
+		var ankle: Vector3 = plan.ankle
+		var knee_bi := skeleton.find_bone(side + "LowerLeg")
+		var knee_now := skeleton.get_bone_global_pose(knee_bi).origin
+		_leg_reach(side, to_skel * ankle, knee_now + inv_b * _fall_dir * 0.6 + Vector3.UP * 0.05)
+		# the foot: from flat to standing on its toes as the shin goes down
+		var fold := clampf(maxf(k, 0.0), 0.0, 1.0)
+		var pitch := deg_to_rad(62.0) * fold
+		var rest: Basis = _foot_rest[side]
+		var dyaw := wrapf(float((_ek_feet.get(side, {}) as Dictionary).get("yaw", _yaw)) - _yaw, -PI, PI)
+		var want := Basis(Vector3.UP, dyaw) * (Basis(Vector3.RIGHT, pitch) * rest)
+		var ft := skeleton.find_bone(side + "Foot")
+		var parent := skeleton.get_bone_global_pose(knee_bi).basis
+		skeleton.set_bone_pose_rotation(ft, (parent.orthonormalized().inverse() * want).get_rotation_quaternion())
+	# the torso upright on the knees, rocking with the impact; a little forward at the end
+	var hips_rel := wrapf(_hips_yaw - _yaw, -PI, PI)
+	_turn("Hips", Vector3.UP, hips_rel)
+	_turn("Spine", Vector3.UP, -hips_rel + _twitch.z)
+	_turn("Spine", Vector3.RIGHT, deg_to_rad(4.0) * maxf(k, 0.0) + _arm_swing * 0.25 + deg_to_rad(5.0) * (1.0 - power))
+	if _jolt > 0.001:
+		_turn("Chest", Vector3(sin(_jolt_seed * 7.0), 0.3, cos(_jolt_seed * 5.0)).normalized(), deg_to_rad(6.0) * _jolt * sin(_jolt_seed * 31.0 + Time.get_ticks_msec() * 0.06))
+		_jolt = maxf(_jolt - d * 3.5, 0.0)
+	# the head: twitching, sinking; dropped forward when the power goes
+	var hang := _sink + deg_to_rad(28.0) * (1.0 - power)
+	_turn("Neck", Vector3.RIGHT, hang * 0.4)
+	_turn("Head", Vector3.UP, _twitch.x)
+	_turn("Head", Vector3.RIGHT, hang * 0.6 + _twitch.y)
+	_arms(d)
+
+
+## Both knees on the ground: the crash, the ground thrown up, plates jarred loose.
+func _knees_down() -> void:
+	_dip_v -= 0.9
+	_arm_swing_v += 3.2
+	_jolt = 0.8
+	_jolt_seed = randf() * 100.0
+	_rattle = 1.0
+	var pivot: Vector3 = _kneel.get("pivot", global_position)
+	_play("knees", pivot + Vector3.UP * 0.2, 3.0)
+	MechFx.sound(self, "clatter", pivot + Vector3.UP * 0.5, -6.0, 0.7)
+	for side: String in ["Left", "Right"]:
+		var kp: Vector3 = (_kneel.get(side, {}) as Dictionary).get("knee", pivot)
+		_ground_kick(kp, 2.2)
+		MechFx.sparks(self, kp + Vector3.UP * 0.05, Vector3.UP, 0.5)
+	_shake(0.22, 12.0, pivot)
+	if mech:
+		for nm: StringName in [&"knee_l", &"knee_r", &"shin_l", &"thigh_l", &"thigh_r"]:
+			if randf() < 0.3:
+				mech.detach(mech.find(nm), _fall_dir * 0.3)
+	_struggle_start()
+
+
+## A footfall in mud or water: a little thrown up (near the player only).
+func _foot_splash(at: Vector3) -> void:
+	var imp := get_node_or_null("/root/Impacts")
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if imp == null or cam == null or cam.global_position.distance_to(at) > 25.0:
+		return
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.3, at + Vector3.DOWN * 0.5, 1)
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	if h.is_empty():
+		return
+	var surf: String = imp.classify(h)
+	if surf == "water" or surf == "mud":
+		imp.bullet(h, Vector3.DOWN, {name = "eisenkasper_step", damage = 0.0}, 0.45 if surf == "water" else 0.3)
+
+
+## Something heavy into the ground at `at`: what the surface throws up (mud,
+## water, splinters, dust), through the impacts manager.
+func _ground_kick(at: Vector3, energy: float) -> void:
+	var imp := get_node_or_null("/root/Impacts")
+	if imp == null or not is_inside_tree():
+		return
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.4, at + Vector3.DOWN * 0.6, 1)
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	if not h.is_empty():
+		imp.bullet(h, Vector3.DOWN, {name = "eisenkasper_knee", damage = 0.0}, energy)
+
+
+func _shake(amount: float, reach_m: float, at: Vector3) -> void:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null:
+		return
+	var dist := cam.global_position.distance_to(at)
+	var p := cam.get_parent()
+	while p and not (p is FpsPlayer):
+		p = p.get_parent()
+	if p is FpsPlayer and dist < reach_m:
+		(p as FpsPlayer).shake(amount * (1.0 - dist / reach_m))
+
+
+func _struggle_start() -> void:
+	var s := _stream("struggle")
+	if s == null or not is_inside_tree():
+		return
+	_struggle = AudioStreamPlayer3D.new()
+	_struggle.stream = s
+	_struggle.unit_size = 3.0
+	_struggle.max_distance = 30.0
+	_struggle.volume_db = -3.0
+	add_child(_struggle)
+	_struggle.global_position = _chest_pos()
+	_struggle.play()
+
+
+## On his knees, failing: small restrained jerks, not a fit.
+func _malfunction(d: float, t: float) -> void:
+	_twitch_t -= d
+	if _twitch_t <= 0.0:
+		_twitch_t = randf_range(0.18, 0.55)
+		_twitch_to = Vector3(randf_range(-0.07, 0.07), randf_range(-0.05, 0.06), randf_range(-0.05, 0.05))
+		if randf() < 0.35:
+			_twitch_to = Vector3.ZERO          # and still again
+		if randf() < 0.4:
+			_flicker(randf_range(0.06, 0.25))
+		if randf() < 0.5:
+			var at := _wound_point()
+			if randf() < 0.5:
+				MechFx.arc(self, at, randf_range(0.08, 0.2))
+				MechFx.sound(self, "crackle", at, -9.0)
+			else:
+				MechFx.sparks(self, at, Vector3(randf_range(-1, 1), 1.0, randf_range(-1, 1)), 0.45)
+				MechFx.sound(self, "spark", at, -11.0)
+		if randf() < 0.12:
+			MechFx.sound(self, "grind", _chest_pos(), -10.0, randf_range(0.55, 0.75))
+		# a loose plate gives way
+		if mech and randf() < 0.07:
+			var i := mech.nearest(gore.rest_point(&"Chest", _chest_pos()))
+			if i >= 0 and mech.parts[i].name != &"helmet":
+				mech.detach(i)
+	# servo jerks: fast to the new place, held there
+	_twitch = _twitch.lerp(_twitch_to, clampf(d * 22.0, 0.0, 1.0))
+	_sink = lerpf(_sink, deg_to_rad(16.0) * smoothstep(KNEEL_AT + KNEEL_FALL, POWER_OFF_AT, t), clampf(d * 3.0, 0.0, 1.0))
+
+
+## The power goes: the eyes out, the motors dead, a moment's silence.
+func _power_off() -> void:
+	_eye_level = 0.0
+	_flicker_t = 0.0
+	_eyes_update(0.0)
+	_powered = false
+	_twitch_to = Vector3.ZERO
+	if _struggle and is_instance_valid(_struggle):
+		_struggle.stop()
+	if _hum and _hum.playing:
+		_hum.stop()
+	_play("power_off", _chest_pos(), -2.0)
 
 
 func _go_over() -> void:
+	if _sd_t < 0.0:
+		return
 	var info := _sd_info
-	info["profile"] = _profile_heavy_fall()
+	info["profile"] = _profile_kneel_fall() if _sd_stage >= 1 else _profile_heavy_fall()
 	info["direction"] = _fall_dir
-	info["fling"] = _fall_dir * 0.4
+	info["fling"] = _fall_dir * 0.3
 	_sd_t = -1.0
-	_model.position = Vector3.ZERO
+	if not _powered:
+		_eye_level = 0.0
 	_start_ragdoll(info, _sd_zone)
 	if enable_pose_matched_ragdoll and not _snap_prev.is_empty():
 		_match_velocities()
 
 
-## Locked joints giving way: stiff, then all at once.
+## From his knees onto his face: the knees stay folded a moment (he goes over
+## them, he does not unfold), the spine holds its shape as he tips then lets
+## go on the ground, nothing in the arms or neck.
+static func _profile_kneel_fall() -> Dictionary:
+	return {
+		support = [Vector2(0, 0.0)],
+		legs = [Vector2(0, 0.6), Vector2(0.25, 0.3), Vector2(0.6, 0.0)],
+		spine = [Vector2(0, 0.6), Vector2(0.35, 0.45), Vector2(0.9, 0.0)],
+		neck = [Vector2(0, 0.0)],
+		arms = [Vector2(0, 0.0)],
+		drift = 0.0, drift_time = 0.1,
+	}
+
+
+## (blast or no room to kneel) Locked joints giving way: stiff, then all at once.
 static func _profile_heavy_fall() -> Dictionary:
 	return {
 		support = [Vector2(0, 0.25), Vector2(0.3, 0)],
@@ -1152,18 +1526,18 @@ func _on_landed(speed: float) -> void:
 		return
 	_landed = true
 	var at := _chest_pos()
-	_play("impact", at, clampf(-4.0 + speed, -4.0, 4.0))
+	_play("fall" if _sd_stage >= 1 else "impact", at, clampf(-3.0 + speed, -3.0, 5.0))
 	MechFx.sound(self, "clatter", at, clampf(-10.0 + speed, -10.0, 0.0), 0.75)
 	MechFx.sparks(self, at + Vector3.DOWN * 0.2, Vector3.UP, 0.8)
 	_scrap(at, Vector3.UP, randi_range(1, 2))
-	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	if cam:
-		var dist := cam.global_position.distance_to(at)
-		var p := cam.get_parent()
-		while p and not (p is FpsPlayer):
-			p = p.get_parent()
-		if p is FpsPlayer and dist < 10.0:
-			(p as FpsPlayer).shake(0.18 * (1.0 - dist / 10.0))
+	_ground_kick(at + _fall_dir * 0.2, 2.6)
+	_ground_kick(_chest_pos() + _fall_dir * 0.5, 2.0)
+	_shake(0.24, 12.0, at)
+	# the face and chest hit first: what is loose there comes off
+	if mech:
+		for nm: StringName in [&"helmet", &"grille", &"chest_plate", &"shoulder_l", &"shoulder_r"]:
+			if randf() < 0.25:
+				mech.detach(mech.find(nm), Vector3.UP * 0.5 + _fall_dir * 0.4)
 
 
 ## After: oil spat out, a few seconds of twitching and sparking while the last
@@ -1184,15 +1558,15 @@ func _dead_process(delta: float) -> void:
 			MechFx.sound(self, "crackle", at, -10.0)
 		else:
 			MechFx.sparks(self, at, Vector3(randf_range(-1, 1), 1.0, randf_range(-1, 1)), 0.3 + 0.4 * (1.0 - t / smoke_seconds))
-		# small jerks of the limbs, the first few seconds on the floor
-		if t < _dead_for and ragdoll.active and not ragdoll.is_settled:
-			var bones := ragdoll.bones.values()
-			var picked: Variant = bones.pick_random() if not bones.is_empty() else null
-			if is_instance_valid(picked):
-				var pb := picked as PhysicalBone3D
-				ragdoll.apply_hit(StringName(pb.bone_name), Vector3(randf_range(-1, 1), randf_range(0.2, 1), randf_range(-1, 1)) * 4.0, pb.global_position)
-	# the eyes go out, guttering
-	_eye_level = clampf(1.0 - t / (_dead_for + _sd_len), 0.0, 1.0) * (0.25 if fmod(t, 0.31) < 0.07 else 1.0)
+		# (overhaul) no more movement: the power is gone, only the sparks
+	# the eyes: out for good once the power has failed (a blast death: guttering out)
+	if _sd_t >= 0.0 and _powered:
+		_eye_level = 1.0                    # on his knees: still lit (flickering), until the power goes
+	elif _powered:
+		_eye_level = clampf(1.0 - t / _dead_for, 0.0, 1.0) * (0.25 if fmod(t, 0.31) < 0.07 else 1.0)
+	else:
+		_eye_level = 0.0
+		_flicker_t = 0.0
 	_eyes_update(delta)
 	if ragdoll.active and not _landed:
 		var cb: PhysicalBone3D = ragdoll.bones.get(&"Chest")
