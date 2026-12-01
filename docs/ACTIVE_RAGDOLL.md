@@ -11,7 +11,7 @@ Andrew, 30 Nov 2026: refine the enemies' animation with active ragdolls, going f
 - **B.** In the game for the near enemies: hit reactions, and death taking over from the living body (done).
 - **C.** Staggers and falls: balance drains, catch-steps, knockdowns and the get-up (done).
 - **D.** The throat death and the downed states rebuilt on it, soft instead of rigid (done, 1 Dec).
-- **E.** Tuning and performance limits.
+- **E.** Tuning and performance limits (done, 1 Dec).
 
 ## Phase A (30 Nov): `ClownActive`, test_active, look_active
 
@@ -167,4 +167,61 @@ The whole body on the physics, with muscles. Each joint's 6DOF spring is aimed a
 - In look_getup the camera is often behind a corridor wall: the level's walls, not the scene.
 - The rifle's pick-up is a straight blend from the floor to the hands over 0.4 s, not a hand reaching down for it.
 - A knee shot out on a soldier with the active body off (beyond 14 m) still gets the living floor fight; only the stagger needs the active body.
+
+## 1 Dec (later): bleeding out from the belly and the back, the shotgun face slump, Phase E
+
+Andrew: "if they are shot in the back or abdomen, make it sometimes they also react and bleed out that way too (not always but enough to be noticeable). Even a shotgun blast to the chest can make it happen sometimes ... sometimes, a shotgun blast to the head or face doesn't always force the body back, it should just whip the head back and they should just fall back onto their pelvis and slump back in ragdoll."
+
+### Bleeding out from the belly and the back
+The throat death is now one kind of bleed-out (`Clown.bleed_kind`: `&"throat"`, `&"gut"`, `&"back"`).
+
+- **Which (`Clown._bleed_kind`):** a fatal round into the Spine, Hips or Chest.
+  - **From behind** (the round travelling the way he faces) is `back`, at `back_bleed_chance` 0.35 (0.6 of that for the chest).
+  - **The belly from the front** is `gut`, at `gut_bleed_chance` 0.4.
+  - **The chest from the front:** only a shotgun, at `chest_shotgun_bleed_chance` 0.25 (held like the gut: both hands on it).
+  - **Never:** blasts, stakes, the Maxim, the pinned, the downed, crawlers, the last stand, the machines.
+  - The Rattlejack checks it before his staged deaths; the Zornhauptmann gets it through the base death.
+  - Measured over 30 tries each: belly 40–50%, back 33–47%, chest pistol 0%, chest shotgun 20–27%.
+- **`_begin_bleed`:** the weapon drops; the wound sits where the round went in, on the bone it hit; 6.5–9 s (the throat's plus 1.5 s); the profile is the throat's (stagger, then down).
+  - The living body runs the same throat stage with the wound's own poses: `gut` (both hands over the belly, plain, folded over it, or arched back) and `back_L`/`back_R`.
+- **The hands:**
+  - **Gut:** both are pulled onto the hole.
+  - **Back:** the hand on the hole's side goes round to the small of the back by it.
+    - That arm's muscles go slack and the pull leads. Aiming the arm there through its joints left the hand in front of him every time; with the muscles off, the pull put it on his back.
+    - "Behind" and "his side" are worked out from the wound and that arm's shoulder, not the bodies' own axes: the Rattlejack's are the other way round.
+- **The blood:** no arterial jet. Each heartbeat is a gush (`_gush`): a wet hit down over his hands, drops pattering round him, and the pool under him fed. Between beats the steady run continues.
+- **The voice:** breathing hard, coughing, crying out through the mask (no gurgle).
+- **test_bleed:** two runs each, all passing:
+  - **gut** (WitzSoldat, clown): hands 0.16–0.21 m from the hole;
+  - **back** (WitzSoldat high and low, Rattlejack): a hand 0.13–0.26 m behind the spine's middle, 0.01–0.16 m from the hole;
+  - every case: down (hips 0.12–0.24 m), fighting (hands and feet 4–10 m in 3.5 s), 7–10 gushes and a pool, still at 8–10.5 s, the kill counted once.
+
+### The shotgun face slump
+- A heavy shotgun round into the head (zone Neck, not the throat), at `face_slump_chance` 0.45, dies on `ClownRagdoll.profile_face_slump`. That's the "sit" headshot with the knees going at once:
+  - support gone by 0.8 s, sinking 0.55 m by 0.3 s;
+  - legs off by 0.1 s, the spine slower;
+  - leaning back to −0.38 m;
+  - no drift.
+- **The rest of that blast** (the same `shot_id`) doesn't throw the body. The fatal pellet whips the head (6 N·s flat plus 2.5 N·s up, at the Neck); the others give the head a small flick, and anything else 8% of their push.
+- **Measured** (test_bleed, sandbox, five each):
+  - **slumped:** the hips carried 0.13–0.18 m, onto his backside by 0.35 s, over onto his back 5 of 5, the head thrown back 26–31°, his backside coming down 0.00–0.03 m from where his feet stood;
+  - **thrown (as before, for comparison):** the hips carried up to 0.72 m, the backside 0.10–0.37 m behind the feet.
+
+### Phase E: cost and limits
+**perf_living:** a real level with 10 or 20 riflemen round the player; the wall-clock frame (headless, this machine, median), with the active and living bodies on against off, standing and then all knocked down at once.
+
+| | 10 men, standing | 10 men, down | 20 men, down |
+|---|---|---|---|
+| both off | 2.4–2.7 ms | 2.2–2.6 ms | 4.1 ms |
+| on (before) | 3.2 ms (6 active, 69 µs each) | 4.8 ms (10 living, 266 µs each) | 5.8 ms (20 living, 141 µs each) |
+| on (after) | 3.7 ms (6 active, 71 µs each) | 2.9 ms (10 living, 130 µs each) | 5.2 ms (8 living, 159 µs each) |
+
+- **Changes to the living body:**
+  - The joints' property names are made once (they were built from strings for every set, 135 a frame).
+  - Stiffness and damping are only rewritten when they change by 3% (the aim moves every frame; the strength seldom does).
+  - The floor under him is found five times a second, not every frame.
+  - Beyond 15 m from the camera the muscles are re-aimed every 2nd frame, beyond 30 m every 3rd (the springs keep pulling in between).
+- **At most `ClownLiving.MAX_LIVING` (8)** knocked-down men get the living body at once. The rest get the old scripted floor behaviour. Bleed-outs always get it.
+- **Not changed:** the active upper body (six at most, about 70 µs each), and the knockdown and stumble thresholds.
+- The standing numbers move about ±1 ms from run to run on this machine: treat the sub-millisecond differences as noise.
 

@@ -489,11 +489,21 @@ func hit(info: Dictionary) -> void:
 		_break_arm(limb_side, info.position, dir)
 	if dead:
 		var impulse: Vector3 = dir * float(info.get("impulse", 12.0))
-		if was_dead:
+		if face_slumped and int(info.get("shot_id", -3)) == _slump_shot:
+			# the face slump: the blast whips the head and no more - the rest of the
+			# pellets do not throw the body; it goes down where it stood
+			var flat := Vector3(dir.x, 0, dir.z).normalized()
+			if zone == &"Neck":
+				ragdoll.apply_hit(&"Neck", flat * (6.0 if not was_dead else 1.2) + Vector3.UP * (2.5 if not was_dead else 0.3), info.position)
+			else:
+				ragdoll.apply_hit(bone, impulse * 0.08, info.position)
+			impulse = Vector3.ZERO
+		elif was_dead:
 			impulse *= 0.6              # a corpse soaks up a shot, it does not leap
 		elif zone == &"Neck" and not info.get("heavy", false) and not info.get("crossbow", false):
 			impulse = dir * 27.0 + Vector3.UP * 3.0   # a sharp whip of the head, not a launch
-		ragdoll.apply_hit(bone, impulse, info.position)
+		if impulse != Vector3.ZERO:
+			ragdoll.apply_hit(bone, impulse, info.position)
 	if severed:
 		if zone == &"Neck":
 			knock_off_helmet(dir, info.position)
@@ -559,6 +569,19 @@ func _die(info: Dictionary, zone: StringName) -> void:
 	if _throat_ok(info, zone):
 		_begin_throat(info, zone)
 		return
+	# (1 Dec) a round through the belly or the back - or a shotgun into the chest - can
+	# leave him alive for a while, holding it and bleeding out, like the throat
+	var bk := _bleed_kind(info, zone)
+	if bk != &"":
+		_begin_throat(info, zone, bk)
+		return
+	# (1 Dec) a shotgun in the face: sometimes not thrown back at all - the head snaps
+	# back, the knees go, he drops onto his backside and slumps over backwards
+	if _face_slump_ok(info, zone):
+		info = info.duplicate()
+		info["profile"] = ClownRagdoll.profile_face_slump()
+		_slump_shot = int(info.get("shot_id", -2))
+		face_slumped = true
 	dead = true
 	_end_living_pin()
 	if not pins.is_empty() or info.get("pinned", false):
@@ -589,6 +612,16 @@ var throat_death := false                        ## tests: how this one died
 var throat_spurts := 0
 var throat_interrupted := false
 var force_throat := false                        ## tests: a neck hit counts as the throat wherever it lands
+## (1 Dec) Bled out from the belly or the back: how often a fatal round there does it.
+@export var gut_bleed_chance := 0.4              ## a round into the belly from the front
+@export var back_bleed_chance := 0.35            ## into the back (the spine or the belly from behind; the chest from behind at 0.6 of it)
+@export var chest_shotgun_bleed_chance := 0.25   ## a shotgun blast into the chest
+@export var face_slump_chance := 0.45            ## a shotgun in the face: sits down and slumps back, not thrown
+var force_bleed := &""                           ## tests: this kind whenever it can (&"gut", &"back")
+var force_slump := false                         ## tests
+var bleed_kind := &""                            ## how this one is bleeding out: &"throat", &"gut", &"back"
+var face_slumped := false                        ## tests: died the face slump
+var _slump_shot := -2
 var _thr := {}
 var _fatal_severed := false
 
@@ -624,6 +657,46 @@ func _throat_ok(info: Dictionary, zone: StringName) -> bool:
 	return randf() < throat_death_chance
 
 
+## A gut wound, a round in the back, a shotgun in the chest: sometimes he lives a while.
+func _bleed_kind(info: Dictionary, zone: StringName) -> StringName:
+	if not enable_throat_death or mechanical or skeleton == null:
+		return &""
+	if info.get("blast", false) or info.get("stake", false) or info.has("profile") or pinned or info.get("pinned", false):
+		return &""
+	if _fatal_severed or _head_open or crawling or downed or last_stand or _halved or ragdoll.active:
+		return &""
+	var w := String(info.get("weapon", ""))
+	if w == "Maxim" or not info.has("position"):
+		return &""                              # (a machine gun cuts him down)
+	if not zone in [&"Spine", &"Hips", &"Chest"]:
+		return &""
+	var d: Vector3 = info.get("direction", Vector3.ZERO)
+	var behind := Vector3(d.x, 0, d.z).normalized().dot(Vector3(global_basis.z.x, 0, global_basis.z.z).normalized()) > 0.3
+	var shotgun := w.contains("Shotgun")
+	var kind := &""
+	var chance := 0.0
+	if behind:
+		kind = &"back"
+		chance = back_bleed_chance * (0.6 if zone == &"Chest" else 1.0)
+	elif zone == &"Chest":
+		kind = &"gut"                          # (held the same way: both hands on it)
+		chance = chest_shotgun_bleed_chance if shotgun else 0.0
+	else:
+		kind = &"gut"
+		chance = gut_bleed_chance
+	if force_bleed != &"":
+		return force_bleed if (force_bleed == kind or chance > 0.0) else &""
+	return kind if randf() < chance else &""
+
+
+func _face_slump_ok(info: Dictionary, zone: StringName) -> bool:
+	if zone != &"Neck" or not info.get("heavy", false) or info.get("blast", false) or info.has("profile"):
+		return false
+	if not String(info.get("weapon", "")).contains("Shotgun") or crawling or last_stand or ragdoll.active or pinned:
+		return false
+	return force_slump or randf() < face_slump_chance
+
+
 ## Let go of whatever it was holding.
 func _drop_weapons() -> void:
 	_drop_rifle()
@@ -635,7 +708,11 @@ func _drop_weapons() -> void:
 	has_club = false
 
 
-func _begin_throat(info: Dictionary, zone: StringName) -> void:
+func _begin_throat(info: Dictionary, zone: StringName, kind := &"throat") -> void:
+	if kind != &"throat":
+		_begin_bleed(info, zone, kind)
+		return
+	bleed_kind = &"throat"
 	dead = true
 	throat_death = true
 	bleeding_out = true
@@ -704,6 +781,7 @@ func _begin_throat(info: Dictionary, zone: StringName) -> void:
 	# (Phase D) alive in there: staggering, then fighting on the floor (ClownLiving)
 	if living and ClownLiving.enabled:
 		living.stay_down = true
+		living.wound_kind = &"throat"
 		living.begin(&"throat", Vector3(d.x, 0, d.z), &"Neck")
 	gore.start_bleeding()
 	set_process(true)
@@ -717,7 +795,8 @@ func _throat_process(delta: float) -> void:
 	var t: float = _thr.t
 	var T: float = _thr.T
 	var life := clampf(1.0 - t / T, 0.0, 1.0)
-	var neck_pb: PhysicalBone3D = ragdoll.bones.get(&"Neck")
+	var neck_pb: PhysicalBone3D = ragdoll.bones.get(_thr.get("bone", &"Neck"))   # (the wound's bone)
+	var throat := bleed_kind == &"throat"
 	if neck_pb == null or not is_instance_valid(neck_pb):
 		_end_throat()
 		return
@@ -726,7 +805,10 @@ func _throat_process(delta: float) -> void:
 		_thr.beat -= d
 		if _thr.beat <= 0.0:
 			_thr.beat = 1.0 / (float(_thr.rate) * lerpf(0.55, 1.0, life))
-			_spurt(neck_pb, pow(life, 0.6) * throat_spurt_strength)
+			if throat:
+				_spurt(neck_pb, pow(life, 0.6) * throat_spurt_strength)
+			else:
+				_gush(neck_pb, pow(life, 0.6))
 	# and between the beats it never stops: a steady run of blood from the wound
 	if not throat_interrupted and life > 0.0:
 		_thr.flow = float(_thr.get("flow", 0.0)) - d
@@ -764,21 +846,122 @@ func _throat_process(delta: float) -> void:
 		var out := (neck_pb.global_basis.orthonormalized() * (_thr.dir as Vector3)).normalized()
 		for side: String in ["Left", "Right"]:
 			var s := 1.0 if side == "Left" else -1.0
-			for spec: Array in [["Hand", across * 0.035 * s + out * 0.02, 320.0], ["LowerArm", across * 0.1 * s + out * 0.06 + Vector3.DOWN * 0.12, 160.0]]:
+			var specs: Array = [["Hand", across * 0.035 * s + out * 0.02, 320.0], ["LowerArm", across * 0.1 * s + out * 0.06 + Vector3.DOWN * 0.12, 160.0]]
+			if not throat:
+				# both hands pressed flat over the hole (the back: the one hand round
+				# behind him, the other left to the fight)
+				if bleed_kind == &"back" and side != String(_thr.get("hand", "Right")):
+					continue
+				specs = [["Hand", across * 0.06 * s + out * 0.03, 260.0]]
+			for spec: Array in specs:
 				var pb: PhysicalBone3D = ragdoll.bones.get(StringName(side + String(spec[0])))
 				if pb == null or not is_instance_valid(pb):
 					continue
 				var v: Vector3 = PhysicsServer3D.body_get_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
-				var f: Vector3 = ((wound + (spec[1] as Vector3)) - pb.global_position) * float(spec[2]) - v * 14.0
+				var aim: Vector3 = wound + (spec[1] as Vector3)
+				if bleed_kind == &"back":
+					# the small of the back on his own side: where a hand goes to a hole it
+					# cannot reach (and the arm's muscles aim at the same place)
+					# ("behind" is the way the hole faces out of him; his side is the way to
+					# this arm's shoulder - not the bodies' own axes, which are not the same
+					# way round on every model)
+					var sp: PhysicalBone3D = ragdoll.bones.get(&"Spine")
+					var sh: PhysicalBone3D = ragdoll.bones.get(StringName(side + "UpperArm"))
+					if sp and sh:
+						var back_dir := out
+						var lat := sh.global_position - sp.global_position
+						lat = (lat - back_dir * lat.dot(back_dir)).normalized()
+						aim = sp.global_position + back_dir * 0.13 + lat * 0.12 + Vector3.DOWN * 0.02
+				var f: Vector3 = (aim - pb.global_position) * float(spec[2]) - v * 14.0
 				# a constant force, re-set every frame (so the frame rate does not change it)
 				PhysicsServer3D.body_set_constant_force(pb.get_rid(), (f * pb.mass).limit_length(110.0 * pb.mass) * grip)
 	if not throat_interrupted and life > 0.0:
 		_thr.gurgle -= d
 		if _thr.gurgle <= 0.0:
 			_thr.gurgle = randf_range(1.2, 2.4)
-			SfxSynth.play(get_parent(), "gurgle" if randf() < 0.7 else "choke", neck_pb.global_position, lerpf(-16.0, -3.0, life), randf_range(0.85, 1.05))
+			if throat:
+				SfxSynth.play(get_parent(), "gurgle" if randf() < 0.7 else "choke", neck_pb.global_position, lerpf(-16.0, -3.0, life), randf_range(0.85, 1.05))
+			else:
+				# gasping, coughing, crying out through the mask
+				var snd: String = ["breath", "breath", "cough", "scream"].pick_random() if life > 0.35 else ["breath", "cough"].pick_random()
+				SfxSynth.play(get_parent(), snd, neck_pb.global_position, lerpf(-18.0, -4.0, life), randf_range(0.85, 1.05))
 	if t > T + 1.5 or (throat_interrupted and t > float(_thr.get("stop", t)) + 0.5):
 		_end_throat()
+
+
+## (1 Dec, Andrew: "if they are shot in the back or abdomen, make it sometimes they also
+## react and bleed out that way too") Shot through the belly or the back (or a shotgun
+## into the chest) and not dead yet: the weapon goes, both hands clamp over the hole -
+## the back: one hand round behind him - he folds over it, staggers and goes down, and
+## fights on the floor while it pours out of him. Longer than the throat; no jet - it
+## gushes with the heart, runs between his fingers and pools under him.
+func _begin_bleed(info: Dictionary, zone: StringName, kind: StringName) -> void:
+	bleed_kind = kind
+	dead = true
+	throat_death = true
+	bleeding_out = true
+	throat_interrupted = false
+	throat_spurts = 0
+	_record_death(info, zone)
+	_drop_weapons()
+	var pb: PhysicalBone3D = info.collider as PhysicalBone3D
+	if pb == null or not ragdoll.bones.has(StringName(pb.bone_name)):
+		pb = ragdoll.bones[&"Spine"]
+	var at: Vector3 = info.get("position", pb.global_position)
+	var out_w := at - pb.global_position
+	out_w = out_w.normalized() if out_w.length() > 0.01 else -(info.get("direction", Vector3.FORWARD) as Vector3).normalized()
+	_thr = {
+		t = 0.0, T = randf_range(throat_bleed_seconds.x + 1.5, throat_bleed_seconds.y + 1.5),
+		bone = StringName(pb.bone_name),
+		local = pb.global_transform.affine_inverse() * at,
+		dir = (pb.global_basis.orthonormalized().inverse() * out_w).normalized(),
+		beat = 0.2, writhe = 0.3, gurgle = randf_range(0.3, 0.8), shot = info.get("shot_id", -1),
+		pool_t = 0.6, rate = randf_range(1.2, 1.5), hand = "Right" if randf() < 0.7 else "Left",
+	}
+	# the hand on the hole's side goes round to it (his left: +x in the body's frame)
+	var side_x := (pb.global_basis.orthonormalized().inverse() * (at - pb.global_position)).x
+	if absf(side_x) > 0.025:
+		_thr.hand = "Left" if side_x > 0.0 else "Right"
+	# his own forearms and hands pressed into the hole are not held off it
+	for side: String in ["Left", "Right"]:
+		for part: String in ["Hand", "LowerArm"]:
+			var a: PhysicalBone3D = ragdoll.bones.get(StringName(side + part))
+			for other: StringName in [&"Spine", &"Chest", &"Hips"]:
+				var b: PhysicalBone3D = ragdoll.bones.get(other)
+				if a and b:
+					PhysicsServer3D.body_add_collision_exception(a.get_rid(), b.get_rid())
+					PhysicsServer3D.body_add_collision_exception(b.get_rid(), a.get_rid())
+	var fling := ragdoll.arm_fling
+	ragdoll.arm_fling = 0.0
+	var d: Vector3 = info.get("direction", Vector3.ZERO)
+	ragdoll.start(ClownRagdoll.profile_throat(_thr.T, ragdoll.fall_speed), Vector3(d.x, 0, d.z), velocity * 0.3)
+	ragdoll.arm_fling = fling
+	if living and ClownLiving.enabled:
+		living.stay_down = true
+		living.wound_kind = kind
+		living.wound_hand = String(_thr.hand)
+		living.begin(&"throat", Vector3(d.x, 0, d.z), StringName(pb.bone_name))
+	gore.start_bleeding()
+	set_process(true)
+
+
+## One beat with a hole in the belly or the back: no jet, a gush - it runs out over his
+## hands and down, the drops pattering round him, and the pool under him fed.
+func _gush(pb: PhysicalBone3D, strength: float) -> void:
+	throat_spurts += 1
+	var at := pb.global_transform * (_thr.local as Vector3)
+	var dir := (pb.global_basis.orthonormalized() * (_thr.dir as Vector3)).normalized()
+	Blood.spawn_hit(at, (dir + Vector3.DOWN * 0.6).normalized(), clampf(0.25 + 0.6 * strength, 0.2, 0.9))
+	for i in 3 + int(6.0 * strength):
+		var v := (dir * randf_range(0.3, 1.1) + Vector3(randf_range(-0.25, 0.25), randf_range(-0.2, 0.25), randf_range(-0.25, 0.25))) * (0.5 + 0.5 * strength)
+		Blood.add_droplet(at, v, randf_range(0.05, 0.1))
+	var space := get_world_3d().direct_space_state
+	_thr.pool_t -= 1.0 / float(_thr.rate)
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.2, at + Vector3.DOWN * 1.8, 1)
+	var under := space.intersect_ray(q)
+	if _thr.pool_t <= 0.0 and not under.is_empty() and at.y - (under.position as Vector3).y < 0.45:
+		_thr.pool_t = 0.8
+		Blood.spawn_pool(under.position, under.normal, 0.45 + 0.6 * clampf(float(_thr.t) / float(_thr.T), 0.0, 1.0))
 
 
 ## One beat of the artery: a jet out of the wound (it reaches the walls), a
@@ -819,7 +1002,7 @@ func throat_life_used() -> float:
 
 ## Where the hole in the throat is now (world), while bleeding out.
 func throat_wound_position() -> Vector3:
-	var neck_pb: PhysicalBone3D = ragdoll.bones.get(&"Neck")
+	var neck_pb: PhysicalBone3D = ragdoll.bones.get(_thr.get("bone", &"Neck")) if not _thr.is_empty() else null
 	if neck_pb == null or _thr.is_empty():
 		return Vector3.INF
 	return neck_pb.global_transform * (_thr.local as Vector3)
@@ -1345,7 +1528,7 @@ func _go_down(side: String, dir: Vector3, profile: Dictionary = {}) -> void:
 			ragdoll.weaken(StringName(leg + part), 0.1 if part == "UpperLeg" else 0.0)
 		ragdoll.break_knee(leg, dir)
 	# alive down there: he braces, fights on the floor, and gets himself up (ClownLiving)
-	if living and ClownLiving.enabled:
+	if living and ClownLiving.room():
 		living.writhe_for = _writhe_for
 		living.stay_down = leg_out("Left") and leg_out("Right")
 		living.begin(&"fall", dir, StringName(broken_leg + "LowerLeg") if broken_leg != "" else _last_hit_bone)

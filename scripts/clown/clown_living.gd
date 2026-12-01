@@ -28,6 +28,13 @@ extends Node
 ## and the hands reaching for where they are going.
 
 static var enabled := true      ## (dev, tests) off: the old scripted floor behaviour
+## (Phase E) At most this many knocked down at once get the living body (about 0.13 ms
+## each); past that a man down gets the old scripted floor behaviour. Bleed-outs always do.
+const MAX_LIVING := 8
+static var count := 0
+
+static func room() -> bool:
+	return enabled and count < MAX_LIVING
 var clown: Clown
 var ragdoll: ClownRagdoll
 var skeleton: Skeleton3D
@@ -44,6 +51,8 @@ var wound := &""                ## the bone that was hit (a hand goes there)
 var rises := 0                  ## (tests) how many times he got himself up
 var rise_kind := &""            ## (tests) &"prone" (push-up) or &"sit"
 var max_lift := 0.0             ## (tests) the chest's highest, rising, above the floor
+var wound_kind := &"throat"     ## bleeding out from: &"throat", &"gut" (both hands on the belly), &"back"
+var wound_hand := "Right"       ## (the back) the hand that goes round behind him
 var intents := 0                ## (tests) how many things he tried on the floor
 
 ## Overall strength of the muscles (scales MUSCLE's stiffness).
@@ -68,6 +77,19 @@ var _rise_t := 0.0
 var _floor_y := 0.0
 var _hand_pull := {}            ## side -> [world target, strength] (the hands reaching)
 var _gravity := 9.8
+var _floor_t := 0.0
+## (Phase E) Each joint's last springs as set (a set() through the property path is the
+## cost here: only what changed is written), and the property names, made once.
+var _set_k := {}
+var _set_c := {}
+const _EQ := [&"joint_constraints/x/angular_equilibrium_point", &"joint_constraints/y/angular_equilibrium_point", &"joint_constraints/z/angular_equilibrium_point"]
+const _K := [&"joint_constraints/x/angular_spring_stiffness", &"joint_constraints/y/angular_spring_stiffness", &"joint_constraints/z/angular_spring_stiffness"]
+const _C := [&"joint_constraints/x/angular_spring_damping", &"joint_constraints/y/angular_spring_damping", &"joint_constraints/z/angular_spring_damping"]
+## Far from the camera the muscles are re-aimed every 2nd (beyond 15 m) or 3rd (beyond
+## 30 m) physics frame - the springs keep pulling in between.
+var _beat := 0
+var _slot := randi() % 6
+var _acc := 0.0
 
 
 func setup(c: Clown) -> void:
@@ -106,6 +128,9 @@ func _build_poses() -> void:
 		&"prone_set": _p_prone.bind(false), &"prone_up": _p_prone.bind(true),
 		&"sit": _p_sit.bind(1.0), &"sit_m": _p_sit.bind(-1.0),
 		&"throat": _p_throat.bind(0.0), &"throat_curl": _p_throat.bind(1.0), &"throat_arch": _p_throat.bind(-1.0),
+		&"gut": _p_gut.bind(0.0), &"gut_curl": _p_gut.bind(1.0), &"gut_arch": _p_gut.bind(-1.0),
+		&"back_R": _p_back.bind("Right", 0.0), &"back_R_curl": _p_back.bind("Right", 1.0), &"back_R_arch": _p_back.bind("Right", -1.0),
+		&"back_L": _p_back.bind("Left", 0.0), &"back_L_curl": _p_back.bind("Left", 1.0), &"back_L_arch": _p_back.bind("Left", -1.0),
 		&"step_L": _p_step.bind("Left"), &"step_R": _p_step.bind("Right"),
 	}
 	for key: StringName in defs:
@@ -272,6 +297,38 @@ func _p_throat(bend: float) -> void:
 	clown.reach("Right", nk + cf.basis * Vector3(-0.03, -0.015, 0.02), cf * Vector3(-0.3, -0.25, 0.25))
 
 
+func _p_gut(bend: float) -> void:
+	# both hands pressed over the belly, folded over it (1) or thrown back from it (-1)
+	_trunk(20.0 * bend + 14.0, 10.0 * bend + 4.0, 12.0 * bend + 8.0)
+	_legs(28.0 + 40.0 * maxf(bend, 0.0), 45.0 + 45.0 * maxf(bend, 0.0))
+	_hands(Vector3(0.07, -0.2, 0.17), Vector3(-0.06, -0.22, 0.17), Vector3(0.35, 0.0, 0.1), Vector3(-0.35, 0.0, 0.1))
+
+
+func _p_back(side: String, bend: float) -> void:
+	# a hand round behind him to the hole in his back, arched away from it; the other
+	# hand out (to the floor, to the wall, to anything)
+	var s := 1.0 if side == "Left" else -1.0
+	_trunk(-12.0 + 22.0 * maxf(bend, 0.0) - 10.0 * maxf(-bend, 0.0), -6.0 + 8.0 * maxf(bend, 0.0), -14.0 + 24.0 * maxf(bend, 0.0))
+	_legs(22.0 + 40.0 * maxf(bend, 0.0), 40.0 + 50.0 * maxf(bend, 0.0))
+	# round the flank to the small of the back, the elbow out and back
+	var behind := Vector3(0.12 * s, -0.2, -0.13)
+	var other := Vector3(-0.42 * s, -0.4, 0.2)
+	var pole_b := Vector3(0.5 * s, -0.05, -0.3)
+	var pole_o := Vector3(-0.5 * s, 0.1, 0.1)
+	if side == "Left":
+		_hands(behind, other, pole_b, pole_o)
+	else:
+		_hands(other, behind, pole_o, pole_b)
+
+
+## The wound's own poses (the throat's, the belly's, the back's), plain, hunched or arched.
+func _wp(suffix := "") -> StringName:
+	var base := String(wound_kind)
+	if wound_kind == &"back":
+		base = "back_" + ("L" if wound_hand == "Left" else "R")
+	return StringName(base + suffix)
+
+
 func _p_step(side: String) -> void:
 	# a stagger on his feet: one leg out to catch himself
 	_legs(32.0, 22.0, side)
@@ -291,7 +348,11 @@ func begin(mode_: StringName, dir: Vector3, hit_bone: StringName = &"") -> void:
 	intents = 0
 	max_lift = 0.0
 	_hand_pull.clear()
+	_set_k.clear()
+	_set_c.clear()
+	_floor_t = 0.0
 	active = true
+	count += 1
 	ragdoll.puppet = self
 	for d: Dictionary in ragdoll._order:
 		if d.p == &"":
@@ -306,7 +367,7 @@ func begin(mode_: StringName, dir: Vector3, hit_bone: StringName = &"") -> void:
 			pb.set("joint_constraints/%s/angular_spring_enabled" % ax, true)
 	if mode == &"throat":
 		_enter(&"falling")
-		_set_goal(&"throat", 0.55, -1.0, 0.45)
+		_set_goal(_wp(), 0.55, -1.0, 0.45)
 	else:
 		_enter(&"falling")
 		_choose_brace()
@@ -318,6 +379,7 @@ func stop() -> void:
 	if not active:
 		return
 	active = false
+	count = maxi(count - 1, 0)
 	set_physics_process(false)
 	for side: String in ["Left", "Right"]:
 		var hb: PhysicalBone3D = ragdoll.bones.get(StringName(side + "Hand"))
@@ -327,6 +389,12 @@ func stop() -> void:
 		ragdoll.puppet = null
 	for n: StringName in ragdoll._info:
 		ragdoll._info[n].tone = -1.0           # the ragdoll sets its own springs again
+
+
+func _exit_tree() -> void:
+	if active:
+		active = false
+		count = maxi(count - 1, 0)
 
 
 ## Shot again where he lies: the strength goes out of him for a moment and he jerks.
@@ -399,6 +467,15 @@ var _brace := &""
 func _physics_process(delta: float) -> void:
 	if not active or not ragdoll.active:
 		return
+	var t0 := Time.get_ticks_usec()
+	_physics_step(delta)
+	last_usec = Time.get_ticks_usec() - t0
+
+
+var last_usec := 0              ## (tests) this frame's cost
+
+
+func _physics_step(delta: float) -> void:
 	t += delta
 	age += delta
 	var hips: PhysicalBone3D = ragdoll.bones.get(&"Hips")
@@ -406,7 +483,10 @@ func _physics_process(delta: float) -> void:
 	if hips == null or chest == null:
 		stop()
 		return
-	_floor_y = _floor_under(hips.global_position)
+	_floor_t -= delta
+	if _floor_t <= 0.0:
+		_floor_t = 0.2                     # (five times a second is plenty for the floor)
+		_floor_y = _floor_under(hips.global_position)
 	if mode == &"throat":
 		_throat_stage(delta, hips, chest)
 	else:
@@ -414,7 +494,16 @@ func _physics_process(delta: float) -> void:
 			&"falling": _falling(hips, chest)
 			&"writhe": _writhe(delta, hips, chest)
 			&"rise": _rise(delta, hips, chest)
-	_drive(delta)
+	var every := 1
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam:
+		var d2 := cam.global_position.distance_squared_to(hips.global_position)
+		every = 1 if d2 < 225.0 else (2 if d2 < 900.0 else 3)
+	_beat += 1
+	_acc += delta
+	if (_beat + _slot) % every == 0:
+		_drive(_acc)
+		_acc = 0.0
 	_reach_hands()
 
 
@@ -578,7 +667,7 @@ func _throat_stage(delta: float, hips: PhysicalBone3D, chest: PhysicalBone3D) ->
 			_intent_len = randf_range(0.3, 0.55)
 			intents += 1
 			var step := &"step_L" if randf() < 0.5 else &"step_R"
-			var bend: StringName = [&"throat", &"throat_curl", &"throat_arch"].pick_random()
+			var bend: StringName = [_wp(), _wp("_curl"), _wp("_arch")].pick_random()
 			var legs := lerpf(0.75, 0.3, clampf(age / 2.2, 0.0, 1.0))
 			_set_goal(bend, 0.6, legs, 0.45, step, randf_range(0.3, 0.7))
 		if down and age > 0.8:
@@ -603,24 +692,24 @@ func _throat_stage(delta: float, hips: PhysicalBone3D, chest: PhysicalBone3D) ->
 			var pick := randf()
 			if face_down and pick < 0.35:
 				# heaving up off his face, a knee dragged up under him
-				_set_goal(&"throat_arch", tn + 0.1, legs, arms, StringName("kick_draw_" + sd), 0.8)
+				_set_goal(_wp("_arch"), tn + 0.1, legs, arms, StringName("kick_draw_" + sd), 0.8)
 				for b: StringName in [&"Chest", &"Neck"]:
 					var pb: PhysicalBone3D = ragdoll.bones.get(b)
 					if pb:
 						PhysicsServer3D.body_apply_central_impulse(pb.get_rid(), Vector3.UP * pb.mass * randf_range(1.0, 1.7) * fight)
 			elif pick < 0.3:
-				_set_goal(&"throat_arch", tn, legs, arms, StringName("kick_out_" + sd), 0.8)
+				_set_goal(_wp("_arch"), tn, legs, arms, StringName("kick_out_" + sd), 0.8)
 			elif pick < 0.55:
-				_set_goal(&"throat_curl", tn, legs, arms, StringName("kick_draw_" + sd), 0.9)
+				_set_goal(_wp("_curl"), tn, legs, arms, StringName("kick_draw_" + sd), 0.9)
 			elif pick < 0.8:
-				_set_goal(&"throat", tn, legs, arms, &"side_L" if _intent_side > 0.0 else &"side_R", 0.7)
+				_set_goal(_wp(), tn, legs, arms, &"side_L" if _intent_side > 0.0 else &"side_R", 0.7)
 				var axis := chest.global_basis.y.normalized()
 				for b: StringName in [&"Chest", &"Spine", &"Hips"]:
 					var pb: PhysicalBone3D = ragdoll.bones.get(b)
 					if pb:
 						PhysicsServer3D.body_apply_torque_impulse(pb.get_rid(), axis * _intent_side * pb.mass * randf_range(0.6, 1.1) * fight)
 			else:
-				_set_goal(&"throat", tn, legs, arms, StringName("kick_out_" + sd), 1.0)
+				_set_goal(_wp(), tn, legs, arms, StringName("kick_out_" + sd), 1.0)
 		if life <= 0.0:
 			# gone: the last of it leaves him
 			for n: StringName in _goal_tone:
@@ -641,6 +730,8 @@ func _drive(delta: float) -> void:
 		_cur[n] = Basis(Quaternion(_cur.get(n, _goal[n]) as Basis).slerp(Quaternion(_goal[n] as Basis), k))
 		_tone[n] = lerpf(float(_tone.get(n, 0.5)), float(_goal_tone.get(n, 0.5)), tk)
 		var tone: float = _tone[n]
+		if mode == &"throat" and wound_kind == &"back" and String(n).begins_with(wound_hand) and (String(n).ends_with("Arm") or String(n).ends_with("Hand")):
+			tone = 0.0                         # (the hand reaching round behind him: the pull on it puts it there - an arm aimed there by its joints swung in front)
 		if ragdoll.loose.has(n):
 			tone = 0.0                         # a broken joint: nothing in it
 		# alive: never quite still
@@ -658,12 +749,14 @@ func _drive(delta: float) -> void:
 		var damp: float = float(m[1]) * tone * strength * 0.8 + float(m[2]) * ragdoll.dead_joint_friction
 		if ragdoll.loose.has(n):
 			damp = 0.25
-		var axes := ["x", "y", "z"]
 		for i in 3:
-			var pre: String = "joint_constraints/%s/" % axes[i]
-			pb.set(pre + "angular_equilibrium_point", eq[i])
-			pb.set(pre + "angular_spring_stiffness", stiff)
-			pb.set(pre + "angular_spring_damping", damp)
+			pb.set(_EQ[i], eq[i])
+		if absf(stiff - float(_set_k.get(n, -1.0))) > maxf(stiff, 1.0) * 0.03 or absf(damp - float(_set_c.get(n, -1.0))) > maxf(damp, 0.1) * 0.03:
+			_set_k[n] = stiff
+			_set_c[n] = damp
+			for i in 3:
+				pb.set(_K[i], stiff)
+				pb.set(_C[i], damp)
 
 
 ## A hand reaching for something (a wound): a pull on it, not a teleport.

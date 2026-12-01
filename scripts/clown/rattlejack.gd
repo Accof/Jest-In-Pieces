@@ -284,6 +284,14 @@ func _die(info: Dictionary, zone: StringName) -> void:
 		handover_at = 0.0
 		_begin_throat(info, zone)
 		return
+	# (1 Dec) the belly, the back, a shotgun in the chest: sometimes bled out instead
+	var bk := _bleed_kind(info, zone)
+	if bk != &"":
+		death_kind = "bleed"
+		handed_over = true
+		handover_at = 0.0
+		_begin_throat(info, zone, bk)
+		return
 	var staged: bool = enable_hybrid_deaths and not (info.get("blast", false) or info.get("stake", false) or info.has("profile") \
 		or pinned or not pins.is_empty() or info.get("pinned", false) \
 		or crawling or downed or last_stand or ragdoll.active or _halved or info.get("heavy", false) \

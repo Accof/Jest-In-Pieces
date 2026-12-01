@@ -534,6 +534,24 @@ static func profile_heavy(flat: bool = false) -> Dictionary:
 	}
 
 
+## (1 Dec, Andrew: "a shotgun blast to the head or face doesn't always force the body
+## back, it should just whip the head back and they should just fall back onto their
+## pelvis and slump back") The head goes; the body has no say: the knees fold at once,
+## he drops straight down onto his backside, and the trunk slumps over backwards.
+static func profile_face_slump() -> Dictionary:
+	var p := profile_headshot("sit")
+	p.merge({
+		support = [Vector2(0, 0.9), Vector2(0.1, 0.8), Vector2(0.3, 0.45), Vector2(0.55, 0.25), Vector2(0.8, 0)],
+		sink = [Vector2(0, 0), Vector2(0.08, 0.06), Vector2(0.3, 0.55), Vector2(0.55, 0.78)],
+		legs = [Vector2(0, 0.5), Vector2(0.1, 0.12), Vector2(0.35, 0.03), Vector2(0.8, 0)],
+		spine = [Vector2(0, 0.65), Vector2(0.35, 0.5), Vector2(0.75, 0.22), Vector2(1.2, 0)],
+		lean = [Vector2(0, 0), Vector2(0.35, 0.02), Vector2(0.7, -0.12), Vector2(1.15, -0.38)],
+		arms = [Vector2(0, 0.3), Vector2(0.25, 0.1), Vector2(0.5, 0)],
+		fold = 6.0, drift = 0.0, drift_fwd = 0.0, drift_time = 0.3, even = true,
+	}, true)
+	return p
+
+
 static func profile_blast() -> Dictionary:
 	# Caught by an explosion: no balance at all, the body just goes where it is
 	# thrown, arms flailing for a moment.

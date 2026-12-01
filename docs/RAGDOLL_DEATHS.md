@@ -44,3 +44,9 @@ The chest-shot case slides more than before. Toppling backwards from a full stan
 In this test, riflemen already went back more often than not. Seeing them fall forward in play likely comes from shots from the side or behind, men killed running in a wave (the tumble), and gut shots. Those last two were cut, and the topple now follows the shot.
 
 `look_rifle_death` takes `--side --head --held` to film the old ragdoll beside the new.
+
+## 1 Dec 2026: the shotgun face slump, and bleeding out from the belly and the back
+- A shotgun in the face sometimes (`Clown.face_slump_chance` 0.45) whips the head back and drops him onto his backside where he stood, slumping over backwards (`ClownRagdoll.profile_face_slump`). The rest of that blast doesn't throw the body.
+- A fatal round in the belly or the back, or a shotgun in the chest, sometimes becomes a bleed-out like the throat's: hands on the wound, staggering, fighting on the floor, gushing and pooling.
+- Details and measurements: docs/ACTIVE_RAGDOLL.md.
+
