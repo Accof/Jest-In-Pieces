@@ -83,6 +83,21 @@ const BODIES := {
 			&"Hips": 1.2, &"Spine": 1.2, &"Chest": 1.2, &"Neck": 1.12, &"Foot": 1.15},
 		soldier = true,
 	},
+	# Der Eisenkasper, the Iron Jester (1 Dec 2026): a war automaton, rigged rigidly
+	# and segmented from the Tripo model by tools/build_eisenkasper.py
+	# (eisenkasper.json), 2.05 m. His Stahlhelm is riveted on (no helmet to shoot
+	# off). The model keeps its own PBR maps; its gibs take the body's material.
+	# `eyes` are lit in code; `muzzles` (rest space) are where both guns fire from.
+	"eisenkasper": {
+		model = "res://art/eisenkasper/eisenkasper.glb", gibs = "res://art/eisenkasper/eisenkasper_gibs.glb",
+		rest_min = Vector3(-0.93147, -0.00500, -0.37052), rest_size = Vector3(1.86851, 2.06500, 0.74526),
+		shapes = {&"UpperLeg": 1.25, &"LowerLeg": 1.15, &"UpperArm": 1.25, &"LowerArm": 1.3,
+			&"Hips": 1.2, &"Spine": 1.15, &"Chest": 1.2, &"Neck": 1.12, &"Foot": 1.2},
+		eyes = [[0.05256, 1.85140, 0.18217], [-0.04616, 1.84465, 0.18395]],
+		muzzles = {Left = [0.90900, 0.82863, 0.27324], Right = [-0.91146, 0.84505, 0.32368]},
+		pbr = true,
+		share_material = true,
+	},
 	# Der Zornhauptmann (tools/build_zornhauptmann.py, zornhauptmann.json): the
 	# officer, his Pickelhaube cut off the Tripo model on its brim line
 	"zornhauptmann": {

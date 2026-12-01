@@ -1,0 +1,54 @@
+{
+ "segments": [
+  "Pelvis",
+  "Torso",
+  "Head",
+  "LeftUpperArm",
+  "LeftLowerArm",
+  "LeftHand",
+  "LeftUpperLeg",
+  "LeftLowerLeg",
+  "LeftFoot",
+  "RightUpperArm",
+  "RightLowerArm",
+  "RightHand",
+  "RightUpperLeg",
+  "RightLowerLeg",
+  "RightFoot"
+ ],
+ "rest_bbox_min": [
+  -0.9314724802970886,
+  -0.004999999888241291,
+  -0.37052175402641296
+ ],
+ "rest_bbox_size": [
+  1.8685078620910645,
+  2.065000057220459,
+  0.7452613711357117
+ ],
+ "eyes": [
+  [
+   0.05256348103284836,
+   1.8514031171798706,
+   0.18216639757156372
+  ],
+  [
+   -0.04616120830178261,
+   1.8446487188339233,
+   0.18395212292671204
+  ]
+ ],
+ "muzzles": {
+  "Left": [
+   0.9089996218681335,
+   0.8286307454109192,
+   0.27323636412620544
+  ],
+  "Right": [
+   -0.9114565253257751,
+   0.8450453877449036,
+   0.3236841857433319
+  ]
+ },
+ "note": "Godot axes. Same skeleton names and segment ids as the clown. Built by tools/build_eisenkasper.py."
+}
