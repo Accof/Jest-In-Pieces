@@ -84,7 +84,6 @@ extends Clown
 ## head spinning) before it drops in a heap.
 @export var malfunction_seconds := Vector2(1.6, 2.2)
 ## Forces one death for the tests ("" = pick as usual).
-var force_death := ""
 var force_topple := ""
 ## Smoke and intermittent arcing from its wounds go on this long after death.
 @export var smoke_seconds := 60.0
@@ -102,7 +101,7 @@ var hesitations := 0             # times the escapement caught (tests)
 var test_intent := 0.0           # without a brain: how fast it wants to walk (tests)
 var test_dir := Vector3.ZERO     # without a brain: which way it wants to walk (tests)
 var turning := false             # stopped, turning on the spot (tests)
-var dying := ""                  # "head", "short", "collapse" or "malfunction" until it falls (tests)
+## (dying: declared in Clown now)                  # "head", "short", "collapse" or "malfunction" until it falls (tests)
 var topple_dir := Vector3.ZERO   # "short": which way it goes over (world, flat) (tests)
 var smoking: Array = []          # smoke emitters on its wounds (tests)
 
@@ -326,7 +325,7 @@ func _process(delta: float) -> void:
 		_atk_marks.clear()
 	for side: String in broken_arms:
 		dangle_arm(side, walk_amount)
-	_head(d)
+	_klapper_head(d)
 	_twitch_update(d)
 	_idle(d, attacking)
 	_eyes_update(d)
@@ -620,7 +619,7 @@ static func _lerp_pose(a: Array, b: Array, w: float) -> Array:
 
 ## The head holds unnaturally still, then snaps part of the way toward what
 ## it wants to look at, pauses, and snaps the rest; now and then at a tilt.
-func _head(d: float) -> void:
+func _klapper_head(d: float) -> void:
 	if notice >= 2:
 		# fixed on you: the body turns beneath a head that does not move
 		var lock := clampf(_player_angle(), -deg_to_rad(notice_neck), deg_to_rad(notice_neck))

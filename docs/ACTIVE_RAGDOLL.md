@@ -225,3 +225,56 @@ The throat death is now one kind of bleed-out (`Clown.bleed_kind`: `&"throat"`, 
 - **Not changed:** the active upper body (six at most, about 70 µs each), and the knockdown and stumble thresholds.
 - The standing numbers move about ±1 ms from run to run on this machine: treat the sub-millisecond differences as noise.
 
+## 1 Dec (afternoon): the Rattlejack's scripted deaths for everyone, the slump redone, bleed-outs from any gun, grenade launches
+
+Andrew: "the shotgun to the face isn't really landing the way i had hoped. I like how the rattle jack mixes his scripted fall with the active ragdoll. I'd like that to apply SOMETIMES to the other enemies. Also I think all the bleed out animations should be able to happen for any weapon (not just the shotgun) ... I'd rather they were thrown up in the air vertically and tumbling in air ragdoll at times when killed by grenade."
+
+### Scripted deaths moved into the base clown
+- The Rattlejack's staged-death machinery now lives in `Clown`, so every enemy has it (about 750 lines moved down from rattlejack.gd):
+  - the balance (an inverted pendulum about the planted feet, its controller weakening);
+  - corrective and stagger steps; two-bone leg IK; the head on a spring;
+  - the grip letting go; wall guarding; the collapse;
+  - the hand-over to the ragdoll from the same pose with every bone's speed.
+- **What stays in the Rattlejack:** the Lewis gun, his own death choice, and the firing during the death rattle (the base `_rattle_fire` is an empty hook he overrides). The Zornhauptmann's overrides are unchanged.
+- **Clash avoided with the Klappersoldat:** it now uses the base's `dying` and `force_death`, and its `_head` function is `_klapper_head`. The base's head-spring state is `_hd` / `_hd_v`. A base `_staged` flag marks a staged death, so the Klappersoldat's own `dying` never runs the base machinery.
+- **Plain enemies** (`Clown._staged_kind`): at `staged_death_chance` 0.35 a fatal round (not heavy, a blast, a stake, the pinned, the downed, a broken leg, a dismembering hit, the machines) gives:
+  - **headshot** (the head snaps back, he stands swaying and correcting, then the knees go);
+  - **stagger** (a body shot drives him back two or three steps, then down).
+  - The Rattlejack sets 0 and keeps choosing his own.
+- **Measured** (test_staged, sandbox):
+  - 9 of 29 WitzSoldaten and 10 of 30 clowns died staged;
+  - forced headshot deaths handed over at 2.0–2.1 s, staggers at 0.95–0.98 s;
+  - the pose jumped 0.000 m at the hand-over; the planted feet held within 0.045 m; each counted once.
+
+### The face slump, redone as a staged death
+- The ragdoll-only slump (one profile) didn't land.
+- Now a shotgun in the face (`face_slump_chance` 0.45) is staged kind `slump`, for the Rattlejack too:
+  - the head is thrown back hard (1.7× the headshot recoil) and the chest after it;
+  - the helmet flies and the gun is out of his hands at 0.04 s;
+  - the knees start folding at 0.06 s, down into a squat over his planted feet (0.58 m in 0.34–0.42 s).
+- Then the ragdoll takes him back off his feet onto his backside and over (`_profile_slump_back`: no support, a little life in the legs and back, leaning back).
+- Measured: handed over at 0.43 s from the same pose, feet within 0.036 m.
+
+### Bleed-outs from any gun
+- The Maxim is no longer excluded, and a round into the chest from the front bleeds out at `chest_bleed_chance` 0.25 from any gun (it was the shotgun only).
+- Blasts and stakes still have their own deaths.
+- The throat already happened with any gun.
+
+### Grenade launches (`Clown._launch_body`)
+- Killed by a blast close enough (strength over about 0.2, nothing in between), at `blast_launch_chance` 0.55, the body goes up in one piece. Further out, or otherwise, the old flinging.
+  - Every bone gets the same lift (4.8–6.6 m/s up, 0.6–2.2 m/s away), plus what one shared spin gives it about the body's middle: 4.5–8 rad/s about the axis across the throw, so mostly head over heels, a little sideways.
+  - The ragdoll goes airborne (plain gravity, a little bounce, the landing watched), with the speed cap lifted for 2.2 s.
+- Before, each bone was thrown its own random way, so the body flailed apart instead of flying as one.
+- **Measured** (test_staged, a grenade 1 m in front, five each): the hips went from 0.90 m to 2.6–3.2 m up; the chest turned over 354–584° in the air; head to foot never more than 1.81 m (in one piece).
+
+### Also
+- The hand that goes round to a hole in the back is the one whose shoulder is nearer the hole. The spine body's own x axis picked the wrong hand on the Rattlejack, whose bodies are turned round.
+- A test forcing a death (`force_death`) gets that death: no bleed-out in its place. test_rattlejack switches bleed-outs off where it forces his deaths, since a chest round can bleed out now.
+- **Renders** (test_staged `render staged launch`, sandbox camera):
+  - the slump: the helmet flies, the head goes back, he squats straight down, then sits and goes over backwards;
+  - the launch: straight up, upside down at the top, down in a heap.
+- **Failing before today's changes, unchanged** (checked against the morning's code):
+  - test_rattlejack: the headshot deaths' planted feet drift 0.04–0.07 m (the check wants less), and some hand-overs move a bone 0.4–0.8 m.
+  - test_zornhauptmann: every slash's wind-up measures 0.00 m (thrusts pass). Forced slashes pass with the active body on and fail with it off, so it looks like how the test samples the swing, not the swing.
+  - test_klapper: "still has meat and bone inside".
+

@@ -193,6 +193,7 @@ func _one(room: Node3D, kind: String, at: Vector3, zone: StringName, wall_behind
 	var deaths := [0]
 	r.died.connect(func(_c: Clown) -> void: deaths[0] += 1)
 	r.force_death = kind
+	r.enable_throat_death = false          # (1 Dec: a chest round can bleed out now; this is the staged deaths)
 	r.aim_amount = 1.0
 	r.health = 20.0
 	var front := r.global_basis.z
@@ -434,6 +435,7 @@ func _deaths(args: Array) -> void:
 		await get_tree().physics_frame
 	var chest: PhysicalBone3D = r.ragdoll.bones[&"Chest"]
 	r.health = 5.0
+	r.enable_throat_death = false            # (1 Dec: a shotgun in the chest may bleed out now; this is the heavy fallback)
 	r.hit({collider = chest, position = chest.global_position, direction = Vector3(0, 0, -1), damage = 90.0, impulse = 20.0, heavy = true, can_dismember = true, shot_id = 5, weapon = "Shotgun", dist = 2.0})
 	_check(r.dead and r.ragdoll.active and r.dying == "" and r.death_kind == "ragdoll", "a heavy blast goes straight to ragdoll")
 	r.queue_free()
@@ -492,6 +494,7 @@ func _walls(args: Array) -> void:
 					for i in 10:
 						await get_tree().physics_frame
 					r.force_death = kind
+					r.enable_throat_death = false
 					if toward:
 						r.force_fall = dl
 					r.health = 1.0
