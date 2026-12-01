@@ -553,7 +553,9 @@ func _gore() -> void:
 	# an arm blown off
 	var arm: PhysicalBone3D = k.ragdoll.bones[&"LeftLowerArm"]
 	k.health = k.max_health
+	Clown.force_dismember = 1        # (1 Dec: limbs come off by chance now; this checks what happens when one does)
 	k.hit({collider = arm, position = arm.global_position, direction = Vector3(1, 0, -0.3).normalized(), damage = 90.0, impulse = 10.0, can_dismember = true, shot_id = 77})
+	Clown.force_dismember = 0
 	await get_tree().physics_frame
 	var gibs := room.find_children("*", "Gib", true, false)
 	var mech_gib := false

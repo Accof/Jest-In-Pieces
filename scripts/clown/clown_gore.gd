@@ -6,6 +6,8 @@ const BODY_SHADER := preload("res://shaders/clown_body.gdshader")
 const MAX_WOUNDS := 16
 const LAYER_WORLD := 1
 const LAYER_GIBS := 1 << 3
+## The fastest a severed part is thrown (m/s).
+const MAX_GIB_SPEED := 11.0
 
 ## Segment ids match clown_segments.json and the mesh's UV2 channel.
 const SEGMENTS := [&"Pelvis", &"Torso", &"Head", &"LeftUpperArm", &"LeftLowerArm", &"LeftHand", &"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot",
@@ -259,7 +261,7 @@ func _throw_chunks(pos: Vector3, dir: Vector3, count: int, skull: bool) -> void:
 	for i in count:
 		var bone_bit := skull and i < 2
 		var r := _rng.randf_range(0.022, 0.045)
-		var g := GoreBit.make(_chunk_mesh(bone_bit), r, 0.12)
+		var g := GoreBit.make(Flesh.chunk(bone_bit, _rng.randi()) if not procedural_innards else _chunk_mesh(bone_bit), r, 0.12)
 		clown.get_parent().add_child(g)
 		g.global_position = pos + dir * 0.12 + Vector3(_rng.randf_range(-0.05, 0.05), _rng.randf_range(-0.05, 0.05), _rng.randf_range(-0.05, 0.05))
 		g.scale = Vector3.ONE * (r / 0.03)
@@ -704,12 +706,37 @@ func cut_waist(impulse: Vector3) -> void:
 		_mech_gib(gib, s)
 		clown.get_parent().add_child(gib)
 		gib.global_transform = xf
+		if _torn():
+			_tear_gib(gib, src, false, false)
+			if s == &"Pelvis":
+				var rim := Flesh.open_rim(src.mesh)
+				if not rim.is_empty():
+					var mi := MeshInstance3D.new()
+					mi.mesh = Flesh.torn_end(rim.centre, rim.normal, rim.ring, _rng.randi(), true, false, true, Vector3.FORWARD)
+					mi.layers = 2
+					gib.add_child(mi)
 		part_severed.emit(s, gib)
-		# thrown with the blast, each piece its own way, tumbling but not spinning wildly
-		var scatter := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0.2, 1.0), _rng.randf_range(-1, 1)) * speed * 0.3
-		gib.linear_velocity = away * speed * _rng.randf_range(0.5, 0.9) + scatter
-		gib.angular_velocity = Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * _rng.randf_range(2.0, 6.0)
 		spawned.append(gib)
+	# (1 Dec) the legs go as one lower body, hanging together at the hips, knees
+	# and ankles, not as seven pieces each flying its own way
+	if not clown.mechanical:
+		for s: StringName in parts:
+			if s == &"Pelvis":
+				continue
+			var i := parts.find(s)
+			var up: StringName = &"Pelvis" if String(s).ends_with("UpperLeg") else parts[i - 1]
+			_hang_on(spawned[parts.find(up)], spawned[i])
+	var throw := away * speed * _rng.randf_range(0.55, 0.85) + Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0.2, 1.0), _rng.randf_range(-1, 1)) * speed * 0.15
+	var spin := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * _rng.randf_range(1.5, 3.5)
+	for gib: Gib in spawned:
+		if clown.mechanical:
+			# thrown with the blast, each piece its own way, tumbling but not spinning wildly
+			var scatter := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0.2, 1.0), _rng.randf_range(-1, 1)) * speed * 0.3
+			gib.linear_velocity = away * speed * _rng.randf_range(0.5, 0.9) + scatter
+			gib.angular_velocity = Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * _rng.randf_range(2.0, 6.0)
+		else:
+			gib.linear_velocity = throw + spin.cross(gib.global_position - (spawned[0] as Gib).global_position)
+			gib.angular_velocity = spin
 	gib_scene.free()
 	_no_self_collide(spawned)
 	for s: StringName in parts:
@@ -890,17 +917,31 @@ func sever(bone: StringName, impulse: Vector3) -> void:
 		_mech_gib(gib, s)
 		clown.get_parent().add_child(gib)
 		gib.global_transform = xf
-		if i == 0:
+		if _torn():
+			# (1 Dec) torn ends instead of the flat caps: where it was torn from (the
+			# top of the cut), and below, wherever the part under it is already gone
+			var below_gone := i + 1 >= parts.size() or (hidden_mask >> SEGMENTS.find(parts[i + 1])) & 1 == 1
+			_tear_gib(gib, src, i == 0, below_gone and i + 1 < parts.size())
+		elif i == 0:
 			_gib_bone(gib, s, src)
+		if not spawned.is_empty():
+			_hang_on(spawned[spawned.size() - 1], gib)
 		part_severed.emit(s, gib)
+		var v0 := Vector3.ZERO
 		if pb and clown.ragdoll.active:
-			gib.linear_velocity = PhysicsServer3D.body_get_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
-		gib.apply_central_impulse(impulse * (0.35 if i == 0 else 0.12) + Vector3.UP * gib.mass * _rng.randf_range(0.5, 1.6))
+			v0 = PhysicsServer3D.body_get_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+		var v := v0 + (impulse * (0.35 if i == 0 else 0.12) + Vector3.UP * gib.mass * _rng.randf_range(0.5, 1.6)) / maxf(gib.mass, 0.1)
+		# (1 Dec) a hand on its own is light: a blast's push sent it off at 25 m/s,
+		# out of the room. Nothing torn off a body flies faster than this.
+		gib.linear_velocity = v.limit_length(MAX_GIB_SPEED)
 		gib.apply_torque_impulse(Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * gib.mass * 0.12)
 		removed.append(bone_name)
 		spawned.append(gib)
 	if not removed.is_empty():
-		_stump_bone(parts[0], gib_scene)
+		if _torn():
+			_torn_stump(parts[0], gib_scene)
+		else:
+			_stump_bone(parts[0], gib_scene)
 	gib_scene.free()
 	_no_self_collide(spawned)
 	clown.ragdoll.remove_bones(removed)
@@ -918,6 +959,102 @@ func sever(bone: StringName, impulse: Vector3) -> void:
 	if ppb:
 		_bleeds.append({bone = parent_bone, local = ppb.global_transform.affine_inverse() * stump_pos, amount = 1.5, still = 0.0, pooled = false, drip = 0.0})
 		set_physics_process(true)
+
+
+## Torn flesh (Flesh) on what comes off, not the flat caps: every body but a
+## clockwork one, and not with the old procedural insides.
+func _torn() -> bool:
+	return not clown.mechanical and not procedural_innards
+
+
+## A torn end on `gib` over the cut `centre`/`normal`/`ring` (gib space).
+func _add_torn(gib: Node3D, centre: Vector3, normal: Vector3, ring: Array, bone_out: bool) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Flesh.torn_end(centre, normal, ring, _rng.randi(), bone_out)
+	mi.layers = 2
+	gib.add_child(mi)
+
+
+## Dress a severed part: its flat caps go; a torn end where it was torn from
+## (`top`) and at its far end if the part below it was already gone (`below`).
+## Where it still hangs on the next piece the joint hides the cut.
+func _tear_gib(gib: Gib, src: MeshInstance3D, top: bool, below: bool) -> void:
+	var mi := gib.get_child(0) as MeshInstance3D
+	Flesh.dress_caps(mi, true)
+	var faces := Flesh.cut_faces(src.mesh)
+	if faces.is_empty():
+		return
+	var own := Flesh.nearest(faces, Vector3.ZERO)
+	if top:
+		var end := MeshInstance3D.new()
+		end.mesh = Flesh.torn_end(own.centre, own.normal, own.ring, _rng.randi(), true, src.name == "Gib_Head")
+		end.layers = 2
+		gib.add_child(end)
+	if below:
+		for f: Dictionary in faces:
+			if f != own:
+				_add_torn(gib, f.centre, f.normal, f.ring, true)
+
+
+## The torn end left on the body where `seg` came off: the gib's own cut turned
+## round, on the bone above, in the body's rest space. The baked flat face is
+## hidden under it.
+func _torn_stump(seg: StringName, gib_scene: Node) -> void:
+	var src := gib_scene.get_node_or_null("Gib_" + String(seg)) as MeshInstance3D
+	if src == null:
+		return
+	var faces := Flesh.cut_faces(src.mesh)
+	if faces.is_empty():
+		return
+	var own := Flesh.nearest(faces, Vector3.ZERO)
+	var ring: Array = []
+	for p: Vector3 in own.ring:
+		ring.append(p + src.position)
+	var skel := clown.skeleton
+	var parent := _stump_parent(seg)
+	var att := BoneAttachment3D.new()
+	att.bone_name = parent
+	skel.add_child(att)
+	var holder := Node3D.new()
+	att.add_child(holder)
+	holder.transform = skel.get_bone_global_rest(skel.find_bone(parent)).affine_inverse()
+	var mi := MeshInstance3D.new()
+	# the broken bone is the torn end's own (on the neck, the spine)
+	var neck_bones := false
+	mi.mesh = Flesh.torn_end((own.centre as Vector3) + src.position, -(own.normal as Vector3), ring, _rng.randi(), not neck_bones, seg == &"Head")
+	mi.layers = 2
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(mi)
+	cap_mask |= 1 << SEGMENTS.find(seg)
+	if neck_bones:
+		_neck_stump()
+
+
+## Hang `lower` on `upper` at its joint (its origin), so a limb torn off whole
+## stays one limb and flops, rather than coming apart at the elbow and wrist.
+func _hang_on(upper: RigidBody3D, lower: RigidBody3D) -> void:
+	if clown.mechanical:
+		return
+	var at := lower.global_position
+	var x := (at - upper.global_position)
+	if x.length() < 0.01:
+		x = lower.global_basis.y
+	x = x.normalized()
+	var y := x.cross(Vector3.UP)
+	if y.length() < 0.1:
+		y = x.cross(Vector3.RIGHT)
+	y = y.normalized()
+	# a 6-DOF joint with its angles limited (a cone-twist joint here shook itself
+	# apart and flung the parts tens of metres): bends and twists, never comes apart
+	var j := Generic6DOFJoint3D.new()
+	for ax in ["x", "y", "z"]:
+		var lim := deg_to_rad(25.0) if ax == "x" else deg_to_rad(65.0)
+		j.call("set_param_" + ax, Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT, -lim)
+		j.call("set_param_" + ax, Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT, lim)
+	lower.add_child(j)
+	j.global_transform = Transform3D(Basis(x, y, x.cross(y)), at)
+	j.node_a = j.get_path_to(upper)
+	j.node_b = j.get_path_to(lower)
 
 
 ## Pieces cut from the same body start out overlapping at the joints; left to

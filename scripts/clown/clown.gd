@@ -169,7 +169,7 @@ var spec: Dictionary
 ## Close to a blast (but not on top of it): the chance it is torn in half at
 ## the waist, and of those, the share that live a while and crawl. The rest
 ## are dead: the legs go one way, the top half the other.
-@export var halve_chance := 0.4
+@export var halve_chance := 0.08
 @export var crawl_share := 0.5
 ## A clockwork body (the Klappersoldat): oil instead of blood, gears instead
 ## of guts. Set before it enters the tree.
@@ -407,7 +407,7 @@ func hit(info: Dictionary) -> void:
 				_shot_blasted[&"through"] = true
 				gore.punch_through(bone, info.position, dir, punch_radius)
 		elif zone == &"Neck":
-			if total >= dismember_damage and gore.can_sever(bone) and (_head_open or randf() < 0.5) and not _shot_blasted.has(&"off"):
+			if total >= dismember_damage and gore.can_sever(bone) and not _shot_blasted.has(&"off") and _off_roll(&"Head", (head_off_chance * 3.0 if _head_open else head_off_chance), info):
 				severed = true
 			elif total >= blast_damage * 0.6 and not _shot_blasted.has(seg):
 				# Part of the skull goes instead of the whole head.
@@ -419,11 +419,13 @@ func hit(info: Dictionary) -> void:
 		elif gore.can_sever(bone) and total >= dismember_damage:
 			var leg := zone in [&"UpperLeg", &"LowerLeg"]
 			if not leg:
-				severed = true
+				# (1 Dec, Andrew: dismemberment should be rare) usually the arm is
+				# shredded and broken and stays on (the arm-break below)
+				severed = _off_roll(seg, arm_off_chance, info)
 			elif not _shot_blasted.has(&"leg"):
 				# decided once per blast: usually the bone goes and the leg stays on
 				_shot_blasted[&"leg"] = true
-				if randf() < leg_off_chance:
+				if randf() < leg_off_chance * _off_scale(info):
 					severed = true
 				elif not leg_out("Left" if String(bone).begins_with("Left") else "Right"):
 					break_leg = true
@@ -1241,7 +1243,32 @@ func _wear(zone: StringName, bone: StringName, at: Vector3, dir: Vector3, raw: f
 ## One round this strong landing this close to a knee breaks the leg.
 @export var knee_damage := 28.0
 ## Chance a shotgun blast that would take a leg off does so; otherwise it breaks it.
-@export var leg_off_chance := 0.25
+@export var leg_off_chance := 0.12
+## (1 Dec, Andrew: limbs and heads coming off should be rare) the chance a shot
+## that does enough to an arm or the head in one go takes it off. A shotgun at
+## close range is likelier to; a single heavy round (the Maxim) far less.
+@export var arm_off_chance := 0.16
+@export var head_off_chance := 0.1
+## Every shot rolls like this (testing): always / never take the part off.
+static var force_dismember := 0       # 1 always, -1 never, 0 by chance
+
+
+func _off_scale(info: Dictionary) -> float:
+	var wname := String(info.get("weapon", ""))
+	if not wname.contains("Shotgun"):
+		return 0.25
+	return 1.5 if float(info.get("dist", 99.0)) < punch_range else 1.0
+
+
+## Once per shot and part: does this one come off?
+func _off_roll(seg: StringName, chance: float, info: Dictionary) -> bool:
+	var key := StringName("off_" + String(seg))
+	if not _shot_blasted.has(key):
+		var yes := randf() < chance * _off_scale(info)
+		if force_dismember != 0:
+			yes = force_dismember > 0
+		_shot_blasted[key] = yes
+	return _shot_blasted[key]
 ## A shotgun inside this range (m) that puts at least `punch_damage` into the
 ## chest or belly in one blast punches a hole clean through (radius in m).
 @export var punch_range := 3.0
@@ -2005,13 +2032,17 @@ func _blast_gore(center: Vector3, dir: Vector3, s: float) -> Array:
 		gore.blast(&"Neck", near.call(&"Neck"), dir, clampf(0.05 + s * 0.035, 0.055, 0.085))
 	elif has_helmet and randf() < s:
 		knock_off_helmet(dir, _bone_world(&"Neck"))
+	# (1 Dec, Andrew: rare) most bodies caught close keep their limbs, burnt,
+	# broken and torn open; now and then one or two come off
 	var count := 0
-	if s > 0.8:
-		count = randi_range(1, 3)
-	elif s > 0.6:
-		count = randi_range(0, 2)
-	elif s > 0.4 and randf() < 0.3:
+	if s > 0.8 and randf() < 0.35:
+		count = 2 if randf() < 0.25 else 1
+	elif s > 0.6 and randf() < 0.14:
 		count = 1
+	if force_dismember > 0:
+		count = 2 if s > 0.6 else (1 if s > 0.4 else 0)
+	elif force_dismember < 0:
+		count = 0
 	var limbs := BLAST_LIMBS.duplicate()
 	limbs.shuffle()
 	var out: Array = []
@@ -2026,7 +2057,7 @@ func _blast_gore(center: Vector3, dir: Vector3, s: float) -> Array:
 				clash = true
 		if not clash and gore.can_sever(limb):
 			out.append(limb)
-	if s > 0.88 and not _head_open and randf() < 0.2 and gore.can_sever(&"Neck"):
+	if s > 0.88 and not _head_open and randf() < (1.0 if force_dismember > 0 else 0.07 if force_dismember == 0 else 0.0) and gore.can_sever(&"Neck"):
 		out.append(&"Neck")
 	return out
 
