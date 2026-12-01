@@ -65,17 +65,20 @@ const BODIES := {
 			&"Hips": 1.2, &"Spine": 1.15, &"Chest": 1.15, &"Neck": 1.12, &"Foot": 1.15},
 		eyes = [Vector3(0.04738, 1.74246, 0.1074), Vector3(-0.04738, 1.74246, 0.1074)],
 	},
-	# The Rattlejack: British machine gunner, rigged and segmented from the
-	# Tripo model by tools/build_rattlejack.py (rattlejack.json), the Brodie
-	# helmet cut off the head into its own mesh.
+	# The Rattlejack: the machine gunner, German since 1 Dec (a greatcoat to the
+	# shins, a Stahlhelm, a painted clown grin), rigged and segmented from the
+	# Tripo model by tools/build_rattlejack_german.py (rattlejack.json) on the
+	# WitzSoldat's skeleton, the helmet cut off the head into its own mesh. It
+	# keeps the model's PBR maps; its gibs and helmet carry none and take the
+	# body's material. (The British model was tools/build_rattlejack.py.)
 	"rattlejack": {
 		model = "res://art/rattlejack/rattlejack.glb", gibs = "res://art/rattlejack/rattlejack_gibs.glb",
-		rest_min = Vector3(-0.94802, -0.00508, -0.24266), rest_size = Vector3(1.90023, 1.89008, 0.48997),
+		rest_min = Vector3(-0.89498, -0.005, -0.26082), rest_size = Vector3(1.79886, 1.86955, 0.53662),
 		helmet = "res://art/rattlejack/rattlejack_helmet.glb",
+		helmet_center = Vector3(0.00062, 1.78142, 0.03981), helmet_size = Vector3(0.32005, 0.25715, 0.35898),
 		muddy = true,
-		surface = Vector2(0.93, 0.22),            # wool serge and webbing: roughness, specular
-		helmet_roughness = 0.72,
-		helmet_center = Vector3(-0.00046, 1.80501, 0.04647), helmet_size = Vector3(0.312, 0.210, 0.325),
+		pbr = true,
+		share_material = true,
 		shapes = {&"UpperLeg": 1.3, &"LowerLeg": 1.12, &"UpperArm": 1.25, &"LowerArm": 1.05,
 			&"Hips": 1.2, &"Spine": 1.2, &"Chest": 1.2, &"Neck": 1.12, &"Foot": 1.15},
 		soldier = true,

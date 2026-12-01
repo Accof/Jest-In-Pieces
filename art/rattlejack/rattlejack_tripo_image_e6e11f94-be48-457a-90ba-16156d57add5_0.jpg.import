@@ -2,25 +2,24 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://r77y7sy2f45y"
-path.bptc="res://.godot/imported/rattlejack_rattlejack-separated-helmet_basecolor.jpg-f4f03cf444b7fe6fd12df00f7d90ff2d.bptc.ctex"
+uid="uid://b4fnl7r8w51v1"
+path="res://.godot/imported/rattlejack_tripo_image_e6e11f94-be48-457a-90ba-16156d57add5_0.jpg-c4231dc1c9faa2c66b3b5994c3f97fec.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "17ea153330a582b356fa431fa20ef0de"
+"md5": "428898cd40575fab7efc0575f183265b"
 }
 
 [deps]
 
-source_file="res://art/rattlejack/rattlejack_rattlejack-separated-helmet_basecolor.jpg"
-dest_files=["res://.godot/imported/rattlejack_rattlejack-separated-helmet_basecolor.jpg-f4f03cf444b7fe6fd12df00f7d90ff2d.bptc.ctex"]
+source_file="res://art/rattlejack/rattlejack_tripo_image_e6e11f94-be48-457a-90ba-16156d57add5_0.jpg"
+dest_files=["res://.godot/imported/rattlejack_tripo_image_e6e11f94-be48-457a-90ba-16156d57add5_0.jpg-c4231dc1c9faa2c66b3b5994c3f97fec.ctex"]
 
 [params]
 
-compress/mode=2
-compress/high_quality=true
+compress/mode=0
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

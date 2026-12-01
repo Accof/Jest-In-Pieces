@@ -79,7 +79,7 @@ func _model() -> void:
 	var sk := r.skeleton
 	_check(r.spec.model.ends_with("rattlejack.glb"), "wears the Rattlejack model (%s)" % r.spec.model)
 	_check(sk.get_bone_count() >= 21 and sk.find_bone("LeftFoot") >= 0 and sk.find_bone("Head") >= 0, "on the shared skeleton (%d bones)" % sk.get_bone_count())
-	_check(r.has_helmet, "Brodie helmet on")
+	_check(r.has_helmet, "helmet on")
 	_check(r.has_rifle and r._pan != null, "Lewis gun with its pan")
 	var head := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head")).origin
 	var foot := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftFoot")).origin

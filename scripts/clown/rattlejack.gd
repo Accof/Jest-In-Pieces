@@ -1,8 +1,8 @@
 class_name Rattlejack
 extends Clown
-## The Rattlejack: a British machine gunner in a Brodie helmet, dirty white
-## greasepaint and a painted grin, with a Lewis gun. An ordinary infantry
-## enemy (no tougher than a WitzSoldat) that fires in bursts.
+## The Rattlejack: a German machine gunner (since 1 Dec 2026; he was British) in
+## a Stahlhelm and a long greatcoat, a painted clown grin, with a Lewis gun.
+## An ordinary infantry enemy (no tougher than a WitzSoldat) that fires in bursts.
 ##
 ## What sets him apart is how he dies. Most bodies go straight to ragdoll;
 ## the Rattlejack is killed at once (the kill counts, the AI stops) but his

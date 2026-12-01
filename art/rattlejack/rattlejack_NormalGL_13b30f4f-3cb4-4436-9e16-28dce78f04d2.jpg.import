@@ -2,25 +2,24 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bo0b60m010jld"
-path.bptc="res://.godot/imported/rattlejack_gibs_rattlejack-separated-helmet_basecolor.jpg-60f8ac5c4c09c1bcd01e4316cd5c4df6.bptc.ctex"
+uid="uid://bi26qccjano5f"
+path="res://.godot/imported/rattlejack_NormalGL_13b30f4f-3cb4-4436-9e16-28dce78f04d2.jpg-200291c9d09e4ddc895648395c877c2a.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "17ea153330a582b356fa431fa20ef0de"
+"md5": "0152ae22e7c3ce0b63e188ffb333a25c"
 }
 
 [deps]
 
-source_file="res://art/rattlejack/rattlejack_gibs_rattlejack-separated-helmet_basecolor.jpg"
-dest_files=["res://.godot/imported/rattlejack_gibs_rattlejack-separated-helmet_basecolor.jpg-60f8ac5c4c09c1bcd01e4316cd5c4df6.bptc.ctex"]
+source_file="res://art/rattlejack/rattlejack_NormalGL_13b30f4f-3cb4-4436-9e16-28dce78f04d2.jpg"
+dest_files=["res://.godot/imported/rattlejack_NormalGL_13b30f4f-3cb4-4436-9e16-28dce78f04d2.jpg-200291c9d09e4ddc895648395c877c2a.ctex"]
 
 [params]
 
-compress/mode=2
-compress/high_quality=true
+compress/mode=0
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
