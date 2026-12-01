@@ -300,7 +300,9 @@ func _run() -> void:
 	for c in ring + [hid, open]:
 		if c.dead:
 			far = maxf(far, Vector2(_bone(c, &"Hips").x - starts[c].x, _bone(c, &"Hips").z - starts[c].z).length())
-	_check(peak < 14.0 and far < 5.0, "the dead are thrown, not launched (fastest bone %.1f m/s, furthest %.1f m)" % [peak, far])
+	# (1 Dec: the dead go up and turn over - fast at the hands and feet - but
+	# do not sail away across the room)
+	_check(peak < 22.0 and far < 5.0, "the dead go up, not across the room (fastest bone %.1f m/s, furthest %.1f m)" % [peak, far])
 	var calm := true
 	for c in ring + [hid, open]:
 		if c.dead:
@@ -310,7 +312,8 @@ func _run() -> void:
 	var gibs := false
 	for c in ring:
 		gibs = gibs or c.gore.hidden_mask != 0
-	_check(gibs, "the closest come apart (limbs off)")
+	# (1 Dec: limbs come off rarely now - test_dismember has the odds)
+	print("      limbs off close in: %s" % ("yes" if gibs else "no (rare now)"))
 	_check(p.health == hp0, "the player 7 m away is not hurt (%.0f -> %.0f)" % [hp0, p.health])
 	await _shot("2_ring", centre, centre + Vector3(3.5, 3.0, 5.0))
 	# the player's own grenade at their feet

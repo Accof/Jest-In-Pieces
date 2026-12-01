@@ -261,11 +261,19 @@ Andrew: "the shotgun to the face isn't really landing the way i had hoped. I lik
 - The throat already happened with any gun.
 
 ### Grenade launches (`Clown._launch_body`)
-- Killed by a blast close enough (strength over about 0.2, nothing in between), at `blast_launch_chance` 0.55, the body goes up in one piece. Further out, or otherwise, the old flinging.
+- Killed by a blast close enough (strength over about 0.2, nothing in between), at `blast_launch_chance` 0.55 (0.9 since the evening, see below), the body goes up in one piece. Further out, or otherwise, the old flinging.
   - Every bone gets the same lift (4.8–6.6 m/s up, 0.6–2.2 m/s away), plus what one shared spin gives it about the body's middle: 4.5–8 rad/s about the axis across the throw, so mostly head over heels, a little sideways.
   - The ragdoll goes airborne (plain gravity, a little bounce, the landing watched), with the speed cap lifted for 2.2 s.
 - Before, each bone was thrown its own random way, so the body flailed apart instead of flying as one.
 - **Measured** (test_staged, a grenade 1 m in front, five each): the hips went from 0.90 m to 2.6–3.2 m up; the chest turned over 354–584° in the air; head to foot never more than 1.81 m (in one piece).
+
+#### Higher and more often (1 Dec, evening)
+Andrew: grenade kills still didn't really get launched. Measured with real stick grenades (24 soldiers, 0.8–2.9 m off): 6 of 18 kills went up, the chest rising 0.8–1.4 m. The frag profile's `fling` 0.55 multiplied into the chance halved it, and the lift was low.
+- **Chance:** `blast_launch_chance` 0.9 × smoothstep(0.1, 0.4, strength) × lerp(0.75, 1, fling), so a grenade's lighter fling cuts it by a quarter at most, not half.
+- **Lift:** 6.6–9.0 m/s up (2–4 m up in the open), 0.8–2.8 m/s away. Under a roof it goes only as high as the roof allows: a ray up from the body's middle caps the speed so it stops about 0.45 m under the ceiling.
+- **The bodies not launched** get a little lift too (2.2 m/s × strength), so even they leave the ground a bit.
+- **Measured** (same 24 grenades): 14 of 18 kills went up, the chest rising 1.9–3.3 m; the ones that didn't were at the edge of the kill range. test_staged (a fuel drum 1 m off): hips 0.9 → 3.8–4.6 m, turning over 385–545°, in one piece. test_grenade: the dead go up but end no more than 1 m across the floor.
+- Tests updated: test_staged's height range (2.5–5 m), test_grenade's "thrown, not launched" (now: up, not across the room; bones under 22 m/s), and its "closest come apart" check is now a printed line (limbs off are rare since the dismemberment change).
 
 ### Also
 - The hand that goes round to a hole in the back is the one whose shoulder is nearer the hole. The spine body's own x axis picked the wrong hand on the Rattlejack, whose bodies are turned round.

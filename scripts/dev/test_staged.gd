@@ -161,7 +161,8 @@ func _launch() -> void:
 		spans.append(span)
 		c.queue_free()
 		await get_tree().physics_frame
-	_check(ups.min() > 1.5 and ups.max() < 3.4, "the body goes up - hips at least %.2f m off the floor" % ups.min())
+	# (1 Dec: higher, 2-4 m up in the open; a roof caps it)
+	_check(ups.min() > 2.5 and ups.max() < 5.0, "the body goes up - hips %.2f-%.2f m off the floor" % [ups.min(), ups.max()])
 	_check(turns.min() > 150.0, "turning over in the air (least %.0f deg)" % turns.min())
 	_check(spans.max() < 2.3, "in one piece - head to foot never more than %.2f m" % spans.max())
 

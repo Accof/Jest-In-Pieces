@@ -1915,7 +1915,9 @@ func caught_in_blast(center: Vector3, radius: float, power: float = 1.0, fling_k
 			# (1 Dec, Andrew: "thrown up in the air vertically and tumbling in air
 			# ragdoll at times when killed by grenade") close to it: sometimes the whole
 			# body goes up as one, turning over; otherwise flung as before
-			if ragdoll.active and cover.is_empty() and (force_launch or randf() < blast_launch_chance * smoothstep(0.2, 0.55, s) * fling_k):
+			# (1 Dec, again: "still don't really get launched") a grenade's lighter
+			# throw (fling 0.55) no longer cuts the chance by half: close in, most go up
+			if ragdoll.active and cover.is_empty() and (force_launch or randf() < blast_launch_chance * smoothstep(0.1, 0.4, s) * lerpf(0.75, 1.0, fling_k)):
 				_launch_body(away, s)
 			else:
 				_throw_bones(dir, s * fling_k)
@@ -1955,7 +1957,7 @@ func caught_in_blast(center: Vector3, radius: float, power: float = 1.0, fling_k
 ## shared spin gives it about the body's middle, so the whole man goes up turning
 ## over (head over heels, a little sideways) instead of each part flying its own way.
 ## Ordinary gravity while he is up (the weighted fall would cut the arc short).
-@export var blast_launch_chance := 0.55
+@export var blast_launch_chance := 0.9
 var force_launch := false                ## tests
 var launched := false                    ## tests
 
@@ -1973,9 +1975,15 @@ func _launch_body(away: Vector3, s: float) -> void:
 	if total <= 0.0:
 		return
 	com /= total
-	# straight up, a little away from it; turning about the axis across the throw
-	var up := lerpf(4.8, 6.6, s) * randf_range(0.9, 1.1)    # (a bunker's ceiling is under 3 m)
-	var v0 := Vector3.UP * up + flat * lerpf(0.6, 2.2, s) * randf_range(0.6, 1.2)
+	# straight up, a little away from it; turning about the axis across the throw.
+	# (1 Dec) higher: 2-4 m up outdoors; under a roof only as high as it allows
+	var up := lerpf(6.6, 9.0, s) * randf_range(0.9, 1.08)
+	var q := PhysicsRayQueryParameters3D.create(com, com + Vector3.UP * 5.0, 1)
+	var roof := get_world_3d().direct_space_state.intersect_ray(q)
+	if not roof.is_empty():
+		var room := maxf((roof.position as Vector3).y - com.y - 0.45, 0.4)
+		up = minf(up, sqrt(2.0 * 9.8 * room))
+	var v0 := Vector3.UP * up + flat * lerpf(0.8, 2.8, s) * randf_range(0.6, 1.2)
 	var across := flat.cross(Vector3.UP).normalized()
 	var w := (across * (1.0 if randf() < 0.7 else -1.0) * randf_range(4.5, 8.0) + flat * randf_range(-2.5, 2.5) + Vector3.UP * randf_range(-1.5, 1.5))
 	ragdoll.max_bone_speed = 26.0
@@ -1997,7 +2005,7 @@ func _throw_bones(dir: Vector3, s: float) -> void:
 	for pb: PhysicalBone3D in ragdoll.bones.values():
 		var rid := pb.get_rid()
 		var v: Vector3 = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
-		v += Vector3(randf_range(-1, 1), randf_range(-0.3, 1), randf_range(-1, 1)) * 2.0 * s
+		v += Vector3(randf_range(-1, 1), randf_range(-0.3, 1), randf_range(-1, 1)) * 2.0 * s + Vector3.UP * 2.2 * s
 		PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, v)
 		PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 14.0 * s)
 	var cap := ragdoll
