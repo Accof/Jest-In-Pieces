@@ -75,7 +75,7 @@ The shared soldier walk and the motion-capture clips are not used.
 
 - **The walk:**
   - Each foot is planted in the world and stepped, one at a time. A walking step lands where the hips will be by then, at the pace he is really going: if he slows, it lands short and there is no step back afterwards.
-  - The cadence follows his real speed: `step_length` 0.6 m at `walk_speed` 0.72 m/s, about 0.85 s a step.
+  - The cadence follows his real speed: `step_length` 0.7 m at `walk_speed` 1.05 m/s, about 0.67 s a step (raised from 0.6 m at 0.72 m/s on 1 Dec: Andrew, "he moves a little too slowly").
   - Heel first (toe up as it lands), then the sole slaps flat in a tenth of a second. Toe-off behind.
   - The pelvis rides over onto the standing leg (`weight_shift` 5.5 cm) with almost no bob, and dips 2 cm into each footfall and recovers (a spring).
   - The torso is rigid with a slight forward set. The chest stays over the hips and the head stays level against the weight shift.
@@ -94,6 +94,7 @@ The shared soldier walk and the motion-capture clips are not used.
 - **The guns:**
   - Raised on a spring, slowly (`raise_time` 0.55 s) and only to fire. Lowered more slowly (`lower_time` 0.95 s) and underdamped, so they settle.
   - The elbows come forward from hanging at his sides, and each forearm turns so its gun points at the target. He never shoulders a gun, and never aims across his own body.
+  - (Fix, 1 Dec: "his guns don't seem to point straight") the aim uses each barrel's own axis, measured off the model by the build. It runs a line through the barrel's vertices behind the muzzle and refines it four times, and puts the muzzle on that axis (`barrels` and `muzzles` in the json). The old hand-to-muzzle line was 5.6° (right) and 8° (left) off it. Turning the forearm also moves the muzzle, so the aim is now set in three passes. Measured: within 0.3° of the target at 1.5 m, 0.0–0.1° at 3–9 m (`auto=aim`).
   - Both guns fire together.
   - Each pair of rounds kicks both forearms (a spring, back in about a tenth of a second). The chest shudders and the shoulder plates chatter for 0.18 s.
 - **The head:** level and forward. It turns slowly toward what he is firing at, within ±29°.
@@ -134,18 +135,19 @@ The shared soldier walk and the motion-capture clips are not used.
      - The crash: `knees` plus a clatter, mud, water or dust thrown up by the ground's own surface (the impacts system), sparks, the screen shaking within 12 m.
      - The hips bounce and settle, the torso rocks, the hanging arms swing.
      - Each of the knee, shin and thigh plates has a 30% chance to come off.
-  3. **Kneeling malfunction (to 2.8 s):** upright on his knees, arms hanging dead and straight down.
+  3. **Kneeling malfunction (to 1.9 s; was 2.8, Andrew: "stays on his knees a tad too long"):** upright on his knees, arms hanging dead and straight down.
      - The head twitches in small servo jerks and slowly sinks.
      - The waist bearing hunts a little.
      - The eyes flicker, sparks and arcs come from his wounds, oil runs, now and then a grind.
      - The motors strain and falter (`struggle`). Now and then a loose plate falls.
-  4. **Power failure (2.8 s):** the eyes go out for good, the hum and the motors stop dead (`power_off`: a relay's clunk, a whine cut short), then silence. The head drops and his weight starts forward.
-  5. **Face first (from about 3.15 s):** he tips forward about his knees, falling as a body does under gravity. Past 24° the ragdoll takes over from exactly that pose, with every bone's speed (the tip is applied to the root bone, not the model node, so there is no snap).
+  4. **Power failure (1.9 s):** the eyes go out for good, the hum and the motors stop dead (`power_off`: a relay's clunk, a whine cut short), then silence. The head drops and his weight starts forward.
+  5. **Face first (from 2.2 s):** he tips forward about his knees, falling as a body does under gravity. Past 24° the ragdoll takes over from exactly that pose, with every bone's speed (the tip is applied to the root bone, not the model node, so there is no snap).
      - The ragdoll profile keeps the knees folded and the spine's shape for a moment, with nothing in the arms or neck: he goes down on his face, arms limp.
      - On impact: `fall` (the heaviest crash, a long rattle of iron), the ground thrown up under his chest, the screen shaking. The helmet, grille, chest plate and shoulders each have a 25% chance to come off.
   6. **After:** sparks and crackles, smoke from two wounds for 45 s, and an oil puddle once he settles. Nothing else moves; the earlier random limb jerks were removed.
   - **No room ahead:** a wall within 0.8 m in front makes him go over sooner, at 10°.
   - **No room to kneel:** a drop or a wall where his knees would go sends him straight to the ragdoll after 0.25 s.
+  - **(Fix, 1 Dec: "if I maim his legs, he bugs out") a leg shot off.** The walk used to go on posing a body the physics had already taken: he slid along upright on one leg, or knelt on a leg that wasn't there. Now, a leg shot off while he is alive (or anything else that puts him on the ragdoll alive) means he goes over heavily and the fall finishes him, with the kill credited. A leg shot off as he dies, or while he kneels, sends him straight to the ragdoll. If the bone that was hit has gone with the limb, the ragdoll is started from the hips.
   - **Damage is kept:** what was shot off stays off on the ragdoll and on any gib.
 - **Blast deaths:** the ragdoll at once, with the same after-effects; the eyes gutter out.
 - **The kill:** counted once, at the moment of death. The sequence only draws: the AI stops at once, the director counts him dead, and the player is free.
@@ -156,13 +158,14 @@ The shared soldier walk and the motion-capture clips are not used.
   - They carry 55 m (`step_reach`), so he is heard in the fog before he is seen.
   - Within 7 m the player's view shakes a little.
 - **Motor hum** (`hum`, looped): mains buzz and a worn bearing's wobble. Quiet, and only within 16 m of the camera (`hum_reach`), so several of them don't drone.
-- **Others:** `servo` (arms up and down), `bearing` (waist swivel), `settle` (stopping), `reload_latch` / `reload_feed` / `reload_lock`, `impact` (a blast death's landing).
+- **Others:** `servo` (arms up and down), `bearing` (waist swivel), `settle` (stopping), `reload_latch` / `reload_feed` / `reload_lock`, `impact` (a blast death's landing). Plus the Klappersoldat's `grind`, `squeak`, `rattle`, `ping`, `crackle`, `spark` and `clatter` through `MechFx`.
 - **(Overhaul) the death and the debris:** `failure` (the motors seizing: grinding, gears skipping), `knees` (both knees down: a deep crunch, two clangs a few hundredths apart, grit), `struggle` (2.2 s: a motor straining and faltering, relays, gears), `power_off` (a relay's clunk, a whine cut short, a fizz), `fall` (the whole of him down on his front), `part_clatter` (a plate of old iron on the ground). The old `shutdown` is no longer used.
-- **(Overhaul) footfalls in mud or water** throw a little up through the impacts system, within 25 m of the player. Plus the Klappersoldat's `grind`, `squeak`, `rattle`, `ping`, `crackle`, `spark` and `clatter` through `MechFx`.
+- **(Overhaul) footfalls in mud or water** throw a little up through the impacts system, within 25 m of the player.
 - **Players:** each Eisenkasper has three pooled 3D players, one for steps and one for the hum.
 
 ## On the battlefield (`front_director.gd`, event `eisenkasper`)
-- **Where to find him:** only on the **Drowned Front** floors, the outdoor survival floors (floor 3, 6, 9 of a run: every `trench_every` 3rd), or straight in with `scenes/play_front.tscn`. Bunker floors have none. The test scene is `scenes/eisenkasper_test.tscn`.
+- **Where to find him:** on the **Drowned Front** floors (floor 3, 6, 9 of a run: every `trench_every` 3rd, or straight in with `scenes/play_front.tscn`) and (1 Dec, Andrew: "Add him to bunkers too") in the **bunkers**. The test scene is `scenes/eisenkasper_test.tscn`.
+- **In the bunkers** (`game.gd`): 1 on floors 1–3, 2 on floors 4–6, 3 from floor 7 (`eisen_bunker_base`, `eisen_bunker_every`, `eisen_bunker_max`). Each is put far from the start like the rest, with the usual brain (a machine gunner, relentless). They count toward the floor's kills, and his health scales with the floor as everyone's does.
 - **An opening wave of 4–5 every Front floor** (`eisen_at_start` (4, 5), rolled per floor; Andrew, 1 Dec: "Nevermind director timings. just spawn about 4 or 5 of them from the start"). This replaced the timed guarantee of two (3b5ecca); Andrew never came across those two in play.
   - They start 4 s into the floor (`eisen_start_delay`), one a second, whatever the director's mode, gap or live cap.
   - The first two cross No Man's Land; the rest are put by `eisen_opening_where` (field 0.5, theirs 0.25, ours 0.25).
@@ -177,12 +180,13 @@ The shared soldier walk and the motion-capture clips are not used.
 - The survival objective is unchanged.
 
 ## Checks
-- **`scenes/test_eisenkasper.tscn`** (Drowned Front, floor 2, headless): 35 checks, all pass. They cover:
+- **`scenes/test_eisenkasper.tscn`** (Drowned Front, floor 2, then a bunker, headless): 42 checks, all pass. They cover:
   - **placement:** one across No Man's Land, one in their trenches and one in ours, each out of sight; the per-floor cap.
   - **40 s of walking:** 10.6–14.5 m each, 42–46 footfalls, never stuck (longest 0.6 s), planted-foot slip 0.000 m.
   - **the fight from 15 m:** 19 pairs fired, guns fully up, walked in to 6.9 m and never backed off, 2 bursts, a reload.
   - **killed (overhaul):** 7 of 12 plates shot off on the way; the kill counted at once and only once; the scripted death, not the ragdoll.
-  - **the double-knee death:** both knees on the ground together at 0.73 s (within 1 cm of each other in height); upright on his knees (head over hips 0.98); the eyes out at 2.80 s, on his knees; the ragdoll at 4.02 s; a heavy landing; flat on the ground, fallen forward head first; what was shot off still off (9); an oil puddle.
+  - **the double-knee death:** both knees on the ground together at 0.72 s (within 1 cm of each other in height); upright on his knees (head over hips 0.98); the eyes out at 1.90 s, on his knees; the ragdoll at 2.87 s; a heavy landing; flat on the ground, fallen forward head first; what was shot off still off (9); an oil puddle.
+  - **a bunker (1 Dec):** floor 1 has its Eisenkasper, counted toward the floor's kills; he walks its corridors (12 footfalls in 15 s, slip 0.000), is shot dead there and ends lying on the floor (chest 0.13 m up).
   - **the opening wave:** 4–5 rolled, all in within 12 s even in combat mode, none in the director's live count, at least two crossing No Man's Land toward the player.
 - **`scenes/eisenkasper_test.tscn -- auto=all`** (headless):
   - **walk:** 3.1 m in 5 s including the start, slip 0.000.
@@ -191,11 +195,14 @@ The shared soldier walk and the motion-capture clips are not used.
   - **guns:** up to 0.99 in 1 s; 10 pairs in a 1.5 s burst; down again.
   - **heavy hit:** stalled, then walked on.
   - **death (overhaul, `auto=die`):** kneels in 0.75 s, the hips from 0.94 to 0.49 m, the knees at 8 cm, the head at 1.2 m; stays so to 2.8 s; tips; on the ragdoll he ends with chest and head at 0.1–0.14 m, flat on his front.
+  - **a leg shot off (fix, `auto=legoff`):** shot off as he walks, he goes over sideways onto the ragdoll and ends lying (chest 0.16–0.19 m up), three runs out of three; the walk no longer goes on.
+  - **aim (fix, `auto=aim`, `auto=aimview`):** both barrels within 0.3° of five targets (ahead, to the side, low, close and high); seen from above and from the target, both guns are on it.
   - **parts (overhaul, `auto=parts`):** shot in stages, the parts come off in order of the hits (4 off at 59% health), front, side, back and three-quarter frames each stage.
   - **4 walking together:** about 1 ms a frame.
   - **trench:** walked its length and up the 24 cm step.
 - **The earlier timed guarantee** (3b5ecca, replaced): on a 200 s headless Front floor, its two came at 97 s and 175 s. Andrew didn't come across either in play, hence the opening wave.
 - **Renders** (windowed, in the test scene): the walk from the side and (overhaul) the front, raising and firing and lowering, the turn (the torso swivelling on still feet, then the steps), (overhaul) the double-knee death from the side and three-quarters, and the parts coming off from four sides.
+- **Regressions (1 Dec fixes):** test_game, test_objective, test_events and test_locker pass. test_objective's final-kill camera hit a script error when an Eisenkasper was the last kill (`injuries.gd` expected the eyes as Vector3s; fixed). In test_director the crater-water mesh cap moved from 30 to a third of the craters, because the Front's layout changes with the bunker spawn's dice. The squad checks there no longer have the opening wave of iron men in the trenches (it has its own test).
 - **Regressions (overhaul):** test_dismember, test_front, test_game, test_death, test_grenade and test_war pass. test_director failed one check once ("the followers kept within 14 m of the leader") and passed in full on a rerun. test_klapper fails only its "meat and bone inside" check, as before.
 - **Regressions** (after the opening wave): test_director, test_front, test_threats, test_events and test_game pass. test_war failed one check once ("the other side's fire cuts them down", 1 man) and passed in full on a rerun. test_klapper fails only its "meat and bone inside" check, as it did before this work.
 
@@ -224,14 +231,15 @@ The shared soldier walk and the motion-capture clips are not used.
   He has no brain in this scene; the scene drives him directly. Navigation is tested on the real Front.
 
 ## Settings (exports on `Eisenkasper`)
-- **Stats:** `health_mult` 5, `walk_speed` 0.72, `mass_mult` 2.2.
+- **Stats:** `health_mult` 5, `walk_speed` 1.05, `mass_mult` 2.2.
 - **Guns:** `gun_damage` 7, `fire_rate` 7, `burst_seconds`, `burst_pause`, `drum_rounds` 60, `reload_seconds` 3.2, `gun_range` 26, `keep_distance` 7, `raise_time` 0.55, `lower_time` 0.95.
-- **Gait:** `step_length` 0.6, `stance_width` 0.17, `foot_lift` 0.07, `weight_shift` 0.055, `start_delay` 0.4, `settle_dip` 0.02, `bearing_rate` 70, `max_twist` 75, `hips_follow` 30.
+- **Gait:** `step_length` 0.7, `stance_width` 0.17, `foot_lift` 0.07, `weight_shift` 0.055, `start_delay` 0.4, `settle_dip` 0.02, `bearing_rate` 70, `max_twist` 75, `hips_follow` 30.
 - **Damage:** `stutter_damage` 45, `sparking_below` 0.45.
-- **Death:** `residual` 3–5, `smoke_seconds` 45, `puddle_radius`. The death's timings are constants in `eisenkasper.gd`: `KNEEL_AT` 0.4, `KNEEL_FALL` 0.36, `POWER_OFF_AT` 2.8, `TIP_AT` 3.15.
+- **Death:** `residual` 3–5, `smoke_seconds` 45, `puddle_radius`. The death's timings are constants in `eisenkasper.gd`: `KNEEL_AT` 0.4, `KNEEL_FALL` 0.36, `POWER_OFF_AT` 1.9, `TIP_AT` 2.2.
 - **Deterioration:** `deteriorate_at` [0.8, 0.6, 0.4, 0.2], `deteriorate_parts` [1, 3, 5, 7], `hitch_below` 0.3.
 - **Parts** (`MechParts`): `hp_base` 26, `hp_per_m2` 260, `reach` 0.22, `debris_density` 32, `max_per_hit` 2. **Debris** (`MechDebris`): `MAX_KEPT` 90, `MAX_MOVING` 24, `SETTLE_SPEED`, `SETTLE_TIME` 0.5, `MAX_AGE` 12.
 - **Eyes and sound:** `eye_glow` 2.2, `eye_light_energy` 0.25, `eye_halo_size` 0.11, `step_reach` 55, `step_db` 3, `hum_db` −16, `hum_reach` 16.
+- **Bunkers** (on the game): `eisen_bunker_base` 1, `eisen_bunker_every` 3, `eisen_bunker_max` 3.
 - **Director:** `eisen_at_start` (4, 5), `eisen_start_delay` 4, `eisen_opening_where`, `eisen_per_floor` 5, `eisen_where`, `eisen_side`, and the catalogue weights and cooldown.
 
 ## Known limits

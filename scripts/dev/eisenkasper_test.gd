@@ -443,6 +443,49 @@ func _auto_parts() -> void:
 			", ".join(e.mech.parts.filter(func(p: Dictionary) -> bool: return p.gone).map(func(p: Dictionary) -> String: return String(p.name))), MechDebris.live_count()])
 
 
+## (fix, 1 Dec) A leg shot off him, walking: what then.
+func _auto_legoff() -> void:
+	_walk(e, [Vector3(0, 0, 8)])
+	await _frames(90)
+	var pb: PhysicalBone3D = e.ragdoll.bones[&"LeftLowerLeg"]
+	e.hit({collider = pb, position = pb.global_position, direction = Vector3(1, 0, 0), damage = 300.0, impulse = 14.0,
+		heavy = true, can_dismember = true, shot_id = 77, weapon = "Shotgun"})
+	if not e.gore.hidden_mask:
+		e.gore.sever(&"LeftLowerLeg", Vector3(6, 2, 0))
+	var sk := e.skeleton
+	for i in 16:
+		await _frames(15)
+		var hp: Vector3 = (e.ragdoll.bones[&"Chest"] as PhysicalBone3D).global_position
+		print("    %.2f dead %s rag %s sd %.2f stage %d hips %s pos %s health %.0f mask %d" % [i * 0.25, e.dead, e.ragdoll.active, e._sd_t, e._sd_stage, hp.snapped(Vector3.ONE * 0.01), e.global_position.snapped(Vector3.ONE * 0.01), e.health, e.gore.hidden_mask])
+	await _follow(1.0, "legoff", 0.2, Vector3(3.0, 1.0, 1.0))
+
+
+## (fix) How true the guns point: the angle between each barrel and the line
+## from its muzzle to the target, at several targets.
+func _auto_aim() -> void:
+	for tgt: Vector3 in [Vector3(0, 1.5, 6.0), Vector3(3, 1.5, 4.0), Vector3(-3, 0.6, 3.0), Vector3(0, 1.7, 1.5), Vector3(0, 3.0, 8.0)]:
+		e.test_aim = tgt
+		e.test_face = atan2(tgt.x - e.global_position.x, tgt.z - e.global_position.z)
+		await _frames(150)
+		var line := ""
+		for side: String in ["Left", "Right"]:
+			var mz := e.skeleton.global_transform * e._muzzle_now(side)
+			var gd: Vector3 = (e.skeleton.global_basis.orthonormalized() * e._gun_dir_now(side)).normalized()
+			var want := (tgt - mz).normalized()
+			line += "  %s %.1f deg (miss %.2f m)" % [side, rad_to_deg(gd.angle_to(want)), (mz + gd * mz.distance_to(tgt)).distance_to(tgt)]
+		print("   target %s:%s" % [tgt, line])
+
+
+## (fix) Seen from what he aims at, and from above: both barrels on it.
+func _auto_aimview() -> void:
+	for tgt: Vector3 in [Vector3(0, 1.5, 4.0), Vector3(2.5, 1.2, 2.0)]:
+		e.test_aim = tgt
+		e.test_face = atan2(tgt.x - e.global_position.x, tgt.z - e.global_position.z)
+		await _frames(150)
+		await _shot("aim_from_%d" % int(tgt.x), e.global_position + Vector3.UP * 1.0, tgt)
+		await _shot("aim_above_%d" % int(tgt.x), e.global_position + Vector3.UP * 0.9 + (tgt - e.global_position) * 0.25, e.global_position + Vector3(0.0, 4.5, -2.0))
+
+
 func _auto_crowd() -> void:
 	_crowd()
 	_walk(e, LAP)

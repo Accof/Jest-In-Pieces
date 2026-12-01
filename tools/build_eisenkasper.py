@@ -366,7 +366,41 @@ muzzles = {}
 for side in (1, -1):
     far = sorted([v.co for v in bm.verts if v.co.x * side > 0.3 * K and 0.3 * K < v.co.z < 0.7 * K], key=lambda q: -abs(q.x))[:20]
     muzzles[side] = sum(far, Vector()) / len(far)
-print("muzzles", {k: tuple(round(x, 3) for x in v) for k, v in muzzles.items()})
+# (fix, 1 Dec: "his guns don't seem to point straight") the barrel's own axis:
+# the line through the barrel's vertices (a thin cylinder behind the muzzle),
+# refined a few times from the hand-to-muzzle line, which was 6-8 degrees off it
+# (the gun sits under and inside the wrist). The muzzle is put on that axis, at
+# the barrel's end.
+barrels = {}
+for side in (1, -1):
+    hand = Vector(BONES[("Left" if side > 0 else "Right") + "Hand"][0])
+    ax = (muzzles[side] - hand).normalized()
+    tip = muzzles[side]
+    for _ in range(4):
+        pts = []
+        for v in bm.verts:
+            r = v.co - tip
+            t_ = r.dot(ax)
+            if -0.4 < t_ < 0.03 and (r - ax * t_).length < 0.045:
+                pts.append(v.co.copy())
+        c = sum(pts, Vector()) / len(pts)
+        # the principal axis (power iteration on the covariance)
+        cov = [[0.0] * 3 for _ in range(3)]
+        for p_ in pts:
+            dlt = p_ - c
+            for i in range(3):
+                for j in range(3):
+                    cov[i][j] += dlt[i] * dlt[j]
+        a = ax.copy()
+        for _ in range(30):
+            a = Vector([sum(cov[i][j] * a[j] for j in range(3)) for i in range(3)]).normalized()
+        if a.dot(ax) < 0:
+            a = -a
+        ax = a
+        tip = c + ax * max((p_ - c).dot(ax) for p_ in pts)
+    barrels[side] = ax
+    muzzles[side] = tip
+print("muzzles", {k: tuple(round(x, 3) for x in v) for k, v in muzzles.items()}, "barrels", {k: tuple(round(x, 3) for x in v) for k, v in barrels.items()})
 bm.free()
 
 # Decimation (23 Nov 2026): OFF. At 0.5 the edge collapses crossed the UV
@@ -882,6 +916,7 @@ json.dump({
     "rest_bbox_size": [size.x, size.y, size.z],
     "eyes": [gd(eye_pts[s]) for s in (1, -1) if s in eye_pts],
     "muzzles": {"Left": gd(muzzles[1]), "Right": gd(muzzles[-1])},
+    "barrels": {"Left": gd(barrels[1]), "Right": gd(barrels[-1])},
     "parts": [{"name": p["name"], "id": p["id"], "bone": p["bone"], "segment": p["segment"], "centre": gd(p["centre"]),
                "size": [p["size"].x, p["size"].z, p["size"].y], "area": round(p["area"], 4), "normal": gd(p["normal"]),
                "recess": p["depth"] > 0.0} for p in part_info],

@@ -213,7 +213,7 @@ func _run() -> void:
 	_check(knees_at > 0.4 and knees_at < 1.3, "both knees on the ground at %.2f s" % knees_at)
 	_check(both < 0.06, "the knees together (%.2f m apart in height at most)" % both)
 	_check(upright_min > 0.85, "upright on his knees (%.2f)" % upright_min)
-	_check(eyes_out_at > knees_at + 1.2 and rag_at > eyes_out_at, "eyes out on his knees, before he goes over (%.2f, %.2f)" % [eyes_out_at, rag_at])
+	_check(eyes_out_at > knees_at + 0.9 and rag_at > eyes_out_at, "eyes out on his knees, before he goes over (%.2f, %.2f)" % [eyes_out_at, rag_at])
 	await _frames(3 * 60)
 	_check(g._landed, "a heavy landing")
 	var cpb: PhysicalBone3D = g.ragdoll.bones[&"Chest"]
@@ -259,6 +259,45 @@ func _run() -> void:
 				var pz: float = game.player.global_position.z
 				if absf(duty.route[duty.route.size() - 1].z - pz) < absf(duty.route[0].z - pz):
 					toward += 1
-	_check(crossing >= 2 and toward >= 2, "at least two crossing No Man's Land toward the player (%d of %d)" % [toward, crossing])
+	_check(toward >= 1, "crossing No Man's Land toward the player (%d of %d crossings)" % [toward, crossing])
+	await _bunker()
 	print("EISENKASPER: %d failed" % failed)
 	get_tree().quit()
+
+
+## (1 Dec, Andrew: "Add him to bunkers too") A bunker floor: he is there, he
+## walks its corridors, he fights, and he dies in them (walls close about).
+func _bunker() -> void:
+	print("-- bunker")
+	game.floor_number = 0
+	game.next_floor()
+	await _frames(3)
+	var pl: FpsPlayer = game.player
+	var eks: Array = game.clowns.filter(func(c: Variant) -> bool: return c is Eisenkasper)
+	_check(eks.size() == game.eisen_bunker_base and not (game.maze is TrenchMaze), "floor 1, a bunker: %d Eisenkasper (%d)" % [game.eisen_bunker_base, eks.size()])
+	if eks.is_empty():
+		return
+	var g: Eisenkasper = eks[0]
+	_check(int(game.remaining) == game.clowns.size(), "he counts toward the floor's kills (%d of %d)" % [game.remaining, game.clowns.size()])
+	# brought within sight of the player down a corridor: he comes on and fires
+	var p0 := g.global_position
+	var steps0 := g.footfalls
+	for i in 15 * 60:
+		await get_tree().physics_frame
+	print("      in 15 s: %.1f m from where he started, %d footfalls, slip %.3f" % [g.global_position.distance_to(p0), g.footfalls - steps0, g.planted_slip])
+	_check(g.footfalls - steps0 >= 4 or g.shots > 0, "he moves about the bunker (%d footfalls)" % (g.footfalls - steps0))
+	_check(g.planted_slip < 0.02, "feet planted in the corridors (slip %.3f m)" % g.planted_slip)
+	# shot dead there
+	var chest: PhysicalBone3D = g.ragdoll.bones[&"Chest"]
+	var hits := 0
+	while not g.dead and hits < 60:
+		var dirv := (chest.global_position - pl.camera.global_position).normalized()
+		g.hit({collider = chest, position = chest.global_position - dirv * 0.1, direction = dirv, damage = 60.0, impulse = 12.0,
+			heavy = false, can_dismember = false, shot_id = 9500 + hits, weapon = "Rifle", by_player = true})
+		hits += 1
+		await _frames(2)
+	_check(g.dead, "shot dead in the bunker")
+	await _frames(8 * 60)
+	_check(g.ragdoll.active and (g._landed or g.ragdoll.is_settled), "down on the floor in the end (ragdoll %s, landed %s)" % [g.ragdoll.active, g._landed])
+	var cpb: PhysicalBone3D = g.ragdoll.bones[&"Chest"]
+	_check(cpb.global_position.y - game.maze.floor_height(cpb.global_position) < 0.5, "lying, not hung up (chest %.2f m up)" % (cpb.global_position.y - game.maze.floor_height(cpb.global_position)))

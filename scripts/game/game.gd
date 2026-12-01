@@ -54,6 +54,11 @@ var state := State.MENU
 @export var zorn_base := 0.06
 @export var zorn_per_floor := 0.02
 @export var zorn_max := 0.14
+## (1 Dec) Eisenkaspers on a bunker floor: this many from floor 1, one more
+## every eisen_bunker_every floors, up to eisen_bunker_max. 0 turns them off.
+@export var eisen_bunker_base := 1
+@export var eisen_bunker_every := 3
+@export var eisen_bunker_max := 3
 ## Every this many floors is the Drowned Trenches (an outdoor trench network,
 ## TrenchMaze) instead of the bunkers. 0 turns them off.
 @export var trench_every := 3
@@ -333,6 +338,18 @@ func next_floor() -> void:
 				zc = theirs[rng.randi() % theirs.size()]
 			z.side = &"dark"
 		z.global_position = maze.cell_center(zc)
+	if not outdoor and eisen_bunker_base > 0:
+		# (1 Dec, Andrew: "Add him to bunkers too") Eisenkaspers in the bunkers:
+		# eisen_bunker_base a floor, one more every eisen_bunker_every floors,
+		# up to eisen_bunker_max; far from the start like the rest. They count
+		# toward the floor's kills.
+		var ne := mini(eisen_bunker_base + (floor_number - 1) / maxi(eisen_bunker_every, 1), eisen_bunker_max)
+		for k in ne:
+			var ek := spawn_eisenkasper()
+			var ec: Vector2i = cells[rng.randi() % cells.size()]
+			ek.global_position = maze.cell_center(ec)
+			ek.global_position.y = maze.floor_height(ek.global_position)
+			ek.rotation.y = rng.randf() * TAU
 	battle = null
 	threats = null
 	director = null

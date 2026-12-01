@@ -94,7 +94,7 @@ const BODIES := {
 		shapes = {&"UpperLeg": 1.25, &"LowerLeg": 1.15, &"UpperArm": 1.25, &"LowerArm": 1.3,
 			&"Hips": 1.2, &"Spine": 1.15, &"Chest": 1.2, &"Neck": 1.12, &"Foot": 1.2},
 		eyes = [[0.05256, 1.85140, 0.18217], [-0.04616, 1.84465, 0.18395]],
-		muzzles = {Left = [0.90900, 0.82863, 0.27324], Right = [-0.91146, 0.84505, 0.32368]},
+		muzzles = {Left = [0.91248, 0.79644, 0.29044], Right = [-0.92143, 0.81231, 0.34732]},
 		pbr = true,
 		share_material = true,
 	},

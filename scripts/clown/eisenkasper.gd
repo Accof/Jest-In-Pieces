@@ -38,7 +38,7 @@ extends Clown
 ## Multiplies the health the game gives an ordinary enemy on this floor.
 @export var health_mult := 5.0
 ## Walking pace (m/s). He never runs.
-@export var walk_speed := 0.72
+@export var walk_speed := 1.05
 ## Ragdoll mass multiplier (he is heavy).
 @export var mass_mult := 2.2
 
@@ -61,7 +61,7 @@ extends Clown
 
 @export_group("Gait")
 ## Metres the body covers each step.
-@export var step_length := 0.6
+@export var step_length := 0.7
 ## Each foot this far out from the middle (m).
 @export var stance_width := 0.17
 ## How high a foot comes up as it swings through (m).
@@ -236,10 +236,15 @@ func _ready() -> void:
 		var la := skeleton.get_bone_global_rest(skeleton.find_bone(side + "LowerArm"))
 		_lower_rest[side] = la.basis
 		var hand := skeleton.get_bone_global_rest(skeleton.find_bone(side + "Hand")).origin
-		var m: Array = spec.muzzles[side]
+		var m: Array = (_json().get("muzzles", {}) as Dictionary).get(side, spec.muzzles[side])
 		var mz := Vector3(m[0], m[1], m[2])
 		_muzzle_rest[side] = mz
 		_gun_axis[side] = (mz - hand).normalized()
+		# (fix) the barrel's own axis, measured off the model (the hand-to-muzzle
+		# line was 6-8 degrees off it: the guns aimed wide)
+		var ba: Array = (_json().get("barrels", {}) as Dictionary).get(side, [])
+		if ba.size() == 3:
+			_gun_axis[side] = Vector3(ba[0], ba[1], ba[2]).normalized()
 	_dress()
 	_make_sound()
 	# the parts that come off him (the model's plates, helmet, grille, a pipe)
@@ -464,6 +469,9 @@ func _process(delta: float) -> void:
 			_shutdown_process(dd)
 		_dead_process(dd)
 		_hum_update()
+		return
+	if not dead and (ragdoll.active or crawling or downed or _a_leg_gone()):
+		_leg_collapse()
 		return
 	if brain == null:
 		brain = get_node_or_null("Brain") as ClownBrain
@@ -868,30 +876,33 @@ func _arms(d: float) -> void:
 		var elbow := sh + edir * len_u - Vector3(0, 0, 0.03) * _kick
 		aim_bone(ua, la, elbow)
 		# the gun: forward and down at rest; at the target, raised
-		var gdir_low := Vector3(0.1 * s, -0.5, 0.86).normalized()
-		if _limp > 0.0:
-			gdir_low = gdir_low.slerp(Vector3(0.05 * s, -0.96, 0.27).normalized(), _limp).rotated(Vector3.RIGHT, -_arm_swing * 0.7)
-		var gdir := gdir_low
-		var lag := sin(Time.get_ticks_msec() * 0.004 + s) * 0.008 * clampf(_v.length(), 0.0, 1.0)
-		gdir = (gdir + Vector3(0, lag, 0)).normalized()
-		if r > 0.001:
-			var aim := Vector3(0.04 * s, 0.0, 1.0).normalized()
-			if target != Vector3.INF:
-				var mz := _muzzle_now(side)
-				var tgt := to_skel * target
-				if mz.distance_to(tgt) > 0.5:
-					aim = (tgt - mz).normalized()
-				# a machine's reach: never across its own body, never straight up
-				if aim.z < 0.25:
-					aim = (aim + Vector3(0, 0, 0.25 - aim.z)).normalized()
-			gdir = gdir_low.slerp(aim, clampf(r, 0.0, 1.0))
-		# kicked up by the recoil
-		var axis := gdir.cross(Vector3.UP)
-		if axis.length() > 0.01:
-			gdir = gdir.rotated(axis.normalized(), -deg_to_rad(5.0) * _kick)
-		var cur := _gun_dir_now(side)
-		if cur.length() > 0.001:
-			_rotate_global(la, Quaternion(cur, gdir))
+		# (fix) three passes: turning the forearm moves the muzzle, so the line
+		# from the muzzle to the target is measured again and the barrel set on it
+		for _pass in 3:
+			var gdir_low := Vector3(0.1 * s, -0.5, 0.86).normalized()
+			if _limp > 0.0:
+				gdir_low = gdir_low.slerp(Vector3(0.05 * s, -0.96, 0.27).normalized(), _limp).rotated(Vector3.RIGHT, -_arm_swing * 0.7)
+			var gdir := gdir_low
+			var lag := sin(Time.get_ticks_msec() * 0.004 + s) * 0.008 * clampf(_v.length(), 0.0, 1.0)
+			gdir = (gdir + Vector3(0, lag, 0)).normalized()
+			if r > 0.001:
+				var aim := Vector3(0.04 * s, 0.0, 1.0).normalized()
+				if target != Vector3.INF:
+					var mz := _muzzle_now(side)
+					var tgt := to_skel * target
+					if mz.distance_to(tgt) > 0.5:
+						aim = (tgt - mz).normalized()
+					# a machine's reach: never across its own body, never straight up
+					if aim.z < 0.25:
+						aim = (aim + Vector3(0, 0, 0.25 - aim.z)).normalized()
+				gdir = gdir_low.slerp(aim, clampf(r, 0.0, 1.0))
+			# kicked up by the recoil
+			var axis := gdir.cross(Vector3.UP)
+			if axis.length() > 0.01:
+				gdir = gdir.rotated(axis.normalized(), -deg_to_rad(5.0) * _kick)
+			var cur := _gun_dir_now(side)
+			if cur.length() > 0.001:
+				_rotate_global(la, Quaternion(cur, gdir))
 	# firing: the frame shudders and the plates on the shoulders chatter
 	if _fire_t < 0.18:
 		var a := 1.0 - _fire_t / 0.18
@@ -1195,6 +1206,10 @@ func _shutdown_process(d: float) -> void:
 	_ek_step = {}
 	test_aim = Vector3.INF
 	aim_amount = 0.0
+	# (fix) a leg shot off as he died (the same blast): nothing to kneel on
+	if _a_leg_gone():
+		_go_over()
+		return
 	if not _kneel.get("ok", true) and t > 0.25:
 		_go_over()                          # nowhere to kneel: straight down
 		return
@@ -1228,10 +1243,10 @@ func _shutdown_process(d: float) -> void:
 		var lean_room: float = clampf(float(_kneel.get("room", 1.6)) / 1.6, 0.2, 1.0)
 		if t >= TIP_AT:
 			# falling about the knees: g/L, accelerating
-			_tip_v += (9.8 / 1.1) * sin(maxf(_tip, 0.04)) * d * lean_room
+			_tip_v += (9.8 / 0.9) * sin(maxf(_tip, 0.09)) * d * lean_room
 			_tip += _tip_v * d
 		else:
-			_tip = lerpf(0.0, deg_to_rad(3.5), smoothstep(POWER_OFF_AT, TIP_AT, t))
+			_tip = lerpf(0.0, deg_to_rad(5.0), smoothstep(POWER_OFF_AT, TIP_AT, t))
 		if _tip > deg_to_rad(24.0) or (lean_room < 0.5 and _tip > deg_to_rad(10.0)):
 			_pose_kneel(d, power)
 			_snapshot(d)
@@ -1248,8 +1263,8 @@ func _shutdown_process(d: float) -> void:
 
 const KNEEL_AT := 0.4                    ## s: the knees give
 const KNEEL_FALL := 0.36                 ## s: and hit the ground
-const POWER_OFF_AT := 2.8                ## s: the eyes go out
-const TIP_AT := 3.15                     ## s: over he goes
+const POWER_OFF_AT := 1.9                ## s: the eyes go out (was 2.8: Andrew, "stays on his knees a tad too long")
+const TIP_AT := 2.2                      ## s: over he goes
 var _kneel := {}
 var _kneel_k := 0.0
 var _tip := 0.0
@@ -1330,6 +1345,31 @@ func _pose_kneel(d: float, power: float) -> void:
 	_turn("Head", Vector3.UP, _twitch.x)
 	_turn("Head", Vector3.RIGHT, hang * 0.6 + _twitch.y)
 	_arms(d)
+
+
+func _a_leg_gone() -> bool:
+	for seg: String in ["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot"]:
+		if _segment_gone(seg):
+			return true
+	return false
+
+
+## (fix, 1 Dec: "if I maim his legs, he bugs out") A leg shot off him, or
+## knocked off his feet alive: the walk had gone on posing a body the physics
+## had already taken (he slid along upright on one leg). A ton of iron on one
+## leg goes over and does not get up: the fall finishes him. Killed now (the
+## kill counts once), the ragdoll he is already on goes heavy and slack, and
+## the power fails as he hits the ground (sparks, the eyes out, smoke, oil).
+func _leg_collapse() -> void:
+	var dir := Vector3(global_basis.z.x, 0, global_basis.z.z).normalized()
+	var info := {position = _chest_pos(), direction = dir, heavy = true, impulse = 2.0,
+		profile = _profile_heavy_fall(), fling = velocity * 0.5}
+	health = 0.0
+	if brain:
+		brain.speed_scale = 0.0
+	info["collider"] = ragdoll.bones.get(&"Hips")
+	_die(info, &"Spine")
+	_powered = false
 
 
 ## Both knees on the ground: the crash, the ground thrown up, plates jarred loose.
@@ -1456,6 +1496,10 @@ func _go_over() -> void:
 		return
 	var info := _sd_info
 	info["profile"] = _profile_kneel_fall() if _sd_stage >= 1 else _profile_heavy_fall()
+	# (fix) the bone that was hit may have gone with a severed limb
+	if not is_instance_valid(info.get("collider")):
+		info["collider"] = ragdoll.bones.get(&"Hips")
+		_sd_zone = &"Spine"
 	info["direction"] = _fall_dir
 	info["fling"] = _fall_dir * 0.3
 	_sd_t = -1.0

@@ -99,8 +99,12 @@ static func assess(c: Clown) -> Dictionary:
 	var sk := c.skeleton
 	var head_y := sk.get_bone_global_rest(sk.find_bone("Head")).origin.y
 	var eyes: Array = c.spec.get("eyes", [])
-	var eye_y: float = (eyes[0] as Vector3).y if not eyes.is_empty() else head_y + 0.11
-	var eye_x: float = absf((eyes[0] as Vector3).x) if not eyes.is_empty() else 0.043
+	# (1 Dec) a body's eyes may be Vector3s or [x, y, z] arrays (the Eisenkasper's)
+	var e0: Vector3 = Vector3.INF
+	if not eyes.is_empty():
+		e0 = eyes[0] if eyes[0] is Vector3 else Vector3(eyes[0][0], eyes[0][1], eyes[0][2])
+	var eye_y: float = e0.y if e0 != Vector3.INF else head_y + 0.11
+	var eye_x: float = absf(e0.x) if e0 != Vector3.INF else 0.043
 	var top := head_y + 0.25
 	var lungs := {}
 	var limb_dmg := {}

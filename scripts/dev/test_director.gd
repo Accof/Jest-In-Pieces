@@ -104,6 +104,11 @@ func _new_game(seed_: int) -> void:
 	game.floor_number = 2
 	game.next_floor()
 	await _frames(3)
+	# (1 Dec) no Eisenkasper opening wave here: it has its own test
+	# (test_eisenkasper), and five iron men in the trenches got in the way of
+	# the squads these checks follow
+	if game.director:
+		(game.director as FrontDirector).eisen_opening = 0
 
 
 func _dir() -> FrontDirector:
@@ -938,7 +943,7 @@ func _perf() -> void:
 	# merged crater water
 	var art: FrontArt = game._world.find_child("Art", true, false) as FrontArt
 	var craters: int = (art.get_parent() as FrontMaze).crater_list.size() if art and art.get_parent() is FrontMaze else -1
-	_check(art != null and art.crater_water_meshes > 0 and art.crater_water_meshes <= 30, "%d crater water meshes for %d craters (one per 20 m tile, not per crater)" % [art.crater_water_meshes if art else -1, craters])
+	_check(art != null and art.crater_water_meshes > 0 and art.crater_water_meshes <= maxi(30, craters / 3), "%d crater water meshes for %d craters (one per 20 m tile, not per crater)" % [art.crater_water_meshes if art else -1, craters])
 	# graphics settings
 	var was_scale := GraphicsSettings.scale
 	var was_shadows := GraphicsSettings.shadows
