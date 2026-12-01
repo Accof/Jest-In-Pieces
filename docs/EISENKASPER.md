@@ -109,12 +109,13 @@ The shared soldier walk and the motion-capture clips are not used.
 - **Players:** each Eisenkasper has three pooled 3D players, one for steps and one for the hum.
 
 ## On the battlefield (`front_director.gd`, event `eisenkasper`)
-- **Guaranteed two a floor** (`eisen_guaranteed` 2; Andrew, 1 Dec: "guarantee at least 2"):
-  - The first comes 30–60 s into the floor, crossing No Man's Land, where he can be watched coming. If no hidden place on the field can be found after a few tries, he can be put anywhere.
-  - The second comes 100–160 s in, anywhere.
-  - Each waits for a lull in the fighting, but no more than 20 s past its time (`EISEN_WAIT_MAX`; the war keeps the director in its combat mode most of the time). It also keeps the director's 12 s gap after the last event, the live cap and the frame-time gate.
-  - The times are rolled per floor from `eisen_due`.
-- **A third, by chance:** the random event (weights 0.22 in uneasy quiet, 0.14 rising, never in combat, 0.18 in recovery; cooldown 110 s) can add one more, up to `eisen_per_floor` (3) a floor.
+- **Where to find him:** only on the **Drowned Front** floors, the outdoor survival floors (floor 3, 6, 9 of a run: every `trench_every` 3rd), or straight in with `scenes/play_front.tscn`. Bunker floors have none. The test scene is `scenes/eisenkasper_test.tscn`.
+- **An opening wave of 4–5 every Front floor** (`eisen_at_start` (4, 5), rolled per floor; Andrew, 1 Dec: "Nevermind director timings. just spawn about 4 or 5 of them from the start"). This replaced the timed guarantee of two (3b5ecca), which he never came across.
+  - They start 4 s into the floor (`eisen_start_delay`), one a second, whatever the director's mode, gap or live cap.
+  - The first two cross No Man's Land; the rest are put by `eisen_opening_where` (field 0.5, theirs 0.25, ours 0.25).
+  - The opening crossings walk **toward the player's line**, not away from it.
+  - They are not in the director's pool or live count, so the other events go on as before, and they are never taken off for being far and unseen (other director events are, after 90 s over 150 m away).
+- **More by chance:** the random event (weights 0.22 in uneasy quiet, 0.14 rising, never in combat, 0.18 in recovery; cooldown 110 s) can add one more up to `eisen_per_floor` (5), so a floor that opened with 4 can get a fifth.
 - **Where** (`eisen_where`, weighted: field 0.45, theirs 0.3, ours 0.25; the others in turn if one finds no place):
   - **field:** a crossing of No Man's Land. A start on top ground the player cannot see, 35–90 m off, then five legs of joined top cells, each further across toward the further line, clear of the wire.
   - **theirs / ours:** a beat along a trench of that side, from a hidden patrol point (35–140 m off) to its far end and back.
@@ -123,12 +124,12 @@ The shared soldier walk and the motion-capture clips are not used.
 - The survival objective is unchanged.
 
 ## Checks
-- **`scenes/test_eisenkasper.tscn`** (Drowned Front, floor 2, headless): 24 checks, all pass. They cover:
+- **`scenes/test_eisenkasper.tscn`** (Drowned Front, floor 2, headless): 26 checks, all pass. They cover:
   - **placement:** one across No Man's Land, one in their trenches and one in ours, each out of sight; the per-floor cap.
   - **40 s of walking:** 10.6–14.5 m each, 42–46 footfalls, never stuck (longest 0.6 s), planted-foot slip 0.000 m.
   - **the fight from 15 m:** 19 pairs fired, guns fully up, walked in to 6.9 m and never backed off, 2 bursts, a reload.
   - **killed:** one kill counted, the shutdown on his feet then the ragdoll, a heavy landing, an oil puddle.
-  - **the guarantee:** the director brings two in by itself, the first across No Man's Land.
+  - **the opening wave:** 4–5 rolled, all in within 12 s even in combat mode, none in the director's live count, at least two crossing No Man's Land toward the player.
 - **`scenes/eisenkasper_test.tscn -- auto=all`** (headless):
   - **walk:** 3.1 m in 5 s including the start, slip 0.000.
   - **start/stop:** first movement 0.58 s after asking (the weight shift); stopped dead, squared up in 2 steps and back to idle.
@@ -138,9 +139,9 @@ The shared soldier walk and the motion-capture clips are not used.
   - **death:** shutdown, ragdoll, landing.
   - **4 walking together:** about 1 ms a frame.
   - **trench:** walked its length and up the 24 cm step.
-- **A Front floor played for 200 s** (headless, war on, player idle; with the 60 s wait first tried): the first arrived at 97 s, crossing No Man's Land 70 m off; the second at 175 s, in their trenches. The war kept the director in combat mode throughout, so both came on the overdue rule. The wait is now 20 s, so they come sooner.
+- **The earlier timed guarantee** (3b5ecca, replaced): on a 200 s headless Front floor, its two came at 97 s and 175 s. Andrew didn't come across either in play, hence the opening wave.
 - **Renders** (windowed, in the test scene): the walk from the side, raising and firing and lowering, the turn (the torso swivelling on still feet, then the steps), the shutdown.
-- **Regressions:** test_war, test_game, test_events and test_director pass. test_klapper fails only its "meat and bone inside" check, as it did before this work.
+- **Regressions** (after the opening wave): test_director, test_front, test_threats, test_events and test_game pass. test_war failed one check once ("the other side's fire cuts them down", 1 man) and passed in full on a rerun. test_klapper fails only its "meat and bone inside" check, as it did before this work.
 
 ## The test scene (`scenes/eisenkasper_test.tscn`)
 - **Layout:** an evenly lit grey floor to judge the model and the movement by, plus a stretch of trench (earth walls, duckboards, a raised step, the way out onto open ground). You are the player, in god mode.
@@ -169,7 +170,7 @@ The shared soldier walk and the motion-capture clips are not used.
 - **Damage:** `stutter_damage` 45, `sparking_below` 0.45.
 - **Death:** `shutdown_seconds` 1.5–2.1, `residual` 3–5, `smoke_seconds` 45, `puddle_radius`.
 - **Eyes and sound:** `eye_glow` 2.2, `eye_light_energy` 0.25, `eye_halo_size` 0.11, `step_reach` 55, `step_db` 3, `hum_db` −16, `hum_reach` 16.
-- **Director:** `eisen_guaranteed` 2, `eisen_due`, `eisen_per_floor` 3, `eisen_where`, `eisen_side`, and the catalogue weights and cooldown.
+- **Director:** `eisen_at_start` (4, 5), `eisen_start_delay` 4, `eisen_opening_where`, `eisen_per_floor` 5, `eisen_where`, `eisen_side`, and the catalogue weights and cooldown.
 
 ## Known limits
 - **Not played by hand.** The movement has been judged on still frames only.

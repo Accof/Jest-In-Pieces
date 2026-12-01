@@ -1222,57 +1222,61 @@ func _ev_klapper() -> Dictionary:
 ## He is on no side of the war: the soldiers of both leave him be and he them
 ## (a first try had him one of theirs: our Maxim cut him down on the field in
 ## twenty seconds, before the player ever saw him). He is the player's enemy.
-var eisen_per_floor := 3
-## (1 Dec, Andrew: "guarantee at least 2") every Front floor has at least this many,
-## the first 30-60 s in, crossing No Man's Land (where he can be watched coming),
-## the second 100-160 s in, anywhere; a third is left to chance (eisen_per_floor).
-## Each waits for a lull in the fighting, but not for ever (EISEN_WAIT_MAX).
-var eisen_guaranteed := 2
-var eisen_due := [Vector2(30.0, 60.0), Vector2(100.0, 160.0)]
-var eisen_due_at: Array = []                ## rolled per floor: seconds in, one per guaranteed
+var eisen_per_floor := 5
+## (1 Dec, Andrew: "just spawn about 4 or 5 of them from the start") every Front
+## floor opens with this many (rolled per floor), a few seconds in, one a second,
+## whatever the director's mode, gap or live cap. They are not in the director's
+## pool or live count, are never taken off for being far and unseen, and walk
+## TOWARD the player's line: the first two across No Man's Land, the rest
+## anywhere. (Replaces the timed guarantee of 3b5ecca, which waited for lulls.)
+var eisen_at_start := Vector2i(4, 5)
+var eisen_start_delay := 4.0               ## s into the floor before the first
+var eisen_opening := -1                     ## rolled per floor: how many open it
+var _eisen_opened := 0
 var _eisen_retry := 0.0
-var _last_booked := -1000.0                ## when the last event was booked (the gap; _since_event is reset by noise too)
 var _eisen_fails := 0
-const EISEN_WAIT_MAX := 20.0               ## s overdue before he comes even in a fight (the war keeps the director in COMBAT most of the time)
+var _eisen_toward := false                 ## (the opening) crossings head for the player's line
+var _last_booked := -1000.0                ## when the last event was booked (the gap; _since_event is reset by noise too)
 var eisen_side: StringName = &""                              ## the war's side he is given (none)
 var eisen_where := {field = 0.45, theirs = 0.3, ours = 0.25}   ## where he is put, weights (configurable)
 const EISEN_RANGE := Vector2(35.0, 90.0)
 const EISEN_TRENCH_RANGE := Vector2(35.0, 140.0)       ## their trenches are a long way off from ours
+var eisen_opening_where := {field = 0.5, theirs = 0.25, ours = 0.25}
 
 
 func _guarantee_eisen(dt: float) -> void:
 	if not enabled or not auto_events or not game.has_method("spawn_eisenkasper"):
 		return
-	var have := int(events_run.get("eisenkasper", 0))
-	if have >= eisen_guaranteed:
-		return
-	if eisen_due_at.is_empty():
-		for k in eisen_guaranteed:
-			var w: Vector2 = eisen_due[mini(k, eisen_due.size() - 1)]
-			eisen_due_at.append(rng.randf_range(w.x, w.y) + maxf(0.0, k - eisen_due.size() + 1) * 60.0)
-	var due: float = eisen_due_at[mini(have, eisen_due_at.size() - 1)]
-	if clock < due:
-		return
-	if mode == Mode.COMBAT and clock < due + EISEN_WAIT_MAX:
-		return
-	# the director's own limits still hold: the gap between events, the live
-	# cap, the frame-time gate (the floor pool and the fighting it may wait out)
-	if clock - _last_booked < EVENT_GAP or live.size() + 1 > MAX_LIVE or _frame_ms > PERF_GATE_MS:
+	if eisen_opening < 0:
+		eisen_opening = rng.randi_range(eisen_at_start.x, eisen_at_start.y)
+	if _eisen_opened >= eisen_opening or clock < eisen_start_delay or _eisen_fails >= 12:
 		return
 	_eisen_retry -= dt
 	if _eisen_retry > 0.0:
 		return
 	var keep := eisen_where
-	if have == 0 and _eisen_fails < 3:
-		eisen_where = {field = 1.0}             # the first: across No Man's Land
-	var r := run_event("eisenkasper")
+	var keep_n := eisen_per_floor
+	eisen_where = {field = 1.0} if _eisen_opened < 2 and _eisen_fails < 3 else eisen_opening_where
+	eisen_per_floor = maxi(eisen_per_floor, eisen_opening)
+	_eisen_toward = true
+	var r := _ev_eisenkasper()
+	_eisen_toward = false
 	eisen_where = keep
-	if r.ok:
-		_eisen_fails = 0
-		_log("guarantee", "eisenkasper %d of %d at %.0f s" % [have + 1, eisen_guaranteed, clock])
-	else:
+	eisen_per_floor = keep_n
+	if not r.ok:
 		_eisen_fails += 1
-		_eisen_retry = 3.0
+		_eisen_retry = 1.0
+		_log("no-event", "eisenkasper (opening): %s" % r.why)
+		return
+	_eisen_fails = 0
+	_eisen_opened += 1
+	_eisen_retry = 1.0                     # one a second: spread the cost
+	var c: Clown = r.soldiers[0]
+	c.set_meta(&"director_event", "eisenkasper")
+	# not the director's to pace: no pool, no live cap, never taken off; only counted
+	events_run["eisenkasper"] = int(events_run.get("eisenkasper", 0)) + 1
+	cooldowns["eisenkasper"] = CATALOGUE.eisenkasper.cooldown
+	_log("opening", "eisenkasper %d of %d at %.0f s (%s)" % [_eisen_opened, eisen_opening, clock, r.point.kind])
 
 
 func _ev_eisenkasper() -> Dictionary:
@@ -1342,6 +1346,8 @@ func _eisen_crossing() -> Array[Vector3]:
 			continue
 		# across toward whichever line is further
 		var way := 1.0 if absf(ps.z - z_field_max) > absf(ps.z - z_field_min) else -1.0
+		if _eisen_toward:
+			way = signf(player.global_position.z - ps.z) if absf(player.global_position.z - ps.z) > 1.0 else way
 		var route: Array[Vector3] = [_stand(ps)]
 		var cur := start
 		for leg in 5:

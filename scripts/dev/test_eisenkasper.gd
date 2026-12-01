@@ -188,31 +188,36 @@ func _run() -> void:
 		if g.puddled:
 			break
 	_check(g.puddled, "an oil puddle under him")
-	print("-- guarantee")
-	# a fresh floor's count: the director brings two in by itself, the first across the field
+	print("-- opening wave")
+	# a fresh floor's count: the director opens it with 4-5, whatever its mode or live cap
 	dir.events_run["eisenkasper"] = 0
-	dir.eisen_per_floor = 3
-	dir.eisen_where = {field = 0.45, theirs = 0.3, ours = 0.25}
-	# (overdue by more than EISEN_WAIT_MAX: they come even if the director thinks
-	# there is a fight on - the player has just been in one)
-	dir.eisen_due_at = [dir.clock - 61.0, dir.clock - 60.5]
-	var since: float = dir.clock
-	dir.live = []                                  # (the earlier ones: not counted against the live cap here)
-	dir.mode = FrontDirector.Mode.UNEASY_QUIET
+	dir.eisen_opening = -1
+	dir._eisen_opened = 0
+	dir._eisen_fails = 0
+	dir._eisen_retry = 0.0
+	dir.mode = FrontDirector.Mode.COMBAT          # (no lull needed)
 	dir.auto_events = true
+	var live0: int = dir.live.size()
 	var before: int = game.clowns.filter(func(c: Variant) -> bool: return c is Eisenkasper and is_instance_valid(c) and not c.dead).size()
-	var kinds2: Array = []
-	for i in 25 * 60:
+	for i in 12 * 60:
 		await get_tree().physics_frame
-		if int(dir.events_run.get("eisenkasper", 0)) >= 2:
+		if dir.eisen_opening > 0 and dir._eisen_opened >= dir.eisen_opening:
 			break
-		if i % 60 == 0 and OS.has_environment("EKDBG"):
-			print("    clock %.1f due %s mode %d since %.1f live %d frame %.1f retry %.1f fails %d run %d" % [dir.clock, str(dir.eisen_due_at), dir.mode, dir._since_event, dir.live.size(), dir._frame_ms, dir._eisen_retry, dir._eisen_fails, int(dir.events_run.get("eisenkasper", 0))])
-	for ev: Dictionary in dir.active:
-		if ev.name == "eisenkasper" and ev.point != null and float(ev.born) >= since:
-			kinds2.append(ev.point.kind)
 	var now: int = game.clowns.filter(func(c: Variant) -> bool: return c is Eisenkasper and is_instance_valid(c) and not c.dead).size()
-	_check(int(dir.events_run.get("eisenkasper", 0)) >= 2 and now - before >= 2, "the director brings in two by itself (%d new)" % (now - before))
-	_check(kinds2.has("field"), "one of them across No Man's Land (%s)" % ", ".join(kinds2))
+	_check(dir.eisen_opening >= 4 and dir.eisen_opening <= 5, "4-5 rolled for the floor (%d)" % dir.eisen_opening)
+	_check(now - before == dir.eisen_opening, "all of them in, within 12 s (%d new)" % (now - before))
+	_check(dir.live.size() <= live0, "not in the director's live count (%d -> %d)" % [live0, dir.live.size()])
+	# the crossings head for the player's line
+	var toward := 0
+	var crossing := 0
+	for c in game.clowns:
+		if c is Eisenkasper and is_instance_valid(c) and not c.dead:
+			var duty := c.get_node_or_null("Duty") as BattleDuty
+			if duty != null and duty.route.size() >= 3 and dir.sector_of(duty.route[0]) == FrontDirector.Sector.FIELD:
+				crossing += 1
+				var pz: float = game.player.global_position.z
+				if absf(duty.route[duty.route.size() - 1].z - pz) < absf(duty.route[0].z - pz):
+					toward += 1
+	_check(crossing >= 2 and toward >= 2, "at least two crossing No Man's Land toward the player (%d of %d)" % [toward, crossing])
 	print("EISENKASPER: %d failed" % failed)
 	get_tree().quit()
