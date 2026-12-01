@@ -170,6 +170,10 @@ var _hide_t := 0.0
 ## A machine gunner (the Rattlejack): once on aim it fires in bursts instead
 ## of single shots, then pauses; a pan of rounds, then a reload.
 var lmg := false
+## (1 Dec, the Eisenkasper) A machine that does not take cover, side-step or back
+## off: in a fight it keeps walking at its target while it fires, until it is
+## keep_distance away, and there it stands. Off for everyone else.
+var relentless := false
 ## The officer (Zornhauptmann): slow, a pistol raised in plain sight, a sabre
 ## up close (the clown poses the swing and says whether it landed).
 var is_officer := false
@@ -618,7 +622,7 @@ func _think(delta: float) -> void:
 		clown.aim_point = foe.global_position + Vector3.UP * 1.3
 		# Too close for a rifle. Get out: run for cover if there is some, or
 		# lower the rifle and step back a few paces, then turn and shoot again.
-		var close := dist < keep_distance * 0.6
+		var close := dist < keep_distance * 0.6 and not relentless
 		_backoff -= delta
 		if close and _backoff < -1.2 and _cooldown <= 0.0 and not clown.cycling():
 			if use_cover and _cover_cooldown <= 0.0 and dist > 3.0 and randf() < 0.6:
@@ -681,6 +685,8 @@ func _think(delta: float) -> void:
 			if was != 0.0 and _strafe_dir == -was:
 				strafe_flips += 1
 		var toward := flat.normalized()
+		if relentless:
+			_strafe_dir = 0.0
 		var side := Vector3(toward.z, 0, -toward.x) * _strafe_dir
 		var want := side
 		if backing:
@@ -691,6 +697,11 @@ func _think(delta: float) -> void:
 				want = (side * 0.3 + toward).normalized()       # (M12) not from inside the wire: a step on first
 		elif dist > keep_distance * 1.6:
 			want = (side * 0.5 + toward).normalized()          # too far: close up
+		if relentless:
+			# straight on at it while there is ground to cover, then stand
+			want = toward if dist > keep_distance else Vector3.ZERO
+			if want.length() > 0.05 and not _free(want):
+				want = Vector3.ZERO
 		if _creep > 0.0:
 			_creep -= delta
 			want = (side * 0.2 + toward).normalized()          # edging forward to clear the muzzle
@@ -706,6 +717,8 @@ func _think(delta: float) -> void:
 			if backing:
 				_backoff = 0.0                                  # backed into a wall: stand and fight
 		var gvel := want * move_speed * ((0.24 if backing else 0.27) if weighty else (0.27 if backing else 0.42))
+		if relentless:
+			gvel = want * move_speed * 0.8
 		if weighty:
 			_step(gvel, delta)                                  # (the weight eases it in and out)
 		else:

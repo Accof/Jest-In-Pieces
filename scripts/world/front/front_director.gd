@@ -99,6 +99,9 @@ const CATALOGUE := {
 	# (M10) catalogue 7-8: the enemy's trenches
 	dugout = {weights = [0.35, 0.15, 0.0, 0.3], men = 2, cooldown = 110.0},      # mostly in their lines
 	klapper = {weights = [0.08, 0.0, 0.0, 0.06], men = 1, cooldown = 1e9},        # rare: once a floor, in their lines
+	# (1 Dec) the Eisenkasper: sparse, but anywhere - across No Man's Land, in
+	# either side's trenches; at most EISEN_PER_FLOOR a floor
+	eisenkasper = {weights = [0.22, 0.14, 0.0, 0.18], men = 1, cooldown = 110.0},
 }
 ## (M10) Region pacing: with the player in the enemy's trenches the loud
 ## events are held back (their weights scaled by this) and the ambience
@@ -463,6 +466,8 @@ func _weight(name_: String) -> float:
 	if name_ == "klapper":
 		if sec != Sector.THEIRS or int(events_run.get("klapper", 0)) >= 1:
 			return 0.0
+	if name_ == "eisenkasper" and (int(events_run.get("eisenkasper", 0)) >= eisen_per_floor or not game.has_method("spawn_eisenkasper")):
+		return 0.0
 	if name_ == "dugout" and sec != Sector.THEIRS:
 		w *= 0.3
 	if sec == Sector.THEIRS and name_ in LOUD_EVENTS:
@@ -491,6 +496,7 @@ func run_event(name_: String) -> Dictionary:
 		"aftermath": r = _ev_aftermath(e.men)
 		"dugout": r = _ev_dugout(e.men)
 		"klapper": r = _ev_klapper()
+		"eisenkasper": r = _ev_eisenkasper()
 	if not r.ok:
 		_log("no-event", "%s: %s" % [name_, r.why])
 		return r
@@ -1202,6 +1208,129 @@ func _ev_klapper() -> Dictionary:
 	watch(c)
 	_log("spawn", "klapper at %s (%s), %.0f m off" % [at.snapped(Vector3.ONE), site.kind, at.distance_to(player.global_position)])
 	return {ok = true, why = "", soldiers = [c], point = site}
+
+
+## 11. Der Eisenkasper (1 Dec 2026): an iron automaton out on the battlefield, an
+## inhabitant of it rather than an ambush. He is put where the player cannot see
+## him, 35-90 m off, and given a slow walk: most often a crossing of No Man's
+## Land (a route of joined top ground heading from one side toward the other,
+## so he can be watched coming through the haze), otherwise a beat along a
+## trench of either side. His footsteps carry: he is heard first. Sparse: at
+## most `eisen_per_floor` a floor, through the same budgets as every event.
+## He is on no side of the war: the soldiers of both leave him be and he them
+## (a first try had him one of theirs: our Maxim cut him down on the field in
+## twenty seconds, before the player ever saw him). He is the player's enemy.
+var eisen_per_floor := 2
+var eisen_side: StringName = &""                              ## the war's side he is given (none)
+var eisen_where := {field = 0.45, theirs = 0.3, ours = 0.25}   ## where he is put, weights (configurable)
+const EISEN_RANGE := Vector2(35.0, 90.0)
+const EISEN_TRENCH_RANGE := Vector2(35.0, 140.0)       ## their trenches are a long way off from ours
+
+
+func _ev_eisenkasper() -> Dictionary:
+	if int(events_run.get("eisenkasper", 0)) >= eisen_per_floor:
+		return {ok = false, why = "enough this floor", soldiers = [], point = null}
+	if not game.has_method("spawn_eisenkasper"):
+		return {ok = false, why = "no spawner", soldiers = [], point = null}
+	# where: by weight, then the others in turn if that finds no place
+	var order: Array = []
+	var pool := eisen_where.duplicate()
+	while not pool.is_empty():
+		var total := 0.0
+		for k: String in pool:
+			total += float(pool[k])
+		var r := rng.randf() * total
+		for k: String in pool.keys():
+			r -= float(pool[k])
+			if r <= 0.0:
+				order.append(k)
+				pool.erase(k)
+				break
+	for where: String in order:
+		var route: Array[Vector3] = _eisen_crossing() if where == "field" else _eisen_trench(Sector.THEIRS if where == "theirs" else Sector.OURS)
+		if route.size() < 2:
+			continue
+		var c: Clown = game.spawn_eisenkasper(eisen_side)
+		if c == null:
+			return {ok = false, why = "no Eisenkasper", soldiers = [], point = null}
+		var brain := c.get_node("Brain") as ClownBrain
+		var d := BattleDuty.new(BattleDuty.Kind.PATROL)
+		d.route.assign(route)
+		d.post = route[0]
+		d.name = "Duty"
+		c.add_child(d)
+		d.attach(brain)
+		c.global_position = route[0]
+		var face := (route[1] - route[0])
+		face.y = 0.0
+		c.rotation.y = atan2(face.x, face.z)
+		brain._wander_to = Vector3.INF
+		watch(c)
+		_log("spawn", "eisenkasper (%s) at %s, %.0f m off, %d legs" % [where, route[0].snapped(Vector3.ONE), route[0].distance_to(player.global_position), route.size()])
+		return {ok = true, why = "", soldiers = [c], point = {kind = where, pos = route[0], route = route}}
+	return {ok = false, why = "no hidden start %d-%d m out" % [int(EISEN_RANGE.x), int(EISEN_RANGE.y)], soldiers = [], point = null}
+
+
+## A walk across No Man's Land: top ground out of the player's sight, then
+## joined top cells each further across toward the other side's line.
+func _eisen_crossing() -> Array[Vector3]:
+	var tops: Array = []
+	for c: Vector2i in maze.top_cells.keys():
+		var p := maze.cell_center(c)
+		if sector_of(p) != Sector.FIELD or _near_wire(p):
+			continue
+		var d := p.distance_to(player.global_position)
+		if d < EISEN_RANGE.x or d > EISEN_RANGE.y:
+			continue
+		tops.append(c)
+	for i in range(tops.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t = tops[i]
+		tops[i] = tops[j]
+		tops[j] = t
+	for start: Vector2i in tops.slice(0, 30):
+		var ps := maze.cell_center(start)
+		if visible_to_player(ps):
+			continue
+		# across toward whichever line is further
+		var way := 1.0 if absf(ps.z - z_field_max) > absf(ps.z - z_field_min) else -1.0
+		var route: Array[Vector3] = [_stand(ps)]
+		var cur := start
+		for leg in 5:
+			var best := Vector2i(-1, -1)
+			var best_s := -INF
+			for cand: Vector2i in maze.top_cells.keys():
+				if cand == cur:
+					continue
+				var pc := maze.cell_center(cand)
+				var pcur := maze.cell_center(cur)
+				var dd := pc.distance_to(pcur)
+				if dd < 5.0 or dd > 14.0 or _near_wire(pc) or sector_of(pc) != Sector.FIELD:
+					continue
+				var score := (pc.z - pcur.z) * way - absf(pc.x - pcur.x) * 0.3
+				if score > best_s and maze.path_cells(cur, cand) < 9999:
+					best_s = score
+					best = cand
+			if best == Vector2i(-1, -1) or best_s <= 0.0:
+				break
+			route.append(_stand(maze.cell_center(best)))
+			cur = best
+		if route.size() >= 3:
+			return route
+	return []
+
+
+## A beat along a trench of one side: a patrol point out of sight, to its far
+## end and back.
+func _eisen_trench(sector: int) -> Array[Vector3]:
+	var sites: Array = pick_points("patrol", sector, EISEN_TRENCH_RANGE.x, EISEN_TRENCH_RANGE.y, true)
+	for site: Dictionary in sites.slice(0, 12):
+		var to: Vector3 = (site.extra as Dictionary).get("to", Vector3.INF)
+		if to == Vector3.INF or to.distance_to(site.pos) < 6.0:
+			continue
+		var out: Array[Vector3] = [_stand(site.pos), _stand(to), _stand(site.pos)]
+		return out
+	return []
 
 
 # --- the overlay (development only, hidden by default; F3) -----------------------------

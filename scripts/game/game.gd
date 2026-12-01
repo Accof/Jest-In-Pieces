@@ -468,6 +468,25 @@ func spawn_klapper() -> Klappersoldat:
 	return c
 
 
+## Der Eisenkasper: the iron automaton with a machine gun on each arm. Not yet
+## placed. `side_`: the war's side he fights for (none: the player's enemy only).
+func spawn_eisenkasper(side_: StringName = &"") -> Eisenkasper:
+	var c := Eisenkasper.new()
+	c.side = side_
+	c.max_health = 100.0 * (1.0 + 0.1 * (floor_number - 1))     # the Eisenkasper multiplies this
+	_world.add_child(c)
+	var brain := ClownBrain.new()
+	brain.maze = maze
+	brain.player = player
+	brain.others = clowns
+	c.setup_brain(brain)
+	brain.name = "Brain"
+	c.add_child(brain)
+	c.died.connect(_on_clown_died)
+	clowns.append(c)
+	return c
+
+
 ## A Rattlejack: a machine gunner with a Lewis gun, firing in bursts. Not yet placed.
 func spawn_rattlejack() -> Rattlejack:
 	var c := Rattlejack.new()
