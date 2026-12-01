@@ -178,8 +178,8 @@ SEVERABLE = [s for s in SEGMENTS if s not in ("Pelvis", "Torso")]
 BONE_OF = {"Pelvis": "Hips", "Head": "Head"}
 
 
-def weights_for(p: Vector) -> dict:
-    s = seg_of(p)
+def weights_for(p: Vector, s: str = None) -> dict:
+    s = s or seg_of(p)
     if s == "Torso":
         side = "Left" if p.x > 0 else "Right"
         if abs(p.x) > 0.105 * K and p.z > 0.68 * K:
@@ -208,6 +208,130 @@ for v in body.data.vertices:
 mat = body.data.materials[0]
 mat.name = "Material"
 print("scaled by %.3f" % scale)
+
+
+# --- (overhaul, 1 Dec) the hanging cables go --------------------------------------------
+# Tripo's model has cables hanging free: loops under each drum, leads from the
+# torso down past the hips, a strand off the shin. Skinned rigidly they span
+# bones that move apart, and stretched like rubber in the game ("stringy
+# tethers ... stretch badly", Andrew). They are found and deleted:
+#  - thin: the surface's thickness (a ray in along the normal) under STRAND_THICK;
+#  - tubular, not a sheet: from the middle of that thickness, rays across in the
+#    surface's plane hit the far wall close by in most directions (a sheet's
+#    don't, so the tabard's tatters and the plates stay);
+#  - free: some of it STRAND_FREE or more from any thick surface (wires lying
+#    on the plate are left alone);
+#  - dark: iron and cable colour, not the tabard's red and cream cloth.
+# A cable's run is then followed along its thin vertices a few rings either
+# way, so no stubs are left. Done on a welded copy; the real mesh (its seams'
+# duplicate vertices, Tripo's normals) loses the faces at the same places.
+STRAND_THICK = 0.03
+STRAND_FREE = 0.05
+
+
+def remove_strands(obj):
+    from mathutils.bvhtree import BVHTree
+    from mathutils.kdtree import KDTree
+    wb = bmesh.new()
+    wb.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(wb, verts=wb.verts, dist=1e-6)
+    wb.verts.ensure_lookup_table()
+    wb.normal_update()
+    bvh = BVHTree.FromBMesh(wb)
+    thick, tube = {}, set()
+    for v in wb.verts:
+        n = v.normal
+        if n.length < 0.5:
+            continue
+        h = bvh.ray_cast(v.co - n * 1e-4, -n, 0.1)
+        t = h[3] if h[0] is not None else 0.1
+        thick[v.index] = t
+        if t > STRAND_THICK:
+            continue
+        m = v.co - n * (t * 0.5)
+        a = n.orthogonal().normalized()
+        b = n.cross(a)
+        hits = 0
+        for k in range(8):
+            d = a * math.cos(k * math.pi / 4) + b * math.sin(k * math.pi / 4)
+            if bvh.ray_cast(m, d, t * 1.5 + 0.006)[0] is not None:
+                hits += 1
+        if hits >= 5:
+            tube.add(v.index)
+    comps, seen = [], set()
+    for i in tube:
+        if i in seen:
+            continue
+        st, c = [i], []
+        seen.add(i)
+        while st:
+            x = st.pop()
+            c.append(x)
+            for e in wb.verts[x].link_edges:
+                y = e.other_vert(wb.verts[x]).index
+                if y in tube and y not in seen:
+                    seen.add(y)
+                    st.append(y)
+        comps.append(c)
+    non = [v for v in wb.verts if v.index not in tube]
+    kd = KDTree(len(non))
+    for v in non:
+        kd.insert(v.co, v.index)
+    kd.balance()
+    img = [n for n in obj.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE" and n.image
+           and any(l.to_node.type == "BSDF_PRINCIPLED" for o in n.outputs for l in o.links)][0].image
+    W, H = img.size
+    px = img.pixels[:]
+    uvl = wb.loops.layers.uv["UVMap"]
+    vcol = {}
+    for f in wb.faces:
+        for l in f.loops:
+            u = l[uvl].uv
+            i = (int(u.y % 1 * H) * W + int(u.x % 1 * W)) * 4
+            vcol.setdefault(l.vert.index, []).append((px[i], px[i + 1], px[i + 2]))
+    gone = set()
+    for c in comps:
+        if max(kd.find(wb.verts[i].co)[2] for i in c) <= STRAND_FREE:
+            continue
+        cs = [x for i in c for x in vcol.get(i, [])]
+        r = sum(x[0] for x in cs) / len(cs)
+        g = sum(x[1] for x in cs) / len(cs)
+        b = sum(x[2] for x in cs) / len(cs)
+        if max(r, g, b) < 0.33 and r - g < 0.1:
+            gone |= set(c)
+    comp_of = {i: k for k, c in enumerate(comps) for i in c}
+    front = set(gone)
+    for depth in range(6):
+        nxt = set()
+        for i in front:
+            for e in wb.verts[i].link_edges:
+                j = e.other_vert(wb.verts[i]).index
+                if j not in gone and thick.get(j, 1.0) < STRAND_THICK and (j in tube or depth < 2):
+                    nxt.add(j)
+        for j in list(nxt):
+            if j in comp_of:
+                nxt |= set(comps[comp_of[j]])
+        gone |= nxt
+        front = nxt
+        if not front:
+            break
+    pts = KDTree(len(gone))
+    for i in gone:
+        pts.insert(wb.verts[i].co, i)
+    pts.balance()
+    wb.free()
+    rb = bmesh.new()
+    rb.from_mesh(obj.data)
+    hit = {v for v in rb.verts if pts.find(v.co)[2] < 1e-5}
+    dele = [f for f in rb.faces if sum(1 for v in f.verts if v in hit) >= 2]
+    bmesh.ops.delete(rb, geom=dele, context="FACES")
+    bmesh.ops.delete(rb, geom=[v for v in rb.verts if not v.link_faces], context="VERTS")
+    rb.to_mesh(obj.data)
+    rb.free()
+    print("strands: %d cable vertices, %d faces deleted" % (len(gone), len(dele)))
+
+
+remove_strands(body)
 
 # --- the eyes and the muzzles ----------------------------------------------------------
 # The eyes: the brightest red texels on the face, either side of the middle.
@@ -300,10 +424,129 @@ seg_layer = bm.loops.layers.uv.new("SegmentID")
 uv = bm.loops.layers.uv["UVMap"]
 face_seg = {}
 for f in bm.faces:
-    s = seg_of(f.calc_center_median())
-    face_seg[f] = s
+    face_seg[f] = seg_of(f.calc_center_median())
+
+
+# (overhaul, 1 Dec) islands: a patch of one segment cut off from the rest of it
+# and set in another (the inner half of a drum nearest the hip, a bit of the
+# upper arm's back plate nearest the chest) goes to the segment round it. Left
+# as it was, it was skinned to a bone it is not joined to and tore away from
+# its neighbours as soon as he moved (the drum's band stretched to the hip),
+# and its rim set the elbow's stump cap far too wide. Faces are neighbours
+# across shared edges, welded by position (the seams' duplicates).
+def clean_islands(faces, label, passes=4):
+    key = lambda co: (round(co.x, 5), round(co.y, 5), round(co.z, 5))
+    by_edge = {}
+    for f in faces:
+        for e in f.edges:
+            k = tuple(sorted((key(e.verts[0].co), key(e.verts[1].co))))
+            by_edge.setdefault(k, []).append(f)
+    nbrs = {f: set() for f in faces}
+    for fs in by_edge.values():
+        for a in fs:
+            for b in fs:
+                if a is not b:
+                    nbrs[a].add(b)
+    moved = 0
+    for _ in range(passes):
+        changed = 0
+        comps = {}
+        seen = set()
+        for f in faces:
+            if f in seen:
+                continue
+            st, c = [f], []
+            seen.add(f)
+            while st:
+                x = st.pop()
+                c.append(x)
+                for y in nbrs[x]:
+                    if y not in seen and label[y] == label[f]:
+                        seen.add(y)
+                        st.append(y)
+            comps.setdefault(label[f], []).append(c)
+        for s, cs in comps.items():
+            cs.sort(key=len, reverse=True)
+            for c in cs[1:]:
+                around = {}
+                cset = set(c)
+                for x in c:
+                    for y in nbrs[x]:
+                        if y not in cset:
+                            around[label[y]] = around.get(label[y], 0) + 1
+                if not around:
+                    continue
+                to = max(around, key=around.get)
+                if to != s:
+                    for x in c:
+                        label[x] = to
+                    changed += len(c)
+        moved += changed
+        if not changed:
+            break
+    return moved
+
+
+print("islands: %d faces moved to the segment round them" % clean_islands(list(bm.faces), face_seg))
+
+
+# --- (overhaul, 1 Dec) detachable parts ---------------------------------------------------
+# Plates, the helmet, the grille, a pipe: pieces that are shot off him and fall to
+# the ground, leaving what was under them (a recess of dark iron framework, which
+# the game dresses with gears). Tripo fused everything into one mesh, so each is
+# picked out by where it is (Blender axes: +X his left, -Y forward, +Z up, at
+# HEIGHT). Each is rigid on one bone. In the game a part is hidden by the body
+# shader (part_mask) and its recess shown; a copy of its faces, thickened, is
+# the debris (eisenkasper_parts.glb).
+# The part is coded into SegmentID's v, beside the segment's u: plate k at
+# 0.5 + (k + 1) * PART_STEP, its recess at 0.5 + (k + 17) * PART_STEP (a stump
+# cap is 0.25: further than 0.1 from 0.5).
+PART_STEP = 0.003
+HEAD_C = Vector((0.0, -0.09, 1.86))
+
+
+def _r_head(c):
+    return math.hypot(c.x - HEAD_C.x, c.y - HEAD_C.y)
+
+
+PARTS = [
+    # name, bone, segment, picked if, recess depth (m), toward (an axis: two points)
+    ("helmet", "Head", "Head", lambda c, n: c.z > 1.885 or (c.z > 1.77 and _r_head(c) > 0.135 and not (c.y < -0.16 and c.z < 1.87 and abs(c.x) < 0.12)), 0.0, None),       # under it: an iron cranium (the game's)
+    ("grille", "Head", "Head", lambda c, n: abs(c.x) < 0.08 and c.y < -0.15 and 1.64 < c.z < 1.83, 0.025, (HEAD_C + Vector((0, 0, -0.15)), HEAD_C)),
+    ("shoulder_l", "LeftShoulder", "Torso", lambda c, n: c.x > 0.2 and 1.50 < c.z < 1.78 and -0.17 < c.y < 0.17 and n.z > -0.3, 0.03, None),
+    ("shoulder_r", "RightShoulder", "Torso", lambda c, n: c.x < -0.2 and 1.50 < c.z < 1.78 and -0.17 < c.y < 0.17 and n.z > -0.3, 0.03, None),
+    ("chest_plate", "Chest", "Torso", lambda c, n: -0.12 < c.x < 0.16 and 1.28 < c.z < 1.50 and c.y < -0.06 and n.y < -0.2, 0.03, None),
+    ("back_wheel", "Chest", "Torso", lambda c, n: abs(c.x) < 0.14 and 1.25 < c.z < 1.50 and c.y > 0.12 and n.y > 0.1, 0.03, None),
+    ("boiler_pipe", "Chest", "Torso", lambda c, n: c.y > 0.25 and c.z > 1.6, 0.0, None),
+    ("knee_r", "RightLowerLeg", "RightLowerLeg", lambda c, n: -0.37 < c.x < -0.15 and 0.54 < c.z < 0.73 and c.y < 0.06, 0.025, None),
+    ("knee_l", "LeftLowerLeg", "LeftLowerLeg", lambda c, n: 0.15 < c.x < 0.37 and 0.54 < c.z < 0.75 and c.y < 0.06, 0.025, None),
+    ("shin_l", "LeftLowerLeg", "LeftLowerLeg", lambda c, n: 0.2 < c.x < 0.43 and 0.2 < c.z < 0.44, 0.025, None),
+    ("thigh_r", "RightUpperLeg", "RightUpperLeg", lambda c, n: -0.27 < c.x < -0.1 and 0.86 < c.z < 1.05 and c.y < -0.02 and n.y < 0.0, 0.025, None),
+    ("thigh_l", "LeftUpperLeg", "LeftUpperLeg", lambda c, n: 0.1 < c.x < 0.3 and 0.84 < c.z < 1.08 and c.y < 0.0 and n.y < 0.1, 0.025, None),
+]
+ONLY_PARTS = os.environ.get("EK_PARTS", "")
+face_part = {}
+for k, (name, bone, seg, pick, depth, toward) in enumerate(PARTS):
+    if ONLY_PARTS and name not in ONLY_PARTS.split(","):
+        continue
+    chosen = [f for f in bm.faces if f not in face_part and pick(f.calc_center_median(), f.normal)]
+    for f in chosen:
+        face_part[f] = k
+        face_seg[f] = seg
+    print("part %-12s %5d faces" % (name, len(chosen)))
+for f in bm.faces:
+    k = face_part.get(f, -1)
     for l in f.loops:
-        l[seg_layer].uv = ((SEG[s] + 0.5) / 16.0, 0.5)
+        l[seg_layer].uv = ((SEG[face_seg[f]] + 0.5) / 16.0, 0.5 + (k + 1) * PART_STEP if k >= 0 else 0.5)
+# each vertex's segment: its faces' (most of them); the weights follow it
+bm.verts.index_update()
+vert_seg = {}
+for v in bm.verts:
+    cnt = {}
+    for f in v.link_faces:
+        cnt[face_seg[f]] = cnt.get(face_seg[f], 0) + 1
+    if cnt:
+        vert_seg[v.index] = max(cnt, key=cnt.get)
 rims = {}
 for seg in SEVERABLE:
     point, normal = cut_of(seg)
@@ -392,6 +635,86 @@ for seg in SEVERABLE:
     add_cap(bm, seg, True, uv, seg_layer, seg, 0.25)
     bm.verts.ensure_lookup_table()
     cap_verts.append((seg, list(range(before, len(bm.verts)))))
+
+
+# --- the parts' recesses and debris -------------------------------------------------------
+def _toward(p, bone, toward):
+    """Where `p` is pushed in to: the nearest point of the bone (or the given axis)."""
+    if toward is not None:
+        a, b = toward
+    else:
+        a, b = Vector(BONES[bone][0]), Vector(BONES[bone][1])
+    ab = b - a
+    t = 0.0 if ab.length_squared < 1e-9 else max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+    return a + ab * t
+
+
+part_bone_verts = {}        # vertex index -> bone (the plates' and the recesses' own)
+part_info = []
+debris_bms = {}
+for k, (name, bone, seg, pick, depth, toward) in enumerate(PARTS):
+    faces = [f for f in bm.faces if face_part.get(f, -1) == k]
+    if not faces:
+        continue
+    for f in faces:
+        for v in f.verts:
+            part_bone_verts[v] = bone
+    # the debris: a copy of the plate, thickened inward
+    dbm = bmesh.new()
+    duv = dbm.loops.layers.uv.new("UVMap")
+    vm = {}
+    for f in faces:
+        vs = []
+        for v in f.verts:
+            if v not in vm:
+                vm[v] = dbm.verts.new(v.co)
+            vs.append(vm[v])
+        try:
+            nf = dbm.faces.new(vs)
+        except ValueError:
+            continue
+        nf.smooth = f.smooth
+        for l, sl in zip(nf.loops, f.loops):
+            l[duv].uv = sl[uv].uv
+    cen = sum((v.co for v in vm), Vector()) / len(vm)
+    area = sum(f.calc_area() for f in faces)
+    nrm = sum((f.normal * f.calc_area() for f in faces), Vector())
+    nrm = nrm.normalized() if nrm.length > 1e-6 else Vector((0, -1, 0))
+    debris_bms[name] = (dbm, cen)
+    lo_ = Vector((min(v.co.x for v in vm), min(v.co.y for v in vm), min(v.co.z for v in vm)))
+    hi_ = Vector((max(v.co.x for v in vm), max(v.co.y for v in vm), max(v.co.z for v in vm)))
+    part_info.append({"name": name, "id": k, "bone": bone, "segment": seg, "centre": cen.copy(), "size": hi_ - lo_,
+                      "area": area, "normal": nrm, "depth": depth})
+    if depth <= 0.0:
+        continue                                   # nothing under it (a pipe stands proud)
+    # the recess: the plate's copy, pushed in, joined to where its rim was by walls
+    dup = bmesh.ops.duplicate(bm, geom=faces)
+    dfaces = [g for g in dup["geom"] if isinstance(g, bmesh.types.BMFace)]
+    ex = bmesh.ops.extrude_face_region(bm, geom=dfaces, use_keep_orig=False)
+    new_verts = [g for g in ex["geom"] if isinstance(g, bmesh.types.BMVert)]
+    new_faces = [g for g in ex["geom"] if isinstance(g, bmesh.types.BMFace)]
+    # the copy it was extruded from must go (left, it lay on the plate, coincident,
+    # facing in: the plate rendered black)
+    left = [f for f in dfaces if f.is_valid]
+    if left:
+        bmesh.ops.delete(bm, geom=left, context="FACES")
+    for v in new_verts:
+        to = _toward(v.co, bone, toward) - v.co
+        d = min(depth, to.length * 0.55)
+        if to.length > 1e-6:
+            v.co += to.normalized() * d
+    # every face touching the recess's vertices (the floor and the walls)
+    rec = set(new_faces)
+    for v in new_verts:
+        rec |= set(v.link_faces)
+    for f in rec:
+        for l in f.loops:
+            l[seg_layer].uv = ((SEG[seg] + 0.5) / 16.0, 0.5 + (k + 17) * PART_STEP)
+        for v in f.verts:
+            part_bone_verts[v] = bone
+    print("recess %-12s %d faces" % (name, len(rec)))
+bm.verts.index_update()
+part_bone_idx = {v.index: b for v, b in part_bone_verts.items() if v.is_valid}
 bm.to_mesh(body.data)
 bm.free()
 
@@ -425,7 +748,10 @@ for v in me.vertices:
     if v.index in cap_parent:
         groups[cap_parent[v.index]].add([v.index], 1.0, "REPLACE")
         continue
-    for b, w in weights_for(v.co).items():
+    if v.index in part_bone_idx:
+        groups[part_bone_idx[v.index]].add([v.index], 1.0, "REPLACE")
+        continue
+    for b, w in weights_for(v.co, vert_seg.get(v.index)).items():
         if w > 0.001:
             groups[b].add([v.index], w, "REPLACE")
 body.parent = rig
@@ -456,6 +782,7 @@ for seg in SEGMENTS:
     origin = bone.head_local.copy()
     gbm = bmesh.new()
     guv = gbm.loops.layers.uv.new("UVMap")
+    gib_extra = []
     vmap = {}
     for f in src_bm.faces:
         u0 = f.loops[0][src_seg].uv
@@ -471,6 +798,14 @@ for seg in SEGMENTS:
         except ValueError:
             continue
         nf.material_index = f.material_index
+        # a part's plate or recess: a material of its own on the gib, so the game
+        # can show the gib as the body was (the plate gone, the recess showing)
+        kk = int(round(abs(u0.y - 0.5) / PART_STEP))
+        if kk >= 1:
+            pname = ("Part_%d" % (kk - 1)) if kk < 17 else ("Under_%d" % (kk - 17))
+            if pname not in gib_extra:
+                gib_extra.append(pname)
+            nf.material_index = len(me.materials) + gib_extra.index(pname)
         nf.smooth = f.smooth
         for l, sl in zip(nf.loops, f.loops):
             l[guv].uv = sl[src_bm.loops.layers.uv["UVMap"]].uv
@@ -491,6 +826,8 @@ for seg in SEGMENTS:
     gbm.free()
     for m in me.materials:
         gme.materials.append(m)
+    for pname in gib_extra:
+        gme.materials.append(bpy.data.materials.get(pname) or bpy.data.materials.new(pname))
     go = bpy.data.objects.new("Gib_" + seg, gme)
     go.location = origin
     bpy.context.scene.collection.objects.link(go)
@@ -498,21 +835,41 @@ for seg in SEGMENTS:
     print("gib %-14s faces %d" % (seg, len(gme.polygons)))
 src_bm.free()
 
+# --- the parts' debris: one object each, origin at its centre, thickened -------------------
+part_objs = []
+for name, (dbm, cen) in debris_bms.items():
+    for v in dbm.verts:
+        v.co -= cen
+    dme = bpy.data.meshes.new("Part_" + name)
+    dbm.to_mesh(dme)
+    dbm.free()
+    dme.materials.append(me.materials[0])
+    do = bpy.data.objects.new("Part_" + name, dme)
+    do.location = cen
+    bpy.context.scene.collection.objects.link(do)
+    sol = do.modifiers.new("solid", "SOLIDIFY")
+    sol.thickness = 0.012
+    sol.offset = -1.0
+    part_objs.append(do)
+
+
 # --- export ------------------------------------------------------------------------------
-def export(objs, path, images="JPEG"):
+def export(objs, path, images="JPEG", apply=False):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:
         o.select_set(True)
     bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
                               export_skins=True, export_animations=False, export_vertex_color="ACTIVE",
-                              export_apply=False, export_image_format=images, export_jpeg_quality=95)
+                              export_apply=apply, export_image_format=images, export_jpeg_quality=95)
 
 
 # The body carries the model's three 4K maps; the gibs carry none and are given
 # the body's material in the game, so the maps are stored once.
 export([rig, body], OUT + "/" + OUTNAME + ".glb")
 export(gib_objs, OUT + "/" + OUTNAME + "_gibs.glb", "NONE")
+if part_objs:
+    export(part_objs, OUT + "/" + OUTNAME + "_parts.glb", "NONE", apply=True)
 
 
 def gd(v):
@@ -525,6 +882,10 @@ json.dump({
     "rest_bbox_size": [size.x, size.y, size.z],
     "eyes": [gd(eye_pts[s]) for s in (1, -1) if s in eye_pts],
     "muzzles": {"Left": gd(muzzles[1]), "Right": gd(muzzles[-1])},
+    "parts": [{"name": p["name"], "id": p["id"], "bone": p["bone"], "segment": p["segment"], "centre": gd(p["centre"]),
+               "size": [p["size"].x, p["size"].z, p["size"].y], "area": round(p["area"], 4), "normal": gd(p["normal"]),
+               "recess": p["depth"] > 0.0} for p in part_info],
+    "part_step": PART_STEP,
     "note": "Godot axes. Same skeleton names and segment ids as the clown. Built by tools/build_eisenkasper.py.",
 }, open(OUT + "/" + OUTNAME + ".json", "w"), indent=1)
 bpy.ops.wm.save_as_mainfile(filepath=OUT + "/" + OUTNAME + ".blend")
