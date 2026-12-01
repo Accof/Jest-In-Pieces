@@ -30,6 +30,10 @@ var _muzzle: Node3D
 var _flash: OmniLight3D
 var _steam_t := 0.0
 var _kick := 0.0
+## (1 Dec) The gun on the mount: the Maxim model, its crank, its belt down into the box.
+var maxim: MaximGun
+## Where the gun sits on the pivot: the receiver over the cradle, the grips just behind it.
+const ON_PIVOT := Vector3(0, 0, -0.24)
 
 
 func _ready() -> void:
@@ -45,9 +49,14 @@ func _ready() -> void:
 	_pivot = Node3D.new()
 	_pivot.position = Vector3(0, 0.42, 0)
 	add_child(_pivot)
-	MountedGun.build_gun(_pivot)
+	maxim = MaximGun.new()
+	maxim.name = "Maxim"
+	maxim.ammo_box = true
+	maxim.position = ON_PIVOT
+	_pivot.add_child(maxim)
+	maxim.build()
 	_muzzle = Node3D.new()
-	_muzzle.position = Vector3(0, 0.0, -1.18)
+	_muzzle.position = ON_PIVOT + (maxim.mark.Muzzle as Vector3)
 	_pivot.add_child(_muzzle)
 	_flash = OmniLight3D.new()
 	_flash.light_color = Color(1.0, 0.75, 0.4)
@@ -137,8 +146,10 @@ func _fire() -> void:
 	if heat >= 1.0:
 		overheated = true
 	_flash.light_energy = 6.0
-	_kick = 1.0
+	cycle()
 	player.shake(0.06)
+	# (1 Dec) it was silent in the player's hands: the round, close, and the lock working
+	SfxSynth.play_local(player, "mg_shot", -1.0, randf_range(0.96, 1.04))
 
 
 func _physics_process(delta: float) -> void:
@@ -165,10 +176,19 @@ func _physics_process(delta: float) -> void:
 			_steam()
 
 
-## Pull the gun off the tripod and keep it (250 rounds left on the belt).
+## A round through the lock: the kick, the crank, the belt pulled up a pocket, a case out.
+func cycle() -> void:
+	_kick = 1.0
+	if maxim:
+		maxim.fire()
+
+
+## Pull the gun off the tripod and keep it (250 rounds left on the belt, and two spare
+## belts from the box).
 func _rip() -> void:
 	can_rip = false
 	player.ammo[FpsPlayer.MAXIM] = FpsPlayer.WEAPONS[FpsPlayer.MAXIM].mag
+	player.maxim_belts = maxi(player.maxim_belts, 2)
 	player.select_weapon(FpsPlayer.MAXIM)
 	player.ammo_changed.emit()
 	_pivot.visible = false
@@ -218,7 +238,7 @@ func _steam() -> void:
 	m.material_override = Explosion._mat("smoke")
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	get_parent().add_child(m)
-	m.global_position = _pivot.global_transform * Vector3(0, 0.1, -0.55)
+	m.global_position = _pivot.global_transform * (ON_PIVOT + Vector3(0, 0.08, -0.3))
 	m.scale = Vector3.ONE * 0.15
 	var tw := m.create_tween()
 	tw.tween_property(m, "scale", Vector3.ONE * 0.6, 0.8)

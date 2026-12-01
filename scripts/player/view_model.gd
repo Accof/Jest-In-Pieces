@@ -142,6 +142,8 @@ func fire() -> void:
 	_flash_mesh.rotation.z = randf() * TAU
 	if weapon == SMG or weapon == MAXIM:
 		_jitter = Vector2(randf_range(-1, 1), randf_range(-0.3, 1))
+	if weapon == MAXIM and _mx:
+		_mx.fire()                 # the crank, the belt up a pocket, a case out
 	_flash_mesh.visible = weapon != STAKE
 	if weapon == STAKE:
 		_xb_shot_t = 0.0
@@ -819,39 +821,153 @@ func _build_stake() -> void:
 
 
 # --- the Maxim, torn off its mount ------------------------------------------------
-# Carried at the hip: right hand on a spade grip, left under the water jacket,
-# bucking hard with every round.
-const X_HOME := Vector3(0.2, -0.26, -0.22)
+# (1 Dec 2026) The Tripo model at true size (MaximGun: art/weapons/maxim/maxim.glb), carried
+# at the hip: the right hand on the right spade grip, the left under the water jacket, the
+# rigged arms. Every round bucks it back and up, throws the crank on the left flank and
+# pulls the belt up a pocket into the feed; the empty cases drop out underneath. With a
+# spare belt, R (or running dry) changes it: the gun rolls to show the feed block, the
+# left hand draws the empty belt out, fetches a fresh one, puts its tab through the feed
+# block and pulls it through, then hauls the crank back twice; the rounds count in on
+# the second haul (MAXIM_SEAT).
+const X_HOME := Vector3(0.23, -0.34, -0.3)           # the pose node: between the spade grips
+const X_TILT := Vector3(4.0, 5.0, 11.0)              # degrees: muzzle up a touch, in toward the middle, the right side (the feed and the belt) canted up into view
+const MAXIM_RELOAD := 4.0
+const MAXIM_SEAT := 3.38
+## The belt change (s): what the left hand and the gun do.
+const X_T := {"to_feed": Vector2(0.0, 0.3), "out": Vector2(0.3, 0.8), "fetch": Vector2(0.8, 1.3), "up": Vector2(1.3, 1.9),
+	"in": Vector2(1.9, 2.1), "through": Vector2(2.1, 2.4), "to_crank": Vector2(2.4, 2.7), "haul1": Vector2(2.7, 3.02),
+	"haul2": Vector2(3.04, 3.38), "home": Vector2(3.4, 4.0)}
+var maxim_rounds := 250                               # set by the player: what is on the belt
+var _mx: MaximGun
+var _mx_said := {}                                    # the belt change's sounds, once each
 
 func _animate_maxim() -> void:
 	var pose := _pose[MAXIM]
 	var k := _kick * _kick
-	pose.position = X_HOME + Vector3(0.008 * _jitter.x * k, 0.012 * k, 0.05 * k)
-	pose.rotation = Vector3(deg_to_rad(3.0) + deg_to_rad(4.0 + 3.0 * _jitter.y) * k, deg_to_rad(5.0) + deg_to_rad(2.5 * _jitter.x) * k, deg_to_rad(2.0 * _jitter.x) * k)
+	var pos := X_HOME + Vector3(0.008 * _jitter.x * k, 0.012 * k, 0.045 * k)
+	var rot := Vector3(deg_to_rad(X_TILT.x) + deg_to_rad(3.5 + 2.5 * _jitter.y) * k, deg_to_rad(X_TILT.y) + deg_to_rad(2.0 * _jitter.x) * k, deg_to_rad(X_TILT.z) + deg_to_rad(1.5 * _jitter.x) * k)
+	if _mx:
+		_mx.rounds = maxim_rounds
+	if _reload_t >= 0.0 and _mx:
+		var t := _reload_t
+		# the gun rolls its right side up to show the feed block, then back for the crank
+		var roll := smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(2.3, 2.7, t))
+		var lift := smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(3.5, 4.0, t))
+		rot += Vector3(deg_to_rad(6.0) * lift, deg_to_rad(8.0) * roll, deg_to_rad(24.0) * roll - deg_to_rad(8.0) * smoothstep(2.4, 2.7, t) * (1.0 - smoothstep(3.4, 3.8, t)))
+		pos += Vector3(-0.04, 0.07, 0.03) * lift
+		_mx.belt_off = smoothstep(X_T.out.x, X_T.out.y, t) if t < X_T.fetch.y else 0.0
+		_mx.belt_new = (smoothstep(X_T.up.x, X_T.up.y, t) * 0.7 + smoothstep(X_T["in"].x, X_T["in"].y, t) * 0.1 + smoothstep(X_T.through.x, X_T.through.y, t) * 0.2) if t >= X_T.fetch.y else -1.0
+		_mx.crank_haul = _hump(t, X_T.haul1) + _hump(t, X_T.haul2)
+		if t >= X_T.haul2.y:
+			_mx.feeds_since_load = 0          # a fresh belt: nothing has come out of the left yet
+		_maxim_left(t)
+		_maxim_sounds(t)
+	elif _mx:
+		_mx.belt_off = 0.0
+		_mx.belt_new = -1.0
+		_mx.crank_haul = 0.0
+		_mx_said.clear()
+		_maxim_left(-1.0)
+	pose.position = pos
+	pose.rotation = rot
+
+
+## 0 -> 1 -> 0 across the span (a haul on the crank).
+static func _hump(t: float, span: Vector2) -> float:
+	if t < span.x or t > span.y:
+		return 0.0
+	var u := (t - span.x) / (span.y - span.x)
+	return smoothstep(0.0, 0.55, u) * (1.0 - smoothstep(0.7, 1.0, u))
+
+
+## The left hand through the belt change (`t` < 0: on the jacket). Each place is
+## [wrist, along (the way the hand runs), palm, elbow], in the gun's space.
+func _maxim_left(t: float) -> void:
+	if not _arms.has(MAXIM) or not _arms[MAXIM].has("L"):
+		return
+	var arm: FPArm = _arms[MAXIM]["L"]
+	if t < 0.0:
+		if _arm_home.has(arm):
+			arm.transform = _arm_home[arm]
+			arm.visible = true
+		return
+	var m: Dictionary = _mx.mark
+	var f: Vector3 = m.Feed
+	var cp: Vector3 = m.CrankPivot
+	# the crank's front end, wherever the haul has it
+	var crank_end := cp + Basis(Vector3.RIGHT, deg_to_rad(MaximGun.CRANK_HAUL) * _mx.crank_haul) * Vector3(0, 0.0, -0.27)
+	var P := {
+		"home": [],
+		"feed": [f + Vector3(0.1, 0.03, 0.0), Vector3(-1, -0.1, 0), Vector3(0, -0.3, 1), f + Vector3(0.35, -0.2, 0.45)],
+		"out": [f + Vector3(0.3, -0.18, 0.06), Vector3(-0.7, 0.5, 0), Vector3(0, -0.3, 1), f + Vector3(0.5, -0.35, 0.45)],
+		"low": [f + Vector3(0.2, -0.48, 0.05), Vector3(-0.3, 0.9, 0), Vector3(0, 0, 1), f + Vector3(0.35, -0.6, 0.45)],
+		"under": [f + Vector3(0.1, -0.08, 0.0), Vector3(-0.6, 0.6, 0), Vector3(0, -0.2, 1), f + Vector3(0.35, -0.35, 0.45)],
+		"in": [f + Vector3(0.05, -0.02, 0.0), Vector3(-1, 0.1, 0), Vector3(0, -0.3, 1), f + Vector3(0.3, -0.3, 0.45)],
+		"over": [f + Vector3(-0.17, 0.08, 0.0), Vector3(-1, -0.2, 0), Vector3(0, -1, 0.2), f + Vector3(-0.35, -0.1, 0.45)],
+		"crank": [crank_end + Vector3(-0.07, -0.01, 0.02), Vector3(1, 0, 0.1), Vector3(0, 0, 1), crank_end + Vector3(-0.3, -0.55, 0.12)],
+	}
+	var seq := [["home", "feed", X_T.to_feed], ["feed", "out", X_T.out], ["out", "low", X_T.fetch], ["low", "under", X_T.up],
+		["under", "in", X_T["in"]], ["in", "over", X_T.through], ["over", "crank", X_T.to_crank], ["crank", "crank", Vector2(X_T.to_crank.y, X_T.haul2.y)],
+		["crank", "home", X_T.home]]
+	var a: Array = []
+	var b: Array = []
+	var w := 1.0
+	for st: Array in seq:
+		var span: Vector2 = st[2]
+		if t <= span.y or st == seq[-1]:
+			a = P[st[0]]
+			b = P[st[1]]
+			w = smoothstep(span.x, span.y, t)
+			break
+	var home: Transform3D = _arm_home[arm]
+	var xf := _mx.transform
+	var ha := home if a.is_empty() else _maxim_hand(arm, a, xf)
+	var hb := home if b.is_empty() else _maxim_hand(arm, b, xf)
+	arm.transform = Transform3D(Basis(ha.basis.get_rotation_quaternion().slerp(hb.basis.get_rotation_quaternion(), w)), ha.origin.lerp(hb.origin, w))
+	arm.visible = true
+
+
+## The arm's whole transform for a hand at `spec` (gun space): place it, read it back, put it home.
+func _maxim_hand(arm: FPArm, spec: Array, xf: Transform3D) -> Transform3D:
+	var keep := arm.transform
+	arm.transform = _arm_home[arm]
+	arm.place(FPArm.frame(xf * (spec[0] as Vector3), xf.basis * (spec[1] as Vector3), xf.basis * (spec[2] as Vector3)), xf * (spec[3] as Vector3))
+	var got := arm.transform
+	arm.transform = keep
+	return got
+
+
+func _maxim_sounds(t: float) -> void:
+	for spec: Array in [["out", 0.36, "metal_rattle", -9.0, 0.85], ["fetch", 1.05, "rounds_in", -12.0, 0.8], ["in", 1.95, "mag_in", -7.0, 0.8],
+			["through", 2.25, "metal_rattle", -10.0, 1.15], ["haul1", 2.86, "bolt_back", -4.0, 0.72], ["haul1b", 3.0, "metal_snap", -6.0, 0.8],
+			["haul2", 3.2, "bolt_back", -4.0, 0.7], ["haul2b", 3.36, "metal_snap", -5.0, 0.78]]:
+		if t >= float(spec[1]) and not _mx_said.has(spec[0]):
+			_mx_said[spec[0]] = true
+			SfxSynth.play_local(self, String(spec[2]), float(spec[3]), float(spec[4]) * randf_range(0.97, 1.03))
 
 
 func _build_maxim() -> void:
 	var root := Node3D.new()
+	root.name = "Maxim"
 	add_child(root)
 	_guns.append(root)
 	var pose := Node3D.new()
 	root.add_child(pose)
 	_pose.append(pose)
-	var holder := Node3D.new()
-	holder.scale = Vector3.ONE * 0.6
-	pose.add_child(holder)
-	MountedGun.build_gun(holder)
-	for mi in holder.get_children():
-		if mi is MeshInstance3D:
-			mi.layers = 2
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# a leather sling over the shoulder, and the hands
-	_box(pose, Vector3(0.02, 0.006, 0.5), Vector3(-0.06, 0.05, 0.1), Vector3(-40, 20, 0), _mat(Color(0.25, 0.16, 0.08), 0.8, 0.0))
-	_hand(pose, Vector3(0.07, -0.05, 0.19), Vector3(0.1, -0.3, 0.5), false)
 	var left := Node3D.new()
 	pose.add_child(left)
-	_hand(left, Vector3(-0.01, -0.09, -0.3), Vector3(-0.3, -0.32, 0.12), true)
 	_left.append(left)
+	_mx = MaximGun.new()
+	_mx.name = "Gun"
+	_mx.layers = 2
+	_mx.show_pockets = 10
+	pose.add_child(_mx)
+	_mx.build()
+	# the pose node sits between the spade grips: the gun ahead of it
+	var gr: Vector3 = _mx.mark.GripR
+	var gl: Vector3 = _mx.mark.GripL
+	_mx.position = -(gr + gl) * 0.5
+	_build_arms(MAXIM, pose, _mx)
 	root.visible = false
 
 
@@ -1400,6 +1516,8 @@ func _muzzle() -> Vector3:
 		return to_local(_mp_muzzle.global_position)
 	if weapon == RIFLE and _le_muzzle:
 		return to_local(_le_muzzle.global_position)
+	if weapon == MAXIM and _mx:
+		return to_local(_mx.muzzle_global())
 	if weapon == STAKE and _xb_model:
 		return to_local(_xb_model.to_global(_xb_mark.get("Muzzle", Vector3(0.4, 0, 0))))
 	var local := [Vector3(0, 0.02, -0.19), Vector3(0, 0.018, -0.64), Vector3(0, 0.012, -0.445), Vector3(0, 0.03, -0.6), Vector3(0, 0.0, -0.76), Vector3(0, 0.03, -0.93)][weapon] as Vector3
@@ -1480,6 +1598,20 @@ const ARM_GRIPS := {
 			"little_01": Vector3(25, 0, 0), "little_02": Vector3(110, 0, 0), "little_03": Vector3(55, 0, 0),
 			"thumb_01": Vector3(-30, 0, -32), "thumb_02": Vector3(-10, 0, 0), "thumb_03": Vector3(0, 0, 0)}}
 	},
+	MAXIM: {                    # (1 Dec) the Maxim's spade grip and its water jacket; at ARM_SIZE 0.8
+		"R": {"wrist": Vector3(0.075, -0.045, 0.565), "along": Vector3(-0.15, 0.25, -1.0), "palm": Vector3(-1.0, 0.0, 0.0), "elbow": Vector3(0.2, -0.3, 0.95),
+			"pose": {"index_01": Vector3(70, 0, 0), "index_02": Vector3(80, 0, 0), "index_03": Vector3(40, 0, 0),
+			"middle_01": Vector3(75, 0, 0), "middle_02": Vector3(80, 0, 0), "middle_03": Vector3(40, 0, 0),
+			"ring_01": Vector3(78, 0, 0), "ring_02": Vector3(80, 0, 0), "ring_03": Vector3(40, 0, 0),
+			"little_01": Vector3(80, 0, 0), "little_02": Vector3(80, 0, 0), "little_03": Vector3(40, 0, 0),
+			"thumb_01": Vector3(-20, 0, -20), "thumb_02": Vector3(20, 0, 0), "thumb_03": Vector3(10, 0, 0)}},
+		"L": {"wrist": Vector3(-0.09, -0.13, -0.3), "along": Vector3(1.0, 0.15, -0.3), "palm": Vector3(0.0, 1.0, 0.0), "elbow": Vector3(-0.35, -0.45, 0.05),
+			"pose": {"index_01": Vector3(30, 0, 0), "index_02": Vector3(45, 0, 0), "index_03": Vector3(25, 0, 0),
+			"middle_01": Vector3(32, 0, 0), "middle_02": Vector3(45, 0, 0), "middle_03": Vector3(25, 0, 0),
+			"ring_01": Vector3(34, 0, 0), "ring_02": Vector3(45, 0, 0), "ring_03": Vector3(25, 0, 0),
+			"little_01": Vector3(36, 0, 0), "little_02": Vector3(45, 0, 0), "little_03": Vector3(25, 0, 0),
+			"thumb_01": Vector3(-10, 0, 0), "thumb_02": Vector3(10, 0, 0), "thumb_03": Vector3(0, 0, 0)}}
+	},
 	MP18: {
 		"R": {"index_k": Vector3(-0.170, 0.092, 0.053), "little_k": Vector3(-0.215, 0.039, 0.055), "palm": Vector3(0.0, -0.2, -1.0), "elbow": Vector3(-0.45, -0.18, 0.34),
 			"pose": {"index_01": Vector3(0, 0, 5), "index_02": Vector3(30, 0, 0), "index_03": Vector3(40, 0, 0),
@@ -1507,7 +1639,7 @@ var _arm_home := {}
 ## Hand size per weapon (times the shared rig's). The SMLE and the trench gun are modelled at
 ## true size, and the shared glove (8.4-8.7 cm across the knuckles there) read as too big on
 ## them: 0.8 gives about 7 cm, a man's hand in a leather glove.
-const ARM_SIZE := {RIFLE: 0.8, TRENCH: 0.8, STAKE: 0.8}
+const ARM_SIZE := {RIFLE: 0.8, TRENCH: 0.8, STAKE: 0.8, MAXIM: 0.8}
 
 
 func _build_arms(gun: int, pose: Node3D, model: Node3D) -> void:

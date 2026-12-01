@@ -1,7 +1,7 @@
 class_name FpsPlayer
 extends CharacterBody3D
 ## First-person player. WASD move, Shift sprint, Ctrl (or C) crouch, mouse
-## look, left click fire, R reload, 1 pistol, 2 shotgun, 3 submachine gun, 4 stake gun, 6 rifle,
+## look, left click fire, R reload, 1 pistol, 2 shotgun, 3 submachine gun, 4 stake gun, 5 Maxim (testing: any time), 6 rifle,
 ## 7 revolver, F trench lamp (an oil lamp hung on the webbing),
 ## G god mode (no damage; for testing).
 ## L every eligible Zornhauptmann kill is a Last Defiance (for testing).
@@ -103,6 +103,8 @@ var dead := false
 var weapon := 0
 ## Rounds loaded in each gun. Spare ammunition is unlimited for now.
 var ammo: Array[int] = [17, 6, 32, 1, 0, 10, 6, 6, 20]
+## (1 Dec) Spare 250-round belts for the Maxim (two come with a gun ripped off its mount).
+var maxim_belts := 0
 ## The rifle: a round in the chamber (ammo counts it). Fired: empty until the bolt is worked.
 var rifle_chambered := true
 var _rifle_cycle_left := -1.0
@@ -313,8 +315,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_3: select_weapon(2)
 			KEY_4: select_weapon(3)
 			KEY_5:
-				if ammo[MAXIM] > 0:
-					select_weapon(MAXIM)
+				# (1 Dec, testing: Andrew wants the Maxim at any point) a full belt and
+				# spares if it has none, then up it comes
+				if ammo[MAXIM] <= 0:
+					ammo[MAXIM] = mag_of(MAXIM)
+				maxim_belts = maxi(maxim_belts, 3)
+				select_weapon(MAXIM)
+				ammo_changed.emit()
 			KEY_6: select_weapon(RIFLE)
 			KEY_7: select_weapon(REVOLVER)
 			KEY_8: select_weapon(TRENCH)
@@ -553,7 +560,13 @@ func _tick_rifle(delta: float) -> void:
 ## Start reloading the gun in hand, if it has room.
 func reload() -> void:
 	if WEAPONS[weapon].get("belt", false):
-		return                                   # a belt: what you have is what you get
+		# (1 Dec) the Maxim: the old belt out, a fresh one fed through, the crank hauled
+		# back twice. Only with a spare belt, and not with a full one in.
+		if weapon == MAXIM and maxim_belts > 0 and ammo[MAXIM] < mag_of(MAXIM) and not dead \
+				and not view.swapping() and not view.reloading() and not view.grenade_busy():
+			view.start_reload()
+			_reload_left = ViewModel.MAXIM_SEAT
+		return
 	if dead or view.swapping() or view.reloading() or view.grenade_busy() or ammo[weapon] >= mag_of(weapon):
 		return
 	if WEAPONS[weapon].get("pump", false) and _cooldown > 0.0:
@@ -655,12 +668,14 @@ func _tick_reload(delta: float) -> void:
 			_reload_left -= delta
 			if _reload_left < 0.0:
 				ammo[weapon] = mag_of(weapon)
+				if weapon == MAXIM:
+					maxim_belts = maxi(maxim_belts - 1, 0)
 				if weapon == REVOLVER:
 					SfxSynth.play_local(self, "revolver_close", -6.0, 1.0)
 					view.revolver_loaded()
 				ammo_changed.emit()
 				_update_label()
-		var total: float = {PISTOL: ViewModel.PISTOL_RELOAD, SMG: ViewModel.SMG_RELOAD, STAKE: ViewModel.STAKE_RELOAD, REVOLVER: ViewModel.REVOLVER_RELOAD, MP18: view.mp_reload_time()}.get(weapon, ViewModel.STAKE_RELOAD)
+		var total: float = {PISTOL: ViewModel.PISTOL_RELOAD, SMG: ViewModel.SMG_RELOAD, STAKE: ViewModel.STAKE_RELOAD, REVOLVER: ViewModel.REVOLVER_RELOAD, MP18: view.mp_reload_time(), MAXIM: ViewModel.MAXIM_RELOAD}.get(weapon, ViewModel.STAKE_RELOAD)
 		if view.reloading() and view._reload_t >= total:
 			view.stop_reload()
 			view.slide_locked = false
@@ -690,7 +705,10 @@ func fire() -> void:
 	if _cooldown > 0.0 or dead or view.swapping() or view.grenade_busy():
 		return
 	if WEAPONS[weapon].get("belt", false) and ammo[weapon] <= 0:
-		select_weapon(PISTOL)                    # belt empty: the gun is thrown away
+		if weapon == MAXIM and maxim_belts > 0:
+			reload()                             # the belt has run out: change it
+		elif not view.reloading():
+			select_weapon(PISTOL)                # nothing to feed it: the gun is thrown away
 		return
 	if not _shells() and view.reloading():
 		return
@@ -756,6 +774,12 @@ func _discharge() -> void:
 		rifle_chambered = false                  # fired: the case is in the chamber until the bolt is worked
 		_rifle_cycle_left = ViewModel.RIFLE_CYCLE
 	view.fire()
+	if weapon == MAXIM:
+		# (1 Dec: it was silent) the round, close and heavy; the gun shoves at the hip
+		SfxSynth.play_local(self, "mg_shot", -1.0, randf_range(0.96, 1.04))
+		_punch_v += deg_to_rad(0.5) * 14.0 * randf_range(0.7, 1.3)
+		rotate_y(deg_to_rad(randf_range(-0.25, 0.25)))
+		shake(0.04)
 	var from := camera.global_position
 	var aim := -camera.global_basis.z
 	if w.has("punch"):
@@ -1024,9 +1048,11 @@ func heal(amount: float) -> void:
 
 
 func _update_label() -> void:
+	view.maxim_rounds = ammo[MAXIM]
 	if _g_hud:
 		_g_hud.queue_redraw()
-	_label.text = "%s %d/%d   [R] reload  [T] grenade (tap: toss)  [1] pistol  [2] shotgun  [3] SMG  [4] crossbow  [6] rifle  [7] revolver  [8] trench gun  [9] MP 18  [F] light  [G] god mode%s  [L] Last Defiance always%s  [Q] Carnival Curse  [Backspace] reset  [Esc] mouse" % [WEAPONS[weapon].get("label", WEAPONS[weapon].name), ammo[weapon], mag_of(weapon), " ON" if god_mode else "", " ON" if Zornhauptmann.always_defiance else ""]
+	var belts := ("  +%d belt%s" % [maxim_belts, "" if maxim_belts == 1 else "s"]) if weapon == MAXIM else ""
+	_label.text = "%s %d/%d%s   [R] reload  [T] grenade (tap: toss)  [1] pistol  [2] shotgun  [3] SMG  [4] crossbow  [5] Maxim  [6] rifle  [7] revolver  [8] trench gun  [9] MP 18  [F] light  [G] god mode%s  [L] Last Defiance always%s  [Q] Carnival Curse  [Backspace] reset  [Esc] mouse" % [WEAPONS[weapon].get("label", WEAPONS[weapon].name), ammo[weapon], mag_of(weapon), belts, " ON" if god_mode else "", " ON" if Zornhauptmann.always_defiance else ""]
 
 
 # --- grenades -------------------------------------------------------------------

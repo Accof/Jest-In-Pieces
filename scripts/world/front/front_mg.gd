@@ -64,6 +64,14 @@ var _mech_hp := MECHANISM_HP
 var _fog: Node
 var _idle_t := 0.0
 var _clock := 0.0                            ## game seconds (not the wall clock: tests run fast)
+var _reload_len := 1.0
+
+
+## Up to 1 between a and b, back to 0 by c.
+static func _pulse01(u: float, a: float, b: float, c: float) -> float:
+	if u < a or u > c:
+		return 0.0
+	return smoothstep(a, b, u) if u < b else 1.0 - smoothstep(b, c, u)
 
 
 func setup(m: TrenchMaze, p: FpsPlayer, at: Vector3, face: Vector3, seed_: int) -> void:
@@ -173,8 +181,18 @@ func _physics_process(delta: float) -> void:
 					_start_burst(player.global_position + Vector3.UP * player.chest_height(), 1.0)
 		State.RELOAD:
 			_t -= delta
+			# (1 Dec) the belt change on the model: the empty one drawn out, a new one fed in
+			if gun and gun.maxim:
+				var u := 1.0 - _t / maxf(_reload_len, 0.01)
+				gun.maxim.belt_off = smoothstep(0.05, 0.35, u)
+				gun.maxim.belt_new = smoothstep(0.45, 0.9, u) if u > 0.45 else -1.0
+				gun.maxim.crank_haul = maxf(_pulse01(u, 0.9, 0.94, 0.97), _pulse01(u, 0.96, 0.98, 1.0))
 			if _t <= 0.0:
 				belt = BELT
+				if gun and gun.maxim:
+					gun.maxim.belt_off = 0.0
+					gun.maxim.belt_new = -1.0
+					gun.maxim.crank_haul = 0.0
 				SfxSynth.play(self, "metal_rattle", muzzle(), -2.0, 1.0, 6.0, 50.0)
 				_go(State.TRACK if sees else State.SEARCH)
 		State.OVERHEAT:
@@ -200,6 +218,7 @@ func _go(s: State) -> void:
 			_t = _rng.randf_range(0.25, 0.7)
 		State.RELOAD:
 			_t = _rng.randf_range(RELOAD_T.x, RELOAD_T.y)
+			_reload_len = _t
 			reloads += 1
 			SfxSynth.play(self, "mag_out", muzzle(), -4.0, 0.9, 6.0, 50.0)
 		State.OVERHEAT:
@@ -301,6 +320,8 @@ func _round() -> void:
 	if _in_burst == 0:
 		_t = _rng.randf_range(PAUSE.x, PAUSE.y)    # the pause before the next burst
 	belt -= 1
+	if gun and gun.maxim:
+		gun.maxim.rounds = belt               # (the belt on the model runs down too)
 	rounds_fired += 1
 	heat = minf(heat + MountedGun.HEAT_PER_SHOT, 1.0)
 	var from := muzzle()
@@ -367,7 +388,7 @@ func _round() -> void:
 				if b and b.has_method("near_miss"):
 					b.near_miss(from, chest.distance_to(from + seg * t), from + seg * t)
 	gun._flash.light_energy = 6.0
-	gun._kick = 1.0
+	gun.cycle()
 	SfxSynth.play(self, "mg_shot", from, 2.0, _rng.randf_range(0.95, 1.05), 14.0, 220.0)
 	if rounds_fired % 3 == 0:
 		gun._tracer(from, end)
