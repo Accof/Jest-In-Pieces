@@ -174,6 +174,7 @@ var lmg := false
 ## off: in a fight it keeps walking at its target while it fires, until it is
 ## keep_distance away, and there it stands. Off for everyone else.
 var relentless := false
+var _relentless_side := 1.0
 ## The officer (Zornhauptmann): slow, a pistol raised in plain sight, a sabre
 ## up close (the clown poses the swing and says whether it landed).
 var is_officer := false
@@ -698,10 +699,19 @@ func _think(delta: float) -> void:
 		elif dist > keep_distance * 1.6:
 			want = (side * 0.5 + toward).normalized()          # too far: close up
 		if relentless:
-			# straight on at it while there is ground to cover, then stand
+			# straight on at it while there is ground to cover, then stand;
+			# something in the way (wire, a crater's lip, a post): round it
 			want = toward if dist > keep_distance else Vector3.ZERO
 			if want.length() > 0.05 and not _free(want):
-				want = Vector3.ZERO
+				var round_ := Vector3.ZERO
+				for ang: float in [0.6, -0.6, 1.1, -1.1, 1.5, -1.5]:
+					var w2 := toward.rotated(Vector3.UP, ang * _relentless_side)
+					if _free(w2):
+						round_ = w2
+						break
+				if round_ == Vector3.ZERO:
+					_relentless_side = -_relentless_side
+				want = round_
 		if _creep > 0.0:
 			_creep -= delta
 			want = (side * 0.2 + toward).normalized()          # edging forward to clear the muzzle

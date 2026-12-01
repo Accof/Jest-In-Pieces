@@ -188,5 +188,31 @@ func _run() -> void:
 		if g.puddled:
 			break
 	_check(g.puddled, "an oil puddle under him")
+	print("-- guarantee")
+	# a fresh floor's count: the director brings two in by itself, the first across the field
+	dir.events_run["eisenkasper"] = 0
+	dir.eisen_per_floor = 3
+	dir.eisen_where = {field = 0.45, theirs = 0.3, ours = 0.25}
+	# (overdue by more than EISEN_WAIT_MAX: they come even if the director thinks
+	# there is a fight on - the player has just been in one)
+	dir.eisen_due_at = [dir.clock - 61.0, dir.clock - 60.5]
+	var since: float = dir.clock
+	dir.live = []                                  # (the earlier ones: not counted against the live cap here)
+	dir.mode = FrontDirector.Mode.UNEASY_QUIET
+	dir.auto_events = true
+	var before: int = game.clowns.filter(func(c: Variant) -> bool: return c is Eisenkasper and is_instance_valid(c) and not c.dead).size()
+	var kinds2: Array = []
+	for i in 25 * 60:
+		await get_tree().physics_frame
+		if int(dir.events_run.get("eisenkasper", 0)) >= 2:
+			break
+		if i % 60 == 0 and OS.has_environment("EKDBG"):
+			print("    clock %.1f due %s mode %d since %.1f live %d frame %.1f retry %.1f fails %d run %d" % [dir.clock, str(dir.eisen_due_at), dir.mode, dir._since_event, dir.live.size(), dir._frame_ms, dir._eisen_retry, dir._eisen_fails, int(dir.events_run.get("eisenkasper", 0))])
+	for ev: Dictionary in dir.active:
+		if ev.name == "eisenkasper" and ev.point != null and float(ev.born) >= since:
+			kinds2.append(ev.point.kind)
+	var now: int = game.clowns.filter(func(c: Variant) -> bool: return c is Eisenkasper and is_instance_valid(c) and not c.dead).size()
+	_check(int(dir.events_run.get("eisenkasper", 0)) >= 2 and now - before >= 2, "the director brings in two by itself (%d new)" % (now - before))
+	_check(kinds2.has("field"), "one of them across No Man's Land (%s)" % ", ".join(kinds2))
 	print("EISENKASPER: %d failed" % failed)
 	get_tree().quit()

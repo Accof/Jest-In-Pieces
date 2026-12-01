@@ -266,6 +266,7 @@ func _evaluate(dt: float) -> void:
 		_log("mode", "%s -> %s (tension %.0f, threats %d)" % [Mode.keys()[was], Mode.keys()[mode], tension, threats])
 	_lifecycle()
 	_pace_region(dt)
+	_guarantee_eisen(dt)
 	_select()
 
 
@@ -314,6 +315,7 @@ func can_spawn(n: int, event := "") -> Dictionary:
 ## An event has been placed: book it against the budgets.
 func book(event: String, n: int, cooldown: float, soldiers: Array = []) -> void:
 	spawned_total += n
+	_last_booked = clock
 	for c in soldiers:
 		live.append(c)
 		if c is Clown:
@@ -1220,11 +1222,57 @@ func _ev_klapper() -> Dictionary:
 ## He is on no side of the war: the soldiers of both leave him be and he them
 ## (a first try had him one of theirs: our Maxim cut him down on the field in
 ## twenty seconds, before the player ever saw him). He is the player's enemy.
-var eisen_per_floor := 2
+var eisen_per_floor := 3
+## (1 Dec, Andrew: "guarantee at least 2") every Front floor has at least this many,
+## the first 30-60 s in, crossing No Man's Land (where he can be watched coming),
+## the second 100-160 s in, anywhere; a third is left to chance (eisen_per_floor).
+## Each waits for a lull in the fighting, but not for ever (EISEN_WAIT_MAX).
+var eisen_guaranteed := 2
+var eisen_due := [Vector2(30.0, 60.0), Vector2(100.0, 160.0)]
+var eisen_due_at: Array = []                ## rolled per floor: seconds in, one per guaranteed
+var _eisen_retry := 0.0
+var _last_booked := -1000.0                ## when the last event was booked (the gap; _since_event is reset by noise too)
+var _eisen_fails := 0
+const EISEN_WAIT_MAX := 20.0               ## s overdue before he comes even in a fight (the war keeps the director in COMBAT most of the time)
 var eisen_side: StringName = &""                              ## the war's side he is given (none)
 var eisen_where := {field = 0.45, theirs = 0.3, ours = 0.25}   ## where he is put, weights (configurable)
 const EISEN_RANGE := Vector2(35.0, 90.0)
 const EISEN_TRENCH_RANGE := Vector2(35.0, 140.0)       ## their trenches are a long way off from ours
+
+
+func _guarantee_eisen(dt: float) -> void:
+	if not enabled or not auto_events or not game.has_method("spawn_eisenkasper"):
+		return
+	var have := int(events_run.get("eisenkasper", 0))
+	if have >= eisen_guaranteed:
+		return
+	if eisen_due_at.is_empty():
+		for k in eisen_guaranteed:
+			var w: Vector2 = eisen_due[mini(k, eisen_due.size() - 1)]
+			eisen_due_at.append(rng.randf_range(w.x, w.y) + maxf(0.0, k - eisen_due.size() + 1) * 60.0)
+	var due: float = eisen_due_at[mini(have, eisen_due_at.size() - 1)]
+	if clock < due:
+		return
+	if mode == Mode.COMBAT and clock < due + EISEN_WAIT_MAX:
+		return
+	# the director's own limits still hold: the gap between events, the live
+	# cap, the frame-time gate (the floor pool and the fighting it may wait out)
+	if clock - _last_booked < EVENT_GAP or live.size() + 1 > MAX_LIVE or _frame_ms > PERF_GATE_MS:
+		return
+	_eisen_retry -= dt
+	if _eisen_retry > 0.0:
+		return
+	var keep := eisen_where
+	if have == 0 and _eisen_fails < 3:
+		eisen_where = {field = 1.0}             # the first: across No Man's Land
+	var r := run_event("eisenkasper")
+	eisen_where = keep
+	if r.ok:
+		_eisen_fails = 0
+		_log("guarantee", "eisenkasper %d of %d at %.0f s" % [have + 1, eisen_guaranteed, clock])
+	else:
+		_eisen_fails += 1
+		_eisen_retry = 3.0
 
 
 func _ev_eisenkasper() -> Dictionary:
