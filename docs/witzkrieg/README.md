@@ -29,8 +29,8 @@ point out the conflict and ask; do not quietly change the direction.
 | [WITZKRIEG_NARRATIVE_AND_WORLD_LORE.md](WITZKRIEG_NARRATIVE_AND_WORLD_LORE.md) | The origin of the curse: the excavation, the First Face, world rules | Supplied, v0.1. Section 2 established; the rest proposed |
 | [DECISION_LOG.md](DECISION_LOG.md) | Every decision, approved, proposed or unresolved, with its source | Living record |
 | [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | Milestone tracking and what has actually been built | Living record |
-| TECHNICAL_ASSESSMENT.md | Milestone 0: the existing code assessed against the proposal | To follow (Milestone 0) |
-| MILESTONE_1_PLAN.md | The proposed smallest reversible RPG experiment | To follow (Milestone 0) |
+| [TECHNICAL_ASSESSMENT.md](TECHNICAL_ASSESSMENT.md) | Milestone 0: the existing code assessed against the proposal (reuse, roguelite dependencies, coexistence, regions, persistence, refuge, director, opening, risks) | Milestone 0 output, 2 Dec 2026 |
+| [MILESTONE_1_PLAN.md](MILESTONE_1_PLAN.md) | The proposed smallest reversible RPG experiment, with its tests, rollback and the decisions it needs | **Proposed. Awaiting owner approval** |
 
 The three supplied documents are kept **verbatim** as delivered (1 December 2026). Change them only
 with the owner's explicit creative approval. Record approvals in the decision log rather than

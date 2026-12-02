@@ -73,4 +73,7 @@ still proposals.
 | U10 | The curse's deeper origin, the First Face's whereabouts, the jesters, the endings. | LORE §13 |
 | U11 | The wounded soldier's identity and fate. | OPEN §8 |
 | U12 | The exact geography of the opening and the region topology. | OPEN §8, RPG §12 |
-| U13 | Milestone-1-specific questions, raised by the technical assessment. See `MILESTONE_1_PLAN.md` §7. | Milestone 0 |
+| U13 | Milestone 1 questions A–H (see `MILESTONE_1_PLAN.md` §7): the region and its intensity profile; the refuge's roguelite stations; dying (region kept or rebuilt); weapons; the entry point; the branch; kill records; where the refuge is reached. | Milestone 0 |
+| U14 | Region seeds: fixed constants per region and per bunker entrance (recommended by the assessment, because today's layouts shift with earlier dice). | Milestone 0 assessment §6 |
+| U15 | Rain: none exists. It is new atmosphere work for the opening (Milestone 4). | Milestone 0 assessment §10 |
+| U16 | The wounded soldier needs a friendly NPC presentation and a human-faced soldier model; neither exists. | Milestone 0 assessment §10 |
