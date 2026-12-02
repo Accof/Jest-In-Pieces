@@ -95,10 +95,13 @@ func _walls_close() -> void:
 				await _shot("wall_%d_square" % step)
 				# along it, grazing
 				var side := dir3.cross(Vector3.UP)
-				p.global_position = ctr + dir3 * 0.35 - side * 0.9 + Vector3.UP * 0.1
+				# (clear of the next wall's collision at the corner, or the body
+				# is pushed out of it onto the parapet)
+				p.global_position = ctr + dir3 * 0.3 - side * 0.5 + Vector3.UP * 0.1
 				var look := side + dir3 * 0.35
 				p.rotation.y = atan2(-look.x, -look.z)
 				await _shot("wall_%d_grazing" % step)
+				print("  grazing: the player at %s (cell centre %s)" % [p.global_position, ctr])
 				shots += 2
 				break
 			break

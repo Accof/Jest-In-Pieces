@@ -10,6 +10,7 @@ extends RefCounted
 ## Supplied models (art/witzkrieg/env/, Tripo, normalised to 1 m, Y up, origin
 ## bottom-centre; see docs/witzkrieg/ART_DIRECTION.md for the audit):
 ##   timber_wall     a run of boarded retaining wall on posts, a broken middle
+##   timber_wall_intact  the same wall whole (made from Andrew's reference)
 ##   sandbag_course  two courses of five bags: a parapet section
 ##   sandbag_burlap, sandbag_canvas   single bags
 ##   ammo_crate      a strapped wooden ammunition box
@@ -18,12 +19,13 @@ extends RefCounted
 const ENV := "res://art/witzkrieg/env/%s.glb"
 ## Real-world size of each model's longest side (m): Tripo normalises to 1.
 const SIZE := {
-	timber_wall = 2.6, sandbag_course = 2.5, sandbag_burlap = 0.62, sandbag_canvas = 0.58,
+	timber_wall = 2.6, timber_wall_intact = 2.6, sandbag_course = 2.5, sandbag_burlap = 0.62, sandbag_canvas = 0.58,
 	ammo_crate = 0.72, stahlhelm = 0.31,
 }
 ## How each model's material sits in the trench's palette, and how water takes it.
 const LOOK := {
 	timber_wall = {saturation = 0.75, darken = 0.82, porosity = 0.6, sheen = 0.55, stain = 0.65, streaks = 0.7},
+	timber_wall_intact = {saturation = 0.75, darken = 0.85, porosity = 0.6, sheen = 0.5, stain = 0.65, streaks = 0.7},
 	sandbag_course = {saturation = 0.7, darken = 0.78, porosity = 0.75, sheen = 0.35, stain = 0.4, streaks = 0.3},
 	sandbag_burlap = {saturation = 0.7, darken = 0.78, porosity = 0.75, sheen = 0.35, stain = 0.5, streaks = 0.2},
 	sandbag_canvas = {saturation = 0.55, darken = 0.72, porosity = 0.7, sheen = 0.3, stain = 0.5, streaks = 0.2},

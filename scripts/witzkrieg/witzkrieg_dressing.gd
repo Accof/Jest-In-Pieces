@@ -36,23 +36,26 @@ const WALL_MIX := {timber = 0.78, broken = 0.07, earth = 0.15}
 const T_TIMBER := "rpg_timber"
 const T_BROKEN := "rpg_broken"
 const T_EARTH := "rpg_earth"
-## The timber wall model's depth: its boards span z -0.05..0 (model units),
-## its posts stand proud in front to +0.09 (measured from the mesh). The
-## boards' back face goes on the wall line; scaled 1.3 deep the posts stand
-## ~18 cm out from it.
-const WALL_DEPTH := 1.3
-const BOARD_BACK := -0.05
-const BOARD_FRONT := 0.0
-## The model's posts along its length (model x of each one's left and right
-## edge, measured from the mesh): unevenly spaced, the middle two bays broken.
-## Repeated end to end, its fifth post (x 0.455..0.5) is the next copy's
-## first, PERIOD on; SEAM is where a copy stops short of that post.
-const POSTS := [[-0.5, -0.465], [-0.245, -0.19], [0.045, 0.105], [0.245, 0.295]]
-const PERIOD := 0.96
-## The top of its boards (model y; the posts stand on up to ~0.36): the boards
-## are fitted to the wall's height, the posts standing a little above them.
-const BOARD_TOP := 0.325
-const SEAM := 0.466
+## The supplied timber walls, measured from their meshes (model units; front
+## +Z, the posts standing proud of the boards):
+##   posts    each post's left and right edge (model x). Repeated end to end,
+##            a copy's fifth post is the next copy's first, `period` on;
+##            `seam` is where a copy stops, just inside that next post
+##   top      the top of the boards (the posts stand a little above it): the
+##            boards are fitted to the wall's height
+##   back, front   the boards' back and front faces (z): the back goes on the
+##            wall line
+##   depth    the z scale (world m per model unit across the wall)
+## `timber_wall` has its middle two bays broken; `timber_wall_intact` (made
+## from Andrew's reference, 2 Dec) is whole. Runs are intact, with the odd
+## damaged one; broken walls use the damaged one.
+const WALL_MODELS := {
+	timber_wall = {posts = [[-0.5, -0.465], [-0.245, -0.19], [0.045, 0.105], [0.245, 0.295]],
+		period = 0.96, seam = 0.466, top = 0.325, back = -0.05, front = 0.0, depth = 1.3},
+	timber_wall_intact = {posts = [[-0.5, -0.455], [-0.235, -0.185], [0.04, 0.085], [0.265, 0.315]],
+		period = 0.952, seam = 0.457, top = 0.336, back = -0.028, front = 0.012, depth = 4.0},
+}
+const DAMAGED_RUNS := 0.2         ## the share of timber runs in the damaged wall
 const LANTERN_AT := [3, 8, 13, 17]  ## steps from the way in
 const LANTERN_COLOUR := Color(1.0, 0.6, 0.28)
 
@@ -225,9 +228,18 @@ func _pos(e: Dictionary) -> int:
 
 
 func _run(es: Array, t: String) -> void:
-	var info := WitzkriegKit.model("timber_wall")
-	if info.mesh == null or es.is_empty():
+	if es.is_empty():
 		return
+	var key := "timber_wall" if t == T_BROKEN or _rng.randf() < DAMAGED_RUNS else "timber_wall_intact"
+	var info := WitzkriegKit.model(key)
+	if info.mesh == null:
+		key = "timber_wall"
+		info = WitzkriegKit.model(key)
+	if info.mesh == null:
+		return
+	var spec: Dictionary = WALL_MODELS[key]
+	var posts: Array = spec.posts
+	var period: float = spec.period
 	var box: AABB = info.aabb
 	var first: Dictionary = es[0]
 	var last: Dictionary = es[es.size() - 1]
@@ -257,20 +269,20 @@ func _run(es: Array, t: String) -> void:
 	var b := Basis(up.cross(z), up, z)
 	var bx := Vector3(b.x.x, 0, b.x.z).normalized()
 	var start := p0 if (p1 - p0).dot(bx) > 0.0 else p1
-	var sz := WALL_DEPTH
+	var sz: float = spec.depth
 	var cover := 1.0
 	if t == T_BROKEN:
 		cover = _rng.randf_range(0.42, 0.55)
-	var ys := h * cover / (BOARD_TOP - box.position.y)
+	var ys := h * cover / (float(spec.top) - box.position.y)
 	# which stretch of the (endlessly repeated) panel: from a post to a post,
 	# as many bays as keep it nearest its own proportions along the run
-	var i0 := _rng.randi_range(0, POSTS.size() - 1)
-	var ws: float = POSTS[i0][0]
+	var i0 := _rng.randi_range(0, posts.size() - 1)
+	var ws: float = posts[i0][0]
 	var best_q := i0 + 1
 	var best := INF
 	var q := i0 + 1
 	while true:
-		var we: float = float(POSTS[q % POSTS.size()][1]) + floori(float(q) / POSTS.size()) * PERIOD
+		var we: float = float(posts[q % posts.size()][1]) + floori(float(q) / posts.size()) * period
 		var xs_q := length / (we - ws)
 		var score := absf(log(xs_q / ys))
 		if score < best:
@@ -279,24 +291,24 @@ func _run(es: Array, t: String) -> void:
 		if xs_q < ys * 0.5:
 			break
 		q += 1
-	var jn := floori(float(best_q) / POSTS.size())
-	var w_end: float = float(POSTS[best_q % POSTS.size()][1]) + jn * PERIOD
+	var jn := floori(float(best_q) / posts.size())
+	var w_end: float = float(posts[best_q % posts.size()][1]) + jn * period
 	var xs := length / (w_end - ws)
 	var rb := b.rotated(b.x, _rng.randf_range(-0.012, 0.012))
-	var off := inn * (-BOARD_BACK * sz) + Vector3(0, -box.position.y * ys, 0)
+	var off := inn * (-float(spec.back) * sz) + Vector3(0, -box.position.y * ys, 0)
 	if t == T_BROKEN:
 		# the boarding has come away from its posts and leans into the trench
 		rb = Basis(along, _rng.randf_range(0.12, 0.24)) * rb
 		off += inn * 0.06
 	for j in jn + 1:
 		var lo := ws if j == 0 else -0.5
-		var hi := SEAM if j < jn else w_end - j * PERIOD
-		var at := start + bx * ((j * PERIOD - ws) * xs) + off
-		_put("timber_wall", info.mesh, info.material, Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), _weather(), Color(lo, hi, 1.0, 0.0))
+		var hi: float = spec.seam if j < jn else w_end - j * period
+		var at := start + bx * ((j * period - ws) * xs) + off
+		_put(key, info.mesh, info.material, Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), _weather(), Color(lo, hi, 1.0, 0.0))
 		counts.panels = int(counts.get("panels", 0)) + 1
 	counts.walls = int(counts.get("walls", 0)) + es.size()
 	# collision: the boarding itself, from the wall line to the boards' face
-	var face := (BOARD_FRONT - BOARD_BACK) * sz
+	var face := (float(spec.front) - float(spec.back)) * sz
 	art._collide((p0 + p1) * 0.5 + up * (h * 0.5) + inn * (face * 0.5), b, Vector3(length, h, face), "wood")
 	if t == T_BROKEN:
 		# boards in the mud, a bag or two fallen from above
