@@ -237,6 +237,7 @@ A separate, isolated try at the proposed RPG direction (`docs/witzkrieg/`). **Ti
 
 From a terminal: `godot --path . res://scenes/witzkrieg_experiment.tscn -- [go] [god] [fresh]` (`go` skips the menu; `fresh` forgets the experiment's own save first).
 
+- **Atmosphere (2 Dec):** an overcast, rainy day of its own (`WitzkriegAtmosphere`, `docs/witzkrieg/ATMOSPHERE.md`): soft daylight, grey-green mist (volumetric, with a depth haze), rain with splashes, rings on the water and drips, wetter timber and mud, the rain and wind in your ears and the war far off and muffled. The menu's **Atmosphere test (no enemies)** is the same trenches and weather, empty, to judge the environment alone. The Drowned Front's own look is unchanged.
 - **One region:** the Drowned Front, always the same place (a fixed seed), under a quieter **contested** profile: the armies are not manning the lines, no MG nests, no artillery, no Eisenkasper opening wave, half the men, and only the director's quiet events (distant figures, aftermath, men in a dugout, a patrol; smoke at half its odds).
 - **Objective:** "Find shelter beyond their lines". No kill count, no timer. The H.Q. door at the far end of the enemy's network opens onto the refuge whether or not anyone is left alive; no upgrades are offered.
 - **The refuge:** the base. [E] Rest on the cot makes it the checkpoint and restores your health; [E] on the steel door ("Back out to the front") puts you back in the region by the H.Q. The Quartermaster, Madame Bonzo and the armoury are dressing (no [E]); the chalkboard shows the experiment's own records; the trophy wall awards nothing here.
@@ -639,4 +640,5 @@ godot --headless --fixed-fps 60 res://scenes/test_nav.tscn -- trench  # the crow
 godot --path . res://scenes/render_level.tscn                  # saves views of a level to /tmp/lvl_*.png (needs a window)
 godot --headless --fixed-fps 60 res://scenes/test_witzkrieg_m1.tscn  # the Witzkrieg experiment (Milestone 1): its menus (the title-screen item, its own menu, Esc, Start over); the roguelite unchanged (floor 1, the Front's war/threats/director, DEAD screen, base door), its save byte-identical; the region the same twice, the contested profile; the H.Q. door to the refuge with enemies alive, the cot, the door back out; death back to the checkpoint, the world kept; its own versioned save and lifetime records
 godot --path . res://scenes/render_witzkrieg_m1.tscn           # the experiment through the player's eyes: /tmp/wk_m1_*.png (needs a window)
+godot --path . res://scenes/render_witzkrieg_atmos.tscn        # the atmosphere test through the player's eyes, 7 views: /tmp/wk_atmos_*.png (`-- quick` 3 views, `-- region` the region)
 ```

@@ -44,6 +44,15 @@ how it plays is in the root `README.md`, "Witzkrieg experiment".
 | Region | constants in `witzkrieg_game.gd` | The Front, seed `191606`, floor 3's numbers; contested: no war, no threats, director on with `reinforce`, `parapet`, `mg_sector`, `shellfire` at 0 and `smoke` at 0.5, no Eisenkasper opening wave, population x0.5 |
 | Save | `user://witzkrieg_experiment.json` (tests: `_test.json`) | `version: 1`, `witzkrieg: {checkpoint, refuge_found}`, and the base save's keys, so `Records` keeps the RPG's own lifetime records (A12) |
 
+**The atmosphere pass (2 Dec 2026, A15; `ATMOSPHERE.md`):** after the owner's playtest. The first
+build was a moonlit Front: the fixed seed 191606 rolled the Front's NIGHT light. Now:
+- the region uses seed 191616 (a DAY, BASE Front) and Witzkrieg's own weather (`WitzkriegAtmosphere`):
+  overcast daylight, volumetric grey-green mist with a depth haze, rain with splashes, rings and
+  drips, wetter materials, rain and wind sound, and the far war muffled;
+- a no-enemy **atmosphere test** is on the experiment's menu;
+- inert hooks: `rain` on the two water shaders, `far_db`/`far_bus` on `TrenchAmbience`, and no trench
+  officer at population 0.
+
 **Evidence at the gate (2 Dec 2026):**
 
 - `test_witzkrieg_m1`: all checks pass (acceptance tests 1–11 of the plan, including the
@@ -77,3 +86,4 @@ the experiment (no trophies, no tickets), while the chalkboard shows the experim
 | 2 Dec 2026 | (gameplay commit, `witzkrieg/m1`) | Milestone 1 built: inert hooks, the experiment subclass, its entry scene, `test_witzkrieg_m1`, `render_witzkrieg_m1` |
 | 2 Dec 2026 | (docs commit, `witzkrieg/m1`) | Milestone 1 documented: README section and checks, this status |
 | 2 Dec 2026 | (`witzkrieg/m1`) | A14: "Witzkrieg (experiment)" on the title screen; the experiment's own menu |
+| 2 Dec 2026 | (`witzkrieg/m1`) | A15: the atmosphere pass: overcast rainy day, mist, rain, wetness, sound; the atmosphere test |
