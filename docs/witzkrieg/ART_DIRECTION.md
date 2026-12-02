@@ -52,8 +52,8 @@ graph, with its zig-zag bends and a junction.
 
 | Element | How |
 |---|---|
-| Walls | The section's wall types are chosen **before the terrain is carved** (`TrenchMaze.wall_override`), so the earth is cut near-vertical behind them. 78 % timber, 15 % bare earth, 7 % broken. The supplied timber wall goes up two courses, with its face flipped, its width fitted to the wall and a slight lean and twist per course. About one in five walls stops short, leaving earth above. Broken walls lean into the trench, with planks and a bag in the mud. Each lined wall gets one thin collision box (surface "wood"). |
-| Parapets | The supplied sandbag course along each wall top. Each section is one or two courses high, set back from the edge, sometimes turned, with gaps. Loose single bags sit on top or have fallen in. |
+| Walls | The section's own wall types are chosen **before the terrain is carved** (`TrenchMaze.wall_override`): `rpg_timber` 78 %, `rpg_earth` 15 %, `rpg_broken` 7 %. Their earth is cut **0.26 m back** (`FrontMaze.CUT_BACK`), more than one heightfield sample: a 0.2 m grid cannot cut a vertical wall, and the Front's own timber walls are 0.32 m wide, which brings slump and bulge noise. Either way the earth came through the boards (Andrew's review, 2 Dec). The supplied timber wall **always faces the trench**: its front, +Z, has the posts standing proud. The back face of its boards (z −0.05, measured from the mesh) sits on the wall line, and its depth is scaled 1.3, so the posts stand ~18 cm out. It goes up two courses to the ground beyond the cut, measured there rather than half way down the cut, with a slight lean and twist per course. Broken walls lean into the trench, with planks and a bag in the mud. One collision box per wall, from the wall line to the boards' face. |
+| Parapets | The supplied sandbag course along each wall top, one or two high, with gaps. On timber the course sits **flush on top of the boarding**, as in the reference, covering the cut behind it. On earth it sits back beyond the top of the slope, never over it. Loose single bags lie on top or have fallen in. |
 | Wire | Procedural decorative barbed wire (§5) on crooked stakes behind the parapet, on about half the walls. Three shared meshes. |
 | Duckboards | The level's own duckboard runs, rebuilt from the wet plank scan: uneven, with a few slats missing or broken, mud trodden into some, sunk where water stands. |
 | Water | Puddles with ragged edges spread through the section (§6). |
@@ -184,7 +184,7 @@ frame times are not meaningful. The draw-call, primitive and memory counts are h
 | Nodes in the level | 2,211 | 2,472 |
 | MultiMeshes / instances | 595 / 19,743 | 662 / 20,168 |
 | Collision shapes | 835 | 902 (one per lined wall in the section) |
-| Video memory (reported) | 1,295–1,465 MB | 1,548 MB (+80 MB of the supplied models' textures, before the 1K cap) |
+| Video memory (reported) | 1,295–1,465 MB | 1,548 MB (+80 MB of the supplied models' textures). Measured with them imported **lossless**, as the headless import left them. Andrew's editor re-imported them VRAM-compressed (S3TC/BPTC, normal maps flagged), committed 2 Dec. That is about a quarter of the memory, so the real increase is far smaller. |
 | Static memory | 252 MB | 257 MB |
 
 Most of the primitives are the Front's own level (its terrain, about 8,600 procedural bags and

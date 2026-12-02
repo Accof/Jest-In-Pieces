@@ -117,3 +117,4 @@ the experiment (no trophies, no tickets), while the chalkboard shows the experim
 | 2 Dec 2026 | (`witzkrieg/m1`) | A14: "Witzkrieg (experiment)" on the title screen; the experiment's own menu |
 | 2 Dec 2026 | (`witzkrieg/m1`) | A15: the atmosphere pass: overcast rainy day, mist, rain, wetness, sound; the atmosphere test |
 | 2 Dec 2026 | (`witzkrieg/m1`) | A16: the approved reference stored; the environmental art pass on the benchmark section |
+| 2 Dec 2026 | (`witzkrieg/m1`) | Andrew's review of the art pass: timber walls facing the wrong way and earth coming through them. Fixed with the section's own wall types, their earth cut back clear of the boards, the panels always facing the trench with the boards on the wall line, the boarding up to the true ground, and the bags flush on top |
