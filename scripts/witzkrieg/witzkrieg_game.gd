@@ -1,0 +1,242 @@
+extends "res://scripts/game/game.gd"
+## Witzkrieg Milestone 1: the RPG exploration experiment (docs/witzkrieg/
+## MILESTONE_1_PLAN.md, approved 2 Dec 2026). The roguelite's game, with its
+## roguelite decisions replaced and nothing else:
+##   - one region: the Drowned Front at a fixed seed (REGION_SEED), always the
+##     same place, under a "contested" intensity (INTENSITY: the armies not
+##     manning the lines, no MG nests or artillery, the director's quiet
+##     events only, half the men)
+##   - an exploration objective, no kills required: "find shelter beyond
+##     their lines"; the enemy's H.Q. door opens onto the refuge
+##   - the refuge: the base (Base.refuge): the cot is the checkpoint, the
+##     steel door goes back out; the roguelite's stations are dressing
+##   - death: back to the checkpoint with full health; the region is left as
+##     it is (not rebuilt); no tickets, no death screen, no run history
+##   - its own save (SAVE / TEST_SAVE), versioned, never the roguelite's: the
+##     checkpoint, whether the refuge has been found, and (A12, Andrew) the
+##     RPG's own lifetime records (Records, the same stats as the chalkboard)
+## Played from scenes/witzkrieg_experiment.tscn. The roguelite (game.tscn)
+## does not use this script.
+
+const SAVE := "user://witzkrieg_experiment.json"
+const TEST_SAVE := "user://witzkrieg_experiment_test.json"
+const SAVE_VERSION := 1
+## The region's layout seed: the same Front every time (a constant, not the
+## run's dice, so nothing else can shift it).
+const REGION_SEED := 191606
+## The region's floor: the Front comes on every third floor; 3 is the
+## first, so enemy health and numbers are a first crossing's.
+const REGION_FLOOR := 3
+## The contested profile (Milestone 1, decision A): quiet events only, no
+## Eisenkasper opening wave (an Eisenkasper on patrol is still a quiet event).
+const INTENSITY := {
+	war = false,
+	threats = false,
+	director = true,
+	event_scale = {reinforce = 0.0, parapet = 0.0, mg_sector = 0.0, shellfire = 0.0, smoke = 0.5},
+	eisen_opening = 0,
+	population = 0.5,
+}
+const OBJECTIVE_FIND := "Find shelter beyond their lines"
+const OBJECTIVE_EXPLORE := "Explore"
+
+## Where you come back to: "region" (the way in) or "refuge" (the cot).
+var checkpoint := "region"
+var refuge_found := false
+var in_refuge := false
+var respawns := 0
+var _respawning := false
+
+
+# --- saving: its own file, versioned --------------------------------------------------
+func _wk_path() -> String:
+	return TEST_SAVE if Engine.has_meta(&"test_save") else SAVE
+
+
+func _load() -> void:
+	save = NEW_SAVE.duplicate(true)
+	save["version"] = SAVE_VERSION
+	save["witzkrieg"] = {checkpoint = "region", refuge_found = false}
+	var path := _wk_path()
+	if FileAccess.file_exists(path):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if parsed is Dictionary and int((parsed as Dictionary).get("version", 0)) == SAVE_VERSION:
+			for k: String in parsed:
+				save[k] = parsed[k]
+	for k: String in NEW_SAVE:
+		var want: Variant = NEW_SAVE[k]
+		if not save.has(k) or (want is Dictionary and not (save[k] is Dictionary)) or (want is Array and not (save[k] is Array)):
+			save[k] = want.duplicate(true) if (want is Dictionary or want is Array) else want
+	var wk: Dictionary = save.get("witzkrieg", {})
+	checkpoint = String(wk.get("checkpoint", "region"))
+	refuge_found = bool(wk.get("refuge_found", false))
+
+
+func _save() -> void:
+	save["version"] = SAVE_VERSION
+	save["witzkrieg"] = {checkpoint = checkpoint, refuge_found = refuge_found}
+	var f := FileAccess.open(_wk_path(), FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(save))
+
+
+# --- the flow ----------------------------------------------------------------------
+## Begin (or resume) the experiment: at the refuge if that is the checkpoint,
+## otherwise at the region's way in. No run bookkeeping.
+func start_run() -> void:
+	kills = 0
+	run_tickets = 0
+	taken.clear()
+	_clear_floor()
+	_make_player()
+	events.player = player
+	events.new_run()
+	if checkpoint == "refuge" and refuge_found:
+		go_base()
+	else:
+		enter_region()
+
+
+## Build the region (the same place every time) and put the player at its
+## way in, or at the H.Q. door when coming back out of the refuge.
+func enter_region(from_refuge := false) -> void:
+	in_refuge = false
+	trench_every = REGION_FLOOR
+	survival_trenches = true
+	intensity = INTENSITY.duplicate(true)
+	region_seed = REGION_SEED
+	floor_number = REGION_FLOOR - 1
+	if not is_instance_valid(player):
+		_make_player()
+	next_floor()
+	if from_refuge and is_instance_valid(_exit):
+		var t := _exit.global_transform
+		player.global_position = t.origin + t.basis.z * 1.6 + Vector3.UP * 0.1
+		player.global_position.y = maze.floor_height(player.global_position) + 0.1
+		player.rotation.y = atan2(t.basis.z.x, t.basis.z.z)
+	_flash("THE DROWNED FRONT")
+	_refresh_hud()
+
+
+## The H.Q. door (the roguelite offers upgrades here): into the refuge.
+func _offer_upgrades() -> void:
+	if state != State.PLAYING:
+		return
+	go_base()
+
+
+## The refuge (the roguelite's base, built as a refuge). The player keeps
+## going: a fresh body, as on every arrival at the base.
+func go_base() -> void:
+	Engine.time_scale = 1.0
+	_clear_floor()
+	_apply_floor_look(false)
+	_make_player()
+	_world = Node3D.new()
+	_world.add_to_group(&"world_root")
+	_world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(_world)
+	base = Base.new()
+	base.game = self
+	base.refuge = true
+	base.refuge_door = func(_p: Node) -> void: enter_region(true)
+	base.refuge_rest = _rest
+	_world.add_child(base)
+	base.build()
+	base.player = player
+	player.global_transform = base.global_transform * base.entry
+	player.velocity = Vector3.ZERO
+	in_refuge = true
+	var first := not refuge_found
+	refuge_found = true
+	_save()
+	base.refresh()
+	_set_state(State.BASE)
+	if first:
+		event_banner("SHELTER\nA dry room under the earth.\nRest on the cot to make it yours.")
+
+
+## The cot: the checkpoint is here now, and you are rested.
+func _rest(_p: Node) -> void:
+	checkpoint = "refuge"
+	if is_instance_valid(player):
+		player.health = player.stats.max_health
+		player.health_changed.emit(player.health, player.stats.max_health)
+	_save()
+	_flash("RESTED - YOU WILL WAKE HERE")
+	_refresh_hud()
+
+
+## Dead: back to the checkpoint. In the region the world is left as it is
+## (the dead stay dead, the living where they are); the refuge checkpoint
+## means waking on the cot. No tickets, no death screen, no run history.
+func _on_player_died() -> void:
+	if _respawning:
+		return
+	_respawning = true
+	respawns += 1
+	_save()
+	await _fade(1.0, 1.0)
+	_respawning = false
+	if not is_inside_tree():
+		return
+	if checkpoint == "refuge" and refuge_found:
+		go_base()
+	else:
+		_revive_at_region_start()
+	_fade(0.0, 0.8)
+
+
+## The short fade to black on dying, and back.
+var _black: ColorRect
+func _fade(to: float, secs: float) -> void:
+	if _black == null:
+		var layer := CanvasLayer.new()
+		layer.layer = 90
+		layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(layer)
+		_black = ColorRect.new()
+		_black.color = Color.BLACK
+		_black.modulate.a = 0.0
+		_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_black.set_anchors_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(_black)
+	var tw := create_tween()
+	tw.tween_property(_black, "modulate:a", to, secs)
+	await tw.finished
+
+
+func _revive_at_region_start() -> void:
+	if not is_instance_valid(player) or maze == null:
+		return
+	player.dead = false
+	player.health = player.stats.max_health
+	player.camera.position.y = FpsPlayer.STAND_EYE
+	player.camera.rotation.z = 0.0
+	player.velocity = Vector3.ZERO
+	var spawn := maze.cell_center(maze.start_cell)
+	player.global_position = spawn + Vector3.UP * 0.1
+	if maze.route.size() > 2:
+		var ahead := maze.cell_center(maze.route[2])
+		player.rotation.y = atan2(spawn.x - ahead.x, spawn.z - ahead.z)
+	player.health_changed.emit(player.health, player.stats.max_health)
+	_flash("YOU COME ROUND")
+	_refresh_hud()
+
+
+## Leaving the experiment keeps its records (kills since the last save).
+func _exit_tree() -> void:
+	_save()
+
+
+func _refresh_hud() -> void:
+	super._refresh_hud()
+	if not is_instance_valid(player) or _hud == null:
+		return
+	var w: Dictionary = FpsPlayer.WEAPONS[player.weapon]
+	var goal := OBJECTIVE_EXPLORE if refuge_found else OBJECTIVE_FIND
+	if in_refuge:
+		_hud.text = "SHELTER     [E] use     Kills (all time): %d%s" % [Records.stat(save, "kills"), "     GOD MODE" if FpsPlayer.god_mode else ""]
+	else:
+		_hud.text = "%s     Kills: %d     %s %d/%d%s" % [goal, kills, w.get("label", w.name), player.ammo[player.weapon], player.mag_of(player.weapon),
+			"     GOD MODE" if FpsPlayer.god_mode else ""]

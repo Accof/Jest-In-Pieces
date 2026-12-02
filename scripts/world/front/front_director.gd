@@ -72,6 +72,10 @@ var _connected_brains := {}
 var _found_bodies := {}
 var verbose := OS.get_cmdline_user_args().has("director_log")   ## print the log as it is written
 var auto_events := true               ## the tick picks events itself (tests turn it off and call run_event)
+## (Witzkrieg Milestone 1) Per-event multipliers on the catalogue weights, for
+## an area's intensity (a contested area: the loud events at 0). Empty: every
+## weight as it is.
+var event_scale := {}
 var spawn_soldier: Callable           ## Game's: a WitzSoldat with a rifle, in the world and in game.clowns
 ## (the war) Game's, when the Front's war is on: a WitzSoldat of a side (the
 ## light or the dark, by where he is put) - takes the side.
@@ -457,7 +461,7 @@ func _select() -> void:
 ## event needs (a sector alerted, the field).
 func _weight(name_: String) -> float:
 	var e: Dictionary = CATALOGUE[name_]
-	var w: float = e.weights[mode]
+	var w: float = e.weights[mode] * float(event_scale.get(name_, 1.0))
 	if w <= 0.0:
 		return 0.0
 	var sec := sector_of(player.global_position) if is_instance_valid(player) else Sector.OURS

@@ -28,6 +28,14 @@ const FORTUNES := [
 const RACK := [0, 1, 2, 3, 5]
 
 var game: Node                     # the game: save, shop, start_run
+## (Witzkrieg Milestone 1) Built as the RPG experiment's refuge: the steel door
+## does `refuge_door` (back out to the region) instead of starting a run, the
+## cot can be rested on (`refuge_rest`), and the roguelite's stations (the
+## Quartermaster, Madame Bonzo, the armoury rack) stand as dressing with no
+## [E]. False (the default): the base exactly as it always was.
+var refuge := false
+var refuge_door: Callable
+var refuge_rest: Callable
 var _stat_cols: Array[Label3D] = []   # names, values, names, values
 var _history_label: Label3D
 var _fortune_label: Label3D
@@ -114,9 +122,14 @@ func _front_door() -> void:
 	for x: float in [-0.9, 0.9]:
 		solid(Vector3(x, 1.2, -5.95), Vector3(0.12, 2.4, 0.2), "steel", false)
 	_label("TO THE FRONT", Vector3(0, 2.85, -5.88), 0.0, 64, Color(0.95, 0.2, 0.12))
-	_label("[E] start a run", Vector3(0, 0.4, -5.86), 0.0, 40, Color(0.8, 0.75, 0.65))
+	_label("[E] back out" if refuge else "[E] start a run", Vector3(0, 0.4, -5.86), 0.0, 40, Color(0.8, 0.75, 0.65))
 	_door_lamp = bulb(Vector3(0, 3.3, -5.7), 2.0, 6.0, Color(1.0, 0.2, 0.1), false)
 	var u := BaseUsable.make(Vector3(1.6, 2.3, 0.4), "[E] To the front: start a run", func(_p: Node) -> void: game.start_run())
+	if refuge:
+		u.free()
+		u = BaseUsable.make(Vector3(1.6, 2.3, 0.4), "[E] Back out to the front", func(p: Node) -> void:
+			if refuge_door.is_valid():
+				refuge_door.call(p))
 	add_child(u)
 	u.position = Vector3(0, 1.15, -5.75)
 	# sandbags either side
@@ -155,6 +168,8 @@ func _quartermaster() -> void:
 	solid(Vector3(x + 0.5, 1.22, 0.1), Vector3(0.3, 0.15, 0.4), "steel", false)
 	var u := BaseUsable.make(Vector3(0.8, 1.2, 3.0), "", func(_p: Node) -> void: game.open_shop())
 	u.text_fn = func() -> String: return "[E] Quartermaster: spend tickets  (%d)" % int(game.save.get("tickets", 0))
+	if refuge:
+		u.collision_layer = 0              # (refuge) dressing only: no [E]
 	add_child(u)
 	u.position = Vector3(x + 0.55, 0.9, -1.0)
 	# the clown who keeps the booth (he does not move much)
@@ -312,6 +327,8 @@ func _fortune_teller() -> void:
 	sign_l.position = Vector3(0, 2.35, 0.52)
 	sign_l.rotation = Vector3.ZERO
 	var u := BaseUsable.make(Vector3(1.3, 2.2, 1.0), "", _fortune)
+	if refuge:
+		u.collision_layer = 0              # (refuge) dressing only: no [E]
 	u.text_fn = func() -> String:
 		var f: Variant = game.save.get("fortune", null)
 		if f is Dictionary and not (f as Dictionary).is_empty():
@@ -373,6 +390,8 @@ func _armoury() -> void:
 		_rack_labels.append(lab)
 		var w: Dictionary = FpsPlayer.WEAPONS[RACK[i]]
 		var u := BaseUsable.make(Vector3(0.7, 1.4, 0.4), "[E] Start runs holding the %s" % w.name, _pick_gun.bind(RACK[i]))
+		if refuge:
+			u.collision_layer = 0          # (refuge) dressing only: no [E]
 		add_child(u)
 		u.position = at + Vector3(0, -0.2, 0.15)
 	var spot := SpotLight3D.new()
@@ -425,6 +444,13 @@ func _cot() -> void:
 	for z: float in [3.3, 5.1]:
 		solid(Vector3(-6.4, 0.17, z), Vector3(0.8, 0.34, 0.05), "iron", false)
 	solid(Vector3(-6.4, 0.45, 4.95), Vector3(0.6, 0.12, 0.35), "cloth", false)
+	if refuge:
+		# (refuge) rest here: the checkpoint
+		var u := BaseUsable.make(Vector3(0.9, 0.8, 2.1), "[E] Rest", func(p: Node) -> void:
+			if refuge_rest.is_valid():
+				refuge_rest.call(p))
+		add_child(u)
+		u.position = Vector3(-6.4, 0.4, 4.2)
 
 
 func _dressing() -> void:

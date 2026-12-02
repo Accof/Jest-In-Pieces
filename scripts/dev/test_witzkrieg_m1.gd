@@ -1,0 +1,193 @@
+extends Node
+## Witzkrieg Milestone 1 acceptance (docs/witzkrieg/MILESTONE_1_PLAN.md §4), headless:
+##   roguelite   game.tscn unchanged: floor 1 a bunker, ELIMINATION, its enemies;
+##               no intensity, no fixed seed; the base not a refuge (its door
+##               starts a run); death -> the DEAD screen; a Front floor with
+##               the war, the threats, the director's full weights
+##   save        the roguelite's (test) save is byte-identical before and after
+##               the experiment runs
+##   region      the same layout from the fixed seed, twice; the contested
+##               profile in force (no war, no MG nests or artillery, the loud
+##               events at 0, no Eisenkasper opening wave, fewer men)
+##   refuge      the H.Q. door with every enemy alive: into the refuge, no
+##               upgrades, the floor unchanged; the cot sets the checkpoint and
+##               heals; the door goes back out by the H.Q.
+##   death       with the refuge as the checkpoint: waking on the cot; with the
+##               region as the checkpoint: back at the way in, full health,
+##               the same world (a body killed before still lies there)
+##   records     a kill counts in the experiment's own records (A12), saved in
+##               its own versioned file; the roguelite's kills are untouched
+##   objective   "Find shelter" until the refuge is found, then "Explore"
+## Prints WITZKRIEG M1: <n> failed.
+
+const WK := preload("res://scripts/witzkrieg/witzkrieg_game.gd")
+
+var failed := 0
+
+
+func _check(ok: bool, what: String) -> void:
+	print(("   ok    " if ok else "   FAIL  ") + what)
+	if not ok:
+		failed += 1
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _ready() -> void:
+	_run()
+
+
+func _kill_one(game: Node) -> Clown:
+	for c: Clown in game.clowns:
+		if is_instance_valid(c) and not c.dead:
+			var pb: PhysicalBone3D = c.ragdoll.bones.get(&"Chest")
+			if pb == null:
+				continue
+			c.hit({collider = pb, position = pb.global_position, direction = Vector3.FORWARD, damage = 9999.0, impulse = 6.0,
+				heavy = false, can_dismember = false, shot_id = 4242, weapon = "Rifle", by_player = true})
+			return c
+	return null
+
+
+func _usable(root: Node, prompt_has: String) -> Node:
+	for n in root.find_children("*", "StaticBody3D", true, false):
+		if n.has_method("prompt") and String(n.prompt()).contains(prompt_has) and (n as StaticBody3D).collision_layer != 0:
+			return n
+	return null
+
+
+func _run() -> void:
+	Engine.set_meta(&"test_save", true)
+	FpsPlayer.god_mode = false
+	if FileAccess.file_exists(WK.TEST_SAVE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(WK.TEST_SAVE))
+
+	print("-- roguelite")
+	var rg: Node = load("res://scenes/game.tscn").instantiate()
+	add_child(rg)
+	await _frames(2)
+	rg.start_run()
+	await _frames(3)
+	_check(rg.floor_number == 1 and not (rg.maze is TrenchMaze) and rg.objective == 0 and rg.clowns.size() > 0,
+		"floor 1 a bunker, ELIMINATION, %d enemies" % rg.clowns.size())
+	_check((rg.intensity as Dictionary).is_empty() and int(rg.region_seed) == 0, "no intensity, no fixed seed")
+	rg.floor_number = 2
+	rg.next_floor()
+	await _frames(3)
+	_check(rg.maze is FrontMaze and rg.front_war != null and rg.threats != null and rg.director != null,
+		"a Front floor: the war, the threats, the director (%s %s %s)" % [rg.front_war != null, rg.threats != null, rg.director != null])
+	var eo := int(rg.director.eisen_opening) if rg.director else -2
+	_check(rg.director and (rg.director.event_scale as Dictionary).is_empty() and rg.director.enabled
+		and (eo == -1 or (eo >= rg.director.eisen_at_start.x and eo <= rg.director.eisen_at_start.y))
+		and rg.director._weight("reinforce") > 0.0,
+		"the director: every weight as it was, its Eisenkasper opening rolled as usual (%d)" % eo)
+	rg.player.take_damage(99999.0)
+	await _frames(3)
+	_check(rg.state == rg.State.DEAD, "death: the DEAD screen")
+	rg.go_base()
+	await _frames(3)
+	_check(rg.base != null and not rg.base.refuge and _usable(rg.base, "start a run") != null, "the base: not a refuge; its door starts a run")
+	_check(_usable(rg.base, "Quartermaster") != null, "the base: the Quartermaster's [E]")
+	rg._save()
+	rg.queue_free()
+	await _frames(3)
+	var rog_bytes := FileAccess.get_file_as_bytes("user://clown_save_test.json")
+
+	print("-- region")
+	var wk: Node = Node3D.new()
+	wk.set_script(WK)
+	add_child(wk)
+	await _frames(2)
+	wk.start_run()
+	await _frames(3)
+	var maze: FrontMaze = wk.maze as FrontMaze
+	_check(maze != null and wk.floor_number == WK.REGION_FLOOR, "the region: the Front, floor %d" % wk.floor_number)
+	var sig1 := [maze.route.size(), maze.start_cell, maze.crater_list.size()]
+	_check(wk.front_war == null and wk.threats == null, "contested: no war, no MG nests or artillery")
+	_check(wk.director != null and float(wk.director.event_scale.get("reinforce", 1.0)) == 0.0 and float(wk.director.event_scale.get("shellfire", 1.0)) == 0.0
+		and wk.director._weight("reinforce") == 0.0 and int(wk.director.eisen_opening) == 0, "contested: the loud events at 0, no Eisenkasper opening wave")
+	var men: int = wk.clowns.size()
+	_check(men > 0 and men <= 14, "contested: fewer men (%d)" % men)
+	_check(String(wk._hud.text).contains("Find shelter"), "objective: %s" % String(wk._hud.text).get_slice("     ", 0))
+	# the same place again
+	wk.enter_region()
+	await _frames(3)
+	var maze2: FrontMaze = wk.maze as FrontMaze
+	var sig2 := [maze2.route.size(), maze2.start_cell, maze2.crater_list.size()]
+	_check(sig1 == sig2, "the same layout from the fixed seed, twice (%s)" % str(sig2))
+
+	print("-- refuge")
+	var killed := _kill_one(wk)
+	await _frames(5)
+	_check(killed != null and killed.dead, "one of them killed")
+	var alive: int = wk.clowns.filter(func(c: Variant) -> bool: return is_instance_valid(c) and not c.dead).size()
+	var hq: Node = wk._exit.find_child("ExitDoor", true, false) if wk._exit else null
+	_check(hq != null, "the H.Q. door")
+	if hq == null:
+		_finish()
+		return
+	hq.use(wk.player)
+	await _frames(3)
+	_check(wk.in_refuge and wk.state == wk.State.BASE and wk.base != null and wk.base.refuge, "through the H.Q. door with %d still alive: the refuge" % alive)
+	_check(wk.floor_number == WK.REGION_FLOOR and wk.taken.is_empty(), "no upgrades, the floor unchanged")
+	_check(wk.refuge_found and String(wk._hud.text).contains("SHELTER"), "the refuge found")
+	_check(_usable(wk.base, "Quartermaster") == null and _usable(wk.base, "Start runs") == null, "the roguelite's stations: dressing, no [E]")
+	wk.player.health = 20.0
+	var cot := _usable(wk.base, "Rest")
+	_check(cot != null, "the cot: [E] Rest")
+	if cot:
+		cot.use(wk.player)
+	_check(wk.checkpoint == "refuge" and is_equal_approx(wk.player.health, wk.player.stats.max_health), "rested: the checkpoint here, full health")
+	var door := _usable(wk.base, "Back out")
+	_check(door != null, "the door: [E] Back out to the front")
+	if door:
+		door.use(wk.player)
+		await _frames(3)
+	_check(not wk.in_refuge and wk.maze is FrontMaze and wk.player.global_position.distance_to(wk._exit.global_position) < 3.5,
+		"back out by the H.Q. (%.1f m from it)" % wk.player.global_position.distance_to(wk._exit.global_position))
+	_check(String(wk._hud.text).contains("Explore"), "objective now: Explore")
+
+	print("-- death")
+	wk.player.take_damage(99999.0)
+	await get_tree().create_timer(2.6).timeout
+	_check(wk.in_refuge and is_instance_valid(wk.player) and not wk.player.dead, "the refuge the checkpoint: waking on the cot")
+	wk.checkpoint = "region"
+	wk.enter_region(true)
+	await _frames(3)
+	var world_before: Node = wk._world
+	var body := _kill_one(wk)
+	await _frames(5)
+	wk.player.take_damage(99999.0)
+	_check(wk.player.dead, "dead in the region")
+	await get_tree().create_timer(2.6).timeout
+	var spawn: Vector3 = wk.maze.cell_center(wk.maze.start_cell)
+	_check(not wk.player.dead and is_equal_approx(wk.player.health, wk.player.stats.max_health), "back on his feet, full health")
+	_check(wk.player.global_position.distance_to(spawn) < 1.5, "at the way in (%.1f m)" % wk.player.global_position.distance_to(spawn))
+	_check(wk._world == world_before and is_instance_valid(body) and body.dead, "the same world: the body killed before still lies there")
+
+	print("-- records and save")
+	var wk_kills := Records.stat(wk.save, "kills")
+	_check(wk_kills >= 2, "the experiment's own lifetime records: %d kills" % wk_kills)
+	wk._save()
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(WK.TEST_SAVE))
+	_check(parsed is Dictionary and int(parsed.get("version", 0)) == WK.SAVE_VERSION and String(parsed.witzkrieg.checkpoint) == "region" and bool(parsed.witzkrieg.refuge_found),
+		"its own save: version %d, the checkpoint, the refuge found" % (int(parsed.get("version", 0)) if parsed is Dictionary else -1))
+	_check(Records.stat(parsed as Dictionary, "kills") == wk_kills, "its records in its own save")
+	wk.queue_free()
+	await _frames(3)
+	_check(FileAccess.get_file_as_bytes("user://clown_save_test.json") == rog_bytes, "the roguelite's save untouched by the experiment (byte for byte)")
+	# reload: a fresh experiment resumes where it left off
+	var wk2: Node = Node3D.new()
+	wk2.set_script(WK)
+	add_child(wk2)
+	await _frames(2)
+	_check(wk2.refuge_found and wk2.checkpoint == "region" and Records.stat(wk2.save, "kills") == wk_kills, "reloaded: the refuge found, the checkpoint, the records")
+	_finish()
+
+
+func _finish() -> void:
+	print("WITZKRIEG M1: %d failed" % failed)
+	get_tree().quit()

@@ -79,6 +79,18 @@ var objective := Objective.ELIMINATION
 ## legacy Drowned Trenches, scenes/legacy_drowned_trenches.tscn).
 @export var survival_trenches := true
 var floor_number := 0
+## (Witzkrieg Milestone 1) An area's intensity, read where a floor is built.
+## EMPTY MEANS TODAY'S BEHAVIOUR, exactly; the roguelite never sets it. Keys:
+##   war (bool)            the Front's two armies manned and attacking
+##   threats (bool)        the Front's MG nests and artillery
+##   director (bool)       the battlefield director running
+##   event_scale (Dict)    the director's per-event weight multipliers
+##   eisen_opening (int)   the director's Eisenkasper opening wave (-1: rolled)
+##   population (float)    the floor's placed enemies, scaled
+var intensity := {}
+## (Witzkrieg Milestone 1) A fixed seed for the next floor's layout (an area
+## that is the same place every time). 0: drawn from the run's dice, as always.
+var region_seed := 0
 var kills := 0
 var run_tickets := 0
 ## Enemies still alive on this floor. Counted on every floor; what it means
@@ -258,7 +270,7 @@ func next_floor() -> void:
 		maze = Maze.new()
 	_world.add_child(maze)
 	var size := mini(5 + floor_number / 2, 9)
-	maze.generate(size + 2, size, rng.randi())     # a little wider than deep: room for a long route
+	maze.generate(size + 2, size, region_seed if region_seed != 0 else rng.randi())     # a little wider than deep: room for a long route
 	_apply_floor_look(outdoor)
 	var spawn := maze.cell_center(maze.start_cell)
 	player.global_position = spawn + Vector3.UP * 0.1
@@ -280,6 +292,7 @@ func next_floor() -> void:
 	var count := mini(4 + floor_number * 2, 18)
 	if outdoor:
 		count = mini(int(count * trench_enemy_scale), 26)
+	count = int(round(count * float(intensity.get("population", 1.0))))
 	var gun_share := clampf(0.12 + 0.06 * floor_number, 0.0, 0.5)
 	# WitzSoldats: riflemen in gas masks. One in eight on floor 1, rising to a third.
 	var soldier_share := clampf(0.07 + 0.05 * floor_number, 0.0, 0.33)
@@ -305,7 +318,7 @@ func next_floor() -> void:
 	# WitzSoldats hold our network - every man of them a WitzSoldat, rifle or
 	# club (no light officer, gunner or clockwork man yet: Andrew will add
 	# white variants later); the dark hold theirs, with every special.
-	war = maze is FrontMaze and FrontWar.enabled_for(maze as FrontMaze)
+	war = maze is FrontMaze and FrontWar.enabled_for(maze as FrontMaze) and bool(intensity.get("war", true)) and bool(intensity.get("threats", true))
 	for i in maxi(count - seated, 0):
 		var cell: Vector2i = cells[rng.randi() % cells.size()]
 		var c: Clown
@@ -356,15 +369,17 @@ func next_floor() -> void:
 	if maze is FrontMaze:
 		# (M6) the Front's hazards: their machine guns on the parapet, their
 		# guns behind the lines
-		threats = FrontThreats.new()
-		threats.name = "Threats"
-		_world.add_child(threats)
-		threats.setup(maze as FrontMaze, player, rng.randi(), func() -> Clown:
-			# their guns: their men
-			var g := _spawn_clown(true, false, "witzsoldat_dark" if war else "", &"dark" if war else &"")
-			if not g.has_rifle:
-				g.give_rifle()
-			return g)
+		var threat_seed := rng.randi()
+		if bool(intensity.get("threats", true)):
+			threats = FrontThreats.new()
+			threats.name = "Threats"
+			_world.add_child(threats)
+			threats.setup(maze as FrontMaze, player, threat_seed, func() -> Clown:
+				# their guns: their men
+				var g := _spawn_clown(true, false, "witzsoldat_dark" if war else "", &"dark" if war else &"")
+				if not g.has_rifle:
+					g.give_rifle()
+				return g)
 		# (M7) the director: tension, local alertness, pacing, event points, budgets
 		director = FrontDirector.new()
 		director.name = "Director"
@@ -374,8 +389,16 @@ func next_floor() -> void:
 			if not g.has_rifle:
 				g.give_rifle()
 			return g)
-		for mg in threats.nests:
-			mg.fired.connect(func(from: Vector3, _to: Vector3) -> void: director.note("mg_round", from, 1.0))
+		if threats:
+			for mg in threats.nests:
+				mg.fired.connect(func(from: Vector3, _to: Vector3) -> void: director.note("mg_round", from, 1.0))
+		# (Witzkrieg Milestone 1) the area's intensity: none of these is set by the roguelite
+		if intensity.has("director"):
+			director.enabled = bool(intensity.director)
+		if intensity.has("event_scale"):
+			director.event_scale = (intensity.event_scale as Dictionary).duplicate()
+		if intensity.has("eisen_opening"):
+			director.eisen_opening = int(intensity.eisen_opening)
 		front_war = null
 		if war:
 			director.spawn_soldier_side = func(sd_: StringName) -> Clown:
@@ -383,7 +406,7 @@ func next_floor() -> void:
 				if not g.has_rifle:
 					g.give_rifle()
 				return g
-			for mg in threats.nests:
+			for mg in (threats.nests if threats else []):
 				mg.side = &"dark"
 				if mg.gunner:
 					mg.gunner.side = &"dark"
