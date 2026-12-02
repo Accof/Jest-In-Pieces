@@ -99,6 +99,40 @@ Used by:
 - A per-instance weathering tint (MultiMesh instance colour).
 - One material per model, shared by every instance.
 
+### Timber material review (Andrew, 2 Dec): `shaders/witzkrieg_wet_timber.gdshader` (proposed)
+
+Andrew found the wet timber glossy, washed out and blurry at close range ("varnished"). The audit:
+
+| Check | Finding |
+|---|---|
+| Albedo, normal, roughness resolution | 2048² each, as supplied |
+| Normal map | imported as a normal map (BC5, OpenGL, strength 1.0) and sampled correctly; Tripo's map is shallow |
+| Roughness map | read from glTF G (mean 0.82); works, but nearly flat (± 0.06): little grain in it |
+| Metal | glTF B ≈ 0.02: non-metallic |
+| Texel density | **~260 px/m** at game scale: a ~2.6 m model stretched over a ~6 m, 2 m high wall. Sharp wood at arm's length wants ~1,000. **The main cause of the blur.** |
+| Compression | albedo BC1 (`high_quality` off); BC7 would hold the colour better |
+| UV stretch | median 1.3:1, p90 2.9:1: moderate, not the problem |
+| Upscaling | the game's default renders at 75 % and upscales with FSR 1 |
+| The current wetness | roughness × 0.8 everywhere plus sheen patches at 0.15–0.3; normal × 0.6 in them; streak runs at 0.15–0.3 drawn as thin grey lines; the material also desaturated to 0.75 and ~30 % of walls given a bleached grey tint. Measured: **14 % less fine detail** than the original material |
+
+The proposed material keeps the model's maps in charge and adds two things:
+- **Detail:** the trench's rough_wood scan (Poly Haven, already in the project) tiled 1 m in the
+  wood's own metres, grain along the boards and up the posts (the posts' x ranges are uniforms).
+  Its light and dark multiply the model's colour; its normal tilts the model's normal; its
+  roughness and cavities modulate the model's roughness.
+- **Wetness in masks:** soaking darkens (×0.55) and enriches, most in the cracks and low down;
+  elsewhere roughness falls only 0.06; a water film (runs, cracks near the ground, upward faces,
+  small scattered patches) is the only place roughness drops to ~0.3 and the normal softens.
+  Runs are mainly darker stripes.
+
+Measured in the comparison: fine detail +20 % over the original material (current −14 %), mean
+brightness −6 % (the soak, not a darker scene).
+
+Comparison: `scripts/dev/compare_timber.gd` (`scenes/compare_timber.tscn`): the same wall, the
+game's environment and sun, exposure fixed at the brightness the game's auto exposure gives the
+walls (×3.5, measured), full resolution, four cameras. Evidence:
+`reference/timber_material_comparison_2026-12-02.jpg`. **Not applied in game until approved.**
+
 ### Standing water: `shaders/witzkrieg_puddle.gdshader`
 
 - Murky brown, darker and opaque where the depth buffer says the water is deeper. Clear at the
