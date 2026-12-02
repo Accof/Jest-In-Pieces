@@ -52,7 +52,7 @@ graph, with its zig-zag bends and a junction.
 
 | Element | How |
 |---|---|
-| Walls | The section's own wall types are chosen **before the terrain is carved** (`TrenchMaze.wall_override`): `rpg_timber` 78 %, `rpg_earth` 15 %, `rpg_broken` 7 %. Their earth is cut **0.26 m back** (`FrontMaze.CUT_BACK`), more than one heightfield sample: a 0.2 m grid cannot cut a vertical wall, and the Front's own timber walls are 0.32 m wide, which brings slump and bulge noise. Either way the earth came through the boards (Andrew's review, 2 Dec). The supplied timber wall **always faces the trench**: its front, +Z, has the posts standing proud. The back face of its boards (z −0.05, measured from the mesh) sits on the wall line, and its depth is scaled 1.3, so the posts stand ~18 cm out. It is laid **at its own proportions, one piece the full height of the wall**, along each straight run of lined wall (the same type, facing the same way, cell after cell): its boards (top at model y 0.325) fitted to the ground beyond the cut, measured there rather than half way down it, and its posts standing a little above them. A run shows as many of the model's bays as keep it nearest its own proportions, repeated end to end, and is cut cleanly at a post where the run ends (a per-instance clip in `witzkrieg_wet_pbr`, at the posts' measured positions, `WitzkriegDressing.POSTS`). Until 2 Dec it was squashed to half the wall's height and stacked two courses high per wall, which read as two walls with a seam between them (Andrew's review). Broken walls lean into the trench, with planks and a bag in the mud. One collision box per run, from the wall line to the boards' face. |
+| Walls | The section's own wall types are chosen **before the terrain is carved** (`TrenchMaze.wall_override`): `rpg_timber` 78 %, `rpg_earth` 15 %, `rpg_broken` 7 %. Their earth is cut **0.26 m back** (`FrontMaze.CUT_BACK`), more than one heightfield sample: a 0.2 m grid cannot cut a vertical wall, and the Front's own timber walls are 0.32 m wide, which brings slump and bulge noise. Either way the earth came through the boards (Andrew's review, 2 Dec). The timber walls **always face the trench**: their front, +Z, has the posts standing proud. The back face of their boards (measured from each mesh, `WitzkriegDressing.WALL_MODELS`) sits on the wall line. Most runs use the intact wall (`timber_wall_intact`); broken walls and about one run in five use the supplied one with its broken middle (`timber_wall`). It is laid **at its own proportions, one piece the full height of the wall**, along each straight run of lined wall (the same type, facing the same way, cell after cell): its boards fitted to the ground beyond the cut, measured there rather than half way down it, and its posts standing a little above them. A run shows as many of the model's bays as keep it nearest its own proportions, repeated end to end, and is cut cleanly at a post where the run ends (a per-instance clip in `witzkrieg_wet_pbr`, at the posts' measured positions). Until 2 Dec it was squashed to half the wall's height and stacked two courses high per wall, which read as two walls with a seam between them (Andrew's review). Broken walls lean into the trench, with planks and a bag in the mud. One collision box per run, from the wall line to the boards' face. |
 | Parapets | The supplied sandbag course along each wall top, one or two high, with gaps. On timber the course sits **flush on top of the boarding**, as in the reference, covering the cut behind it. On earth it sits back beyond the top of the slope, never over it. Loose single bags lie on top or have fallen in. |
 | Wire | Procedural decorative barbed wire (§5) on crooked stakes behind the parapet, on about half the walls. Three shared meshes. |
 | Duckboards | The level's own duckboard runs, rebuilt from the wet plank scan: uneven, with a few slats missing or broken, mud trodden into some, sunk where water stands. |
@@ -135,6 +135,7 @@ The six supplied models (Tripo) were audited:
 | Model | Supplied | Kept (decimated) | Real size | Use |
 |---|---|---|---|---|
 | `timber_wall` | 38,062 tris, 3 × 2K textures | 6,994 | 1.0 × 0.36 × 0.18 units (boards to 0.325), 5 posts, the middle two bays broken; scaled ~6.2× so its boards are the wall's height | Retaining walls, one piece per straight run |
+| `timber_wall_intact` | 38,396 tris, 3 × 2K textures (made 2 Dec from Andrew's reference image of an intact wall) | 6,974 | 1.0 × 0.36 × 0.08 units (boards to 0.336, z −0.028..0.012), 5 posts at nearly the same places, whole; depth ×4 (boards ~16 cm, posts ~10 cm proud) | Most timber runs |
 | `sandbag_course` | 38,684 | 5,999 | 2.5 m × 0.66 m (two courses), used at 0.64 | Parapets |
 | `sandbag_burlap` | 19,240 | 2,696 | 0.62 m | Loose and fallen bags |
 | `sandbag_canvas` | 18,828 | 2,392 | 0.58 m | Loose and fallen bags |
@@ -157,6 +158,19 @@ What the audit found:
   - one thin box per lined wall, as the level's linings have;
   - small props and bags have no collision.
 - **Shadows:** wire and stakes cast none; everything else casts.
+
+Adding a wall model: measure its posts, board top and board faces from the mesh and add them to
+`WitzkriegDressing.WALL_MODELS`; `_run` lays any model so described.
+
+**Making models with Tripo (the connector, 2 Dec):** Claude has Tripo Studio's MCP connector
+(`https://msapi.tripo3d.ai/mcp`, OAuth). It shares the account's credits, but not its lists: models
+made through it don't appear in Studio's Assets, and models or images made on the website don't
+appear to it. Tripo's file servers are blocked from the cloud workspace and the Mac's sandbox, so
+a model made through the connector is downloaded with the desktop app's built-in browser into
+Downloads; an image can't be uploaded through it at all. For image-to-model, generate on the
+website and download the GLB into Downloads. Text-to-model got the detail but not the layout (the
+first test wall came out 1.3:1 with uneven posts), so image-to-model is the way for structural
+pieces.
 
 Standards for future assets:
 
@@ -241,8 +255,7 @@ reference.
    ones are box-built.
 5. **A military backpack**, a **bucket**, an **enamel mug** (the procedural one is a stand-in) and
    **folded/thrown blankets**, for the scenes.
-6. **A timber retaining wall without the broken middle**, or a second variant. The one supplied
-   repeats its damaged bays along every run.
+6. ~~**A timber retaining wall without the broken middle.**~~ Done 2 Dec (`timber_wall_intact`).
 7. **A shattered tree trunk** (close-up quality) and **a ruined church/building silhouette** for the
    skyline.
 8. **A wooden grave cross**: in the reference. Whether to use it is a story decision.
@@ -272,9 +285,8 @@ What now matches the reference:
 
 What does not yet match, and why:
 
-1. **The timber walls repeat their damage.** The supplied wall's broken middle bays recur along
-   every run (about every 6 m), so the walls read more ruined than the reference's tidy planks
-   behind posts. This needs an intact variant (§9, item 6).
+1. ~~**The timber walls repeat their damage.**~~ Fixed 2 Dec: most runs now use the intact wall
+   made from Andrew's reference; the damaged one is kept for broken walls and about one run in five.
 2. **The parapets are lumpier.** The bags are large and soft next to the reference's neat rows, and
    at the dead end by the way in the double courses stack into a column.
 3. **There are fewer props.** The reference has barrels, a shovel and canvas in the main view. There
