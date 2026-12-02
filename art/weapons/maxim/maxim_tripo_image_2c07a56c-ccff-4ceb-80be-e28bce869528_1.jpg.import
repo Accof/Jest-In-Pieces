@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cec4ik4w7qlhv"
-path="res://.godot/imported/maxim_tripo_image_2c07a56c-ccff-4ceb-80be-e28bce869528_1.jpg-fee95036acb6d3b88fde27498a811e85.ctex"
+path.s3tc="res://.godot/imported/maxim_tripo_image_2c07a56c-ccff-4ceb-80be-e28bce869528_1.jpg-fee95036acb6d3b88fde27498a811e85.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8b58ff34804d8b68fb0546ca2d2df28f"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/weapons/maxim/maxim_tripo_image_2c07a56c-ccff-4ceb-80be-e28bce869528_1.jpg"
-dest_files=["res://.godot/imported/maxim_tripo_image_2c07a56c-ccff-4ceb-80be-e28bce869528_1.jpg-fee95036acb6d3b88fde27498a811e85.ctex"]
+dest_files=["res://.godot/imported/maxim_tripo_image_2c07a56c-ccff-4ceb-80be-e28bce869528_1.jpg-fee95036acb6d3b88fde27498a811e85.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

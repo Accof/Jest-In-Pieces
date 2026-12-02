@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b4i4ygee0uud"
-path="res://.godot/imported/eisenkasper_tripo_image_7f625fca-8b8f-460c-99c7-63219fc57b69_0.jpg-80bb0b607eb07f602eaf5d472b6806b0.ctex"
+path.s3tc="res://.godot/imported/eisenkasper_tripo_image_7f625fca-8b8f-460c-99c7-63219fc57b69_0.jpg-80bb0b607eb07f602eaf5d472b6806b0.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3a53f27826ee3d7e3cd1c1f83900e22d"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/eisenkasper/eisenkasper_tripo_image_7f625fca-8b8f-460c-99c7-63219fc57b69_0.jpg"
-dest_files=["res://.godot/imported/eisenkasper_tripo_image_7f625fca-8b8f-460c-99c7-63219fc57b69_0.jpg-80bb0b607eb07f602eaf5d472b6806b0.ctex"]
+dest_files=["res://.godot/imported/eisenkasper_tripo_image_7f625fca-8b8f-460c-99c7-63219fc57b69_0.jpg-80bb0b607eb07f602eaf5d472b6806b0.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
