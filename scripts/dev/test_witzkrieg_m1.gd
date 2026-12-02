@@ -248,13 +248,13 @@ func _run() -> void:
 		await _frames(2)
 	_check(not wk2.in_refuge and wk2.state == wk2.State.PLAYING, "its H.Q. door goes nowhere (no shelter to find)")
 	_key(KEY_ESCAPE)
-	await _frames(2)
+	await _after_key(2)
 	_check(wk2.state == wk2.State.MENU and not wk2.atmosphere_test, "Esc: back to the menu")
 	_key(KEY_ENTER)
-	await _frames(3)
+	await _after_key(3)
 	_check(wk2.state == wk2.State.PLAYING and wk2.maze is FrontMaze, "Enter: into the region")
 	_key(KEY_ESCAPE)
-	await _frames(2)
+	await _after_key(2)
 	_check(wk2.state == wk2.State.MENU and not is_instance_valid(wk2._world), "Esc in the region: its menu")
 	wk2.new_game()
 	_check(wk2.state == wk2.State.CONFIRM, "the roguelite's New Game is the experiment's Start over (a confirm)")
@@ -288,6 +288,14 @@ func _labels(g: Node) -> Array[String]:
 		if is_instance_valid(b):
 			out.append(b.text.strip_edges())
 	return out
+
+
+## After a key: the input is handled on the next idle frame, which can come
+## after several physics frames when frames are slow; then n more frames.
+func _after_key(n: int) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _frames(n)
 
 
 func _key(k: Key) -> void:

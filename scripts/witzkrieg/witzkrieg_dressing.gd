@@ -6,9 +6,10 @@ extends Node3D
 ## with its bends and a junction, dressed as a trench that was built, lived in
 ## and left. Everything here is placed on the level's own carved terrain:
 ##
-##   walls       the supplied timber retaining wall, two courses high, its
-##               faces and widths varied, with stretches of bare earth and
-##               broken, leaning sections; a thin collision box per wall
+##   walls       the supplied timber retaining wall at its own proportions:
+##               one full-height piece along each straight run, cut at a post
+##               where the run ends, with stretches of bare earth and broken,
+##               leaning sections; a thin collision box per run
 ##   parapets    the supplied sandbag course along the top, one or two high,
 ##               with gaps; single bags loose on top and fallen in
 ##   wire        procedural decorative barbed wire on stakes behind the
@@ -42,6 +43,16 @@ const T_EARTH := "rpg_earth"
 const WALL_DEPTH := 1.3
 const BOARD_BACK := -0.05
 const BOARD_FRONT := 0.0
+## The model's posts along its length (model x of each one's left and right
+## edge, measured from the mesh): unevenly spaced, the middle two bays broken.
+## Repeated end to end, its fifth post (x 0.455..0.5) is the next copy's
+## first, PERIOD on; SEAM is where a copy stops short of that post.
+const POSTS := [[-0.5, -0.465], [-0.245, -0.19], [0.045, 0.105], [0.245, 0.295]]
+const PERIOD := 0.96
+## The top of its boards (model y; the posts stand on up to ~0.36): the boards
+## are fitted to the wall's height, the posts standing a little above them.
+const BOARD_TOP := 0.325
+const SEAM := 0.466
 const LANTERN_AT := [3, 8, 13, 17]  ## steps from the way in
 const LANTERN_COLOUR := Color(1.0, 0.6, 0.28)
 
@@ -114,19 +125,23 @@ func build(m: TrenchMaze, a: TrenchArt, section: Dictionary, wet: float) -> void
 	var order: Array = cells.keys()
 	order.sort_custom(func(x: Vector2i, y: Vector2i) -> bool: return cells[x] < cells[y] or (cells[x] == cells[y] and (x.x * 1000 + x.y) < (y.x * 1000 + y.y)))
 	_puddles(order)
+	var frames: Array = []
 	for c: Vector2i in order:
 		for dir in Maze.DIRS:
 			var t := maze.wall(c, dir)
 			if t == "" or t == "ramp":
 				continue
 			var e := _frame(c, dir, t)
-			if e.is_empty():
-				continue
-			if t == T_TIMBER or t == T_BROKEN:
-				_wall(e, t)
-				_mud(e)
-			_parapet(e, t)
-			_wire(e, c, dir)
+			if not e.is_empty():
+				frames.append([e, t])
+	_walls(frames)
+	for f: Array in frames:
+		var e: Dictionary = f[0]
+		var t: String = f[1]
+		if t == T_TIMBER or t == T_BROKEN:
+			_mud(e)
+		_parapet(e, t)
+		_wire(e, e.c, e.dir)
 	_duckboards()
 	_lanterns(order)
 	_scenes(order)
@@ -169,54 +184,128 @@ func _frame(c: Vector2i, dir: Vector2i, t: String) -> Dictionary:
 
 
 # --- walls ------------------------------------------------------------------------------------
-func _wall(e: Dictionary, t: String) -> void:
+## Lay the timber along each straight run of the section's lined walls (the
+## same type, facing the same way, cell after cell) as one continuous wall,
+## at the model's own proportions: the full height of the trench in one piece,
+## as many of its bays as fit the run, cut cleanly at a post where the run ends
+## (2 Dec, Andrew's review: one course squashed to half height and stacked
+## twice read as two walls with a seam between them).
+func _walls(frames: Array) -> void:
+	var runs := {}
+	for f: Array in frames:
+		var e: Dictionary = f[0]
+		var t: String = f[1]
+		if t != T_TIMBER and t != T_BROKEN:
+			continue
+		var c: Vector2i = e.c
+		var d: Vector2i = e.dir
+		var line := c.x if d.x != 0 else c.y
+		var k := "%s|%s|%d" % [t, d, line]
+		if not runs.has(k):
+			runs[k] = []
+		runs[k].append(e)
+	var keys := runs.keys()
+	keys.sort()
+	for k: String in keys:
+		var t := k.get_slice("|", 0)
+		var es: Array = runs[k]
+		es.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return _pos(x) < _pos(y))
+		var run: Array = []
+		for e: Dictionary in es:
+			if not run.is_empty() and _pos(e) != _pos(run.back()) + 1:
+				_run(run, t)
+				run = []
+			run.append(e)
+		_run(run, t)
+
+
+func _pos(e: Dictionary) -> int:
+	var c: Vector2i = e.c
+	return c.y if Vector2i(e.dir).x != 0 else c.x
+
+
+func _run(es: Array, t: String) -> void:
 	var info := WitzkriegKit.model("timber_wall")
-	if info.mesh == null:
+	if info.mesh == null or es.is_empty():
 		return
 	var box: AABB = info.aabb
-	var length: float = e.length
-	var h: float = e.h
-	var foot: Vector3 = e.foot
-	var b: Basis = e.basis
-	var up: Vector3 = e.up
-	var inn: Vector3 = e.inn
+	var first: Dictionary = es[0]
+	var last: Dictionary = es[es.size() - 1]
+	var along: Vector3 = first.along
+	var inn: Vector3 = first.inn
+	# a few cm on past each end, into the corner
+	var p0: Vector3 = first.foot - along * (float(first.length) * 0.5 + 0.04)
+	var p1: Vector3 = last.foot + along * (float(last.length) * 0.5 + 0.04)
+	var base := INF
+	var top := -INF
+	for e: Dictionary in es:
+		base = minf(base, float(e.foot.y))
+		top = maxf(top, float(e.top))
+	var h := top - base
+	if h < 0.6:
+		return
+	for e: Dictionary in es:
+		e.top = top                       # the bags sit on the boarding
+		if t == T_TIMBER:
+			_full["%s%s" % [e.c, e.dir]] = true
+	p0.y = base
+	p1.y = base
+	var length := Vector2(p1.x - p0.x, p1.z - p0.z).length()
+	var lean := maxf(float(maze.wall_w().get(t, 0.12)) - 0.04, 0.0) / h
+	var up := (Vector3.UP - inn * lean).normalized()
+	var z := (inn - up * inn.dot(up)).normalized()
+	var b := Basis(up.cross(z), up, z)
+	var bx := Vector3(b.x.x, 0, b.x.z).normalized()
+	var start := p0 if (p1 - p0).dot(bx) > 0.0 else p1
 	var sz := WALL_DEPTH
-	# (2 Dec, Andrew's review) boarded to the top: a revetment stopping short
-	# in front of earth cut back behind it read as a fence; bare earth comes
-	# from the section's earth stretches instead
 	var cover := 1.0
 	if t == T_BROKEN:
 		cover = _rng.randf_range(0.42, 0.55)
-	var lined := h * cover
-	if cover >= 1.0 and t == T_TIMBER:
-		_full["%s%s" % [e.c, e.dir]] = true
-	var rows := 2 if lined > 1.15 else 1
-	var y := 0.0
-	for r in rows:
-		var rh := lined / rows
-		# always facing the trench: the model's front (+Z, its posts) inward,
-		# its boards' back face on the wall line (the earth is cut back
-		# behind it); a little out of true, each course its own lean and twist
-		var rb := b.rotated(b.x, _rng.randf_range(-0.015, 0.015)).rotated(up, _rng.randf_range(-0.01, 0.01))
-		var xs := (length + 0.08) / box.size.x
-		var ys := rh / box.size.y
-		var at := foot + up * y + inn * (-BOARD_BACK * sz) + Vector3(0, -box.position.y * ys, 0)
-		if t == T_BROKEN:
-			# the boarding has come away from its posts and leans into the trench
-			rb = Basis(e.along, _rng.randf_range(0.12, 0.24)) * rb
-			at += inn * 0.06
-		_put("timber_wall", info.mesh, info.material, Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), _weather())
-		y += rh
-	counts.walls = int(counts.get("walls", 0)) + rows
+	var ys := h * cover / (BOARD_TOP - box.position.y)
+	# which stretch of the (endlessly repeated) panel: from a post to a post,
+	# as many bays as keep it nearest its own proportions along the run
+	var i0 := _rng.randi_range(0, POSTS.size() - 1)
+	var ws: float = POSTS[i0][0]
+	var best_q := i0 + 1
+	var best := INF
+	var q := i0 + 1
+	while true:
+		var we: float = float(POSTS[q % POSTS.size()][1]) + floori(float(q) / POSTS.size()) * PERIOD
+		var xs_q := length / (we - ws)
+		var score := absf(log(xs_q / ys))
+		if score < best:
+			best = score
+			best_q = q
+		if xs_q < ys * 0.5:
+			break
+		q += 1
+	var jn := floori(float(best_q) / POSTS.size())
+	var w_end: float = float(POSTS[best_q % POSTS.size()][1]) + jn * PERIOD
+	var xs := length / (w_end - ws)
+	var rb := b.rotated(b.x, _rng.randf_range(-0.012, 0.012))
+	var off := inn * (-BOARD_BACK * sz) + Vector3(0, -box.position.y * ys, 0)
+	if t == T_BROKEN:
+		# the boarding has come away from its posts and leans into the trench
+		rb = Basis(along, _rng.randf_range(0.12, 0.24)) * rb
+		off += inn * 0.06
+	for j in jn + 1:
+		var lo := ws if j == 0 else -0.5
+		var hi := SEAM if j < jn else w_end - j * PERIOD
+		var at := start + bx * ((j * PERIOD - ws) * xs) + off
+		_put("timber_wall", info.mesh, info.material, Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), _weather(), Color(lo, hi, 1.0, 0.0))
+		counts.panels = int(counts.get("panels", 0)) + 1
+	counts.walls = int(counts.get("walls", 0)) + es.size()
 	# collision: the boarding itself, from the wall line to the boards' face
 	var face := (BOARD_FRONT - BOARD_BACK) * sz
-	art._collide(foot + up * (h * 0.5) + inn * (face * 0.5), b, Vector3(length, h, face), "wood")
+	art._collide((p0 + p1) * 0.5 + up * (h * 0.5) + inn * (face * 0.5), b, Vector3(length, h, face), "wood")
 	if t == T_BROKEN:
 		# boards in the mud, a bag or two fallen from above
-		for i in _rng.randi_range(1, 3):
-			var p: Vector3 = foot + e.along * _rng.randf_range(-length * 0.35, length * 0.35) + inn * _rng.randf_range(0.25, 0.55) + Vector3.UP * 0.1
-			_put("plank", _plank_mesh(), _plank_mat(), Transform3D(Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3.RIGHT, _rng.randf_range(-0.2, 0.2)).scaled_local(Vector3(_rng.randf_range(0.9, 1.6), 1, 1)), p), _weather())
-		_bag(foot + e.along * _rng.randf_range(-0.6, 0.6) + inn * _rng.randf_range(0.3, 0.6), _rng.randf() * TAU, true)
+		for e: Dictionary in es:
+			var foot: Vector3 = e.foot
+			for i in _rng.randi_range(1, 3):
+				var p: Vector3 = foot + along * _rng.randf_range(-e.length * 0.35, e.length * 0.35) + inn * _rng.randf_range(0.25, 0.55) + Vector3.UP * 0.1
+				_put("plank", _plank_mesh(), _plank_mat(), Transform3D(Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3.RIGHT, _rng.randf_range(-0.2, 0.2)).scaled_local(Vector3(_rng.randf_range(0.9, 1.6), 1, 1)), p), _weather())
+			_bag(foot + along * _rng.randf_range(-0.6, 0.6) + inn * _rng.randf_range(0.3, 0.6), _rng.randf() * TAU, true)
 
 
 ## Mud splashed up the foot of the timber and spread on the floor by it.
@@ -687,12 +776,13 @@ func _beyond() -> void:
 # --- batching ---------------------------------------------------------------------------------
 ## Instanced: one MultiMesh per piece and 20 m tile (the Front's tiling), with
 ## an instance colour (rgb a weathering tint, a how much).
-func _put(key: String, mesh: Mesh, mat: Material, xf: Transform3D, col: Color) -> void:
+func _put(key: String, mesh: Mesh, mat: Material, xf: Transform3D, col: Color, custom := Color(0, 0, 0, 0)) -> void:
 	var k := "%s~%d,%d" % [key, floori(xf.origin.x / 20.0), floori(xf.origin.z / 20.0)]
 	if not _mm.has(k):
-		_mm[k] = {mesh = mesh, mat = mat, xfs = [], cols = [], piece = key}
+		_mm[k] = {mesh = mesh, mat = mat, xfs = [], cols = [], customs = [], piece = key}
 	_mm[k].xfs.append(xf)
 	_mm[k].cols.append(col)
+	_mm[k].customs.append(custom)
 
 
 func _weather() -> Color:
@@ -713,11 +803,17 @@ func _commit(wet: float) -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
+		var clipped := false
+		for cu: Color in e.customs:
+			clipped = clipped or cu.b > 0.5
+		mm.use_custom_data = clipped
 		mm.mesh = e.mesh
 		mm.instance_count = e.xfs.size()
 		for i in e.xfs.size():
 			mm.set_instance_transform(i, e.xfs[i])
 			mm.set_instance_color(i, e.cols[i])
+			if clipped:
+				mm.set_instance_custom_data(i, e.customs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = k
 		mmi.multimesh = mm
