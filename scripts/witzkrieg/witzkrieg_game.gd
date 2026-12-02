@@ -60,6 +60,10 @@ var atmosphere_test := false
 ## Witzkrieg's own weather on the region's floor (WitzkriegAtmosphere).
 var weather: WitzkriegAtmosphere
 var _wk_env: Environment
+## (the art pass) The benchmark section's cells (WitzkriegDressing) and its dressing.
+var section := {}
+var dressing: WitzkriegDressing
+var _t_diag := 0.0
 var _respawning := false
 
 
@@ -152,6 +156,19 @@ func enter_atmosphere_test() -> void:
 	_refresh_hud()
 
 
+## (the art pass) The section's walls are chosen before the carve, and the
+## level's own linings, parapets, duckboards and props stay out of it.
+func _configure_maze() -> void:
+	section = {}
+	if not (maze is FrontMaze):
+		return
+	var m := maze as TrenchMaze
+	m.wall_override = func(mz: TrenchMaze) -> void:
+		section = WitzkriegDressing.benchmark_cells(mz)
+		WitzkriegDressing.override_walls(mz, section, REGION_SEED)
+	m.art_skip = func(c: Vector2i) -> bool: return section.has(c)
+
+
 ## Witzkrieg's own look on the region's floor (overcast day, mist, rain), not
 ## the Drowned Front's; the refuge keeps the base's.
 func _apply_floor_look(outdoor: bool) -> void:
@@ -169,8 +186,57 @@ func _apply_floor_look(outdoor: bool) -> void:
 		weather.name = "Weather"
 		_world.add_child(weather)
 		weather.setup(maze as TrenchMaze, art, player)
+		if not section.is_empty():
+			dressing = WitzkriegDressing.new()
+			dressing.name = "Dressing"
+			_world.add_child(dressing)
+			dressing.build(maze as TrenchMaze, art, section, 1.0)
 	if is_instance_valid(player) and player.lamp:
 		player.lamp.visible = false          # daylight: the oil lamp is there on F
+	_rpg_presentation()
+
+
+## (the art pass) The RPG's player: the Tripo revolver in the knitted-glove
+## arms rather than the blocky placeholder pistol; none of the roguelite's
+## HUD (the Curse, the grenade count; the health bar only where there is
+## danger).
+func _rpg_presentation() -> void:
+	if not is_instance_valid(player):
+		return
+	for i in FpsPlayer.WEAPONS.size():
+		if String(FpsPlayer.WEAPONS[i].name) == "Revolver":
+			player.select_weapon(i)
+			break
+	if player.curse:
+		player.curse.enabled = false
+		player.curse._refresh()
+	if player.get("_g_hud"):
+		player._g_hud.visible = false
+	if _health_bar:
+		_health_bar.visible = not atmosphere_test
+
+
+## The development readout in the atmosphere test: frame rate and draw calls.
+func _process(delta: float) -> void:
+	super._process(delta)
+	# the roguelite's HUD stays hidden (the player rebuilds parts of it)
+	if is_instance_valid(player) and state == State.PLAYING:
+		if player.curse and player.curse.enabled:
+			player.curse.enabled = false          # no Curse in the RPG: its HUD goes with it
+			player.curse._refresh()
+		if player.get("_g_hud") and player._g_hud.visible:
+			player._g_hud.visible = false
+		if _health_bar and atmosphere_test and _health_bar.visible:
+			_health_bar.visible = false
+	if not atmosphere_test or _hud == null:
+		return
+	_t_diag -= delta
+	if _t_diag > 0.0:
+		return
+	_t_diag = 0.5
+	_hud.text = "ATMOSPHERE TEST     Esc: menu     F: oil lamp          %d fps   %d draws   %.1fk tris" % [Engine.get_frames_per_second(),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0]
 
 
 ## The H.Q. door (the roguelite offers upgrades here): into the refuge.

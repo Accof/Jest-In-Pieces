@@ -53,7 +53,7 @@ const AIR_LENGTH := 64.0
 ## distance, the far sections gone into it (HAZE_MAX at HAZE_END).
 const HAZE_BEGIN := 2.0
 const HAZE_END := 28.0
-const HAZE_MAX := 0.97
+const HAZE_MAX := 0.9            ## (the art pass) the far skyline keeps a trace of itself
 const HAZE_CURVE := 0.75
 ## The level's ground mist (its FogVolume): low, in drifting patches, some of
 ## it settling in the trenches.
@@ -97,18 +97,11 @@ var _rng := RandomNumberGenerator.new()
 # --- the look (static: the game's WorldEnvironment and sun) ------------------------
 static func make_environment() -> Environment:
 	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = load("res://shaders/overcast_sky.gdshader")
+	# (the art pass) Witzkrieg's own layered rain sky, not the Front's plate
+	sky_mat.shader = load("res://shaders/witzkrieg_sky.gdshader")
 	sky_mat.set_shader_parameter("noise_tex", TrenchArt.tex("noise"))
-	sky_mat.set_shader_parameter("light_dir", LIGHT_DIR.normalized())
-	sky_mat.set_shader_parameter("mass", SKY_MASS)
-	sky_mat.set_shader_parameter("body", SKY_BODY)
-	sky_mat.set_shader_parameter("opening", SKY_OPENING)
-	sky_mat.set_shader_parameter("warm", SKY_OPENING)          # no warm glow: no sun in this sky
-	sky_mat.set_shader_parameter("horizon", SKY_HORIZON)
-	sky_mat.set_shader_parameter("ground", Color(0.30, 0.31, 0.29))
-	sky_mat.set_shader_parameter("energy", SKY_ENERGY)
-	sky_mat.set_shader_parameter("coverage", 0.8)              # one low, unbroken overcast
-	sky_mat.set_shader_parameter("drift", 0.004)
+	sky_mat.set_shader_parameter("energy", SKY_ENERGY / 0.46)
+	sky_mat.set_shader_parameter("glow_dir", LIGHT_DIR.normalized())
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
@@ -148,7 +141,7 @@ static func make_environment() -> Environment:
 	env.fog_depth_end = HAZE_END
 	env.fog_depth_curve = HAZE_CURVE
 	env.fog_aerial_perspective = 0.35
-	env.fog_sky_affect = 0.6
+	env.fog_sky_affect = 0.3
 	# the air itself: volumetric, lit by the overcast (ambient), grey-green
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = AIR_DENSITY
@@ -254,6 +247,15 @@ func _wet() -> void:
 		g.set_shader_parameter("floor_water_rough", 0.18)
 		g.set_shader_parameter("water_rough_min", 0.16)
 		g.set_shader_parameter("water_specular", 0.07)
+		# (the art pass) the reusable wetness: saturated earth, streaked walls
+		g.set_shader_parameter("wet_noise", TrenchArt.tex("noise"))
+		g.set_shader_parameter("wetness", 1.0)
+		g.set_shader_parameter("wet_porosity", 0.75)
+		g.set_shader_parameter("wet_sheen", 0.55)
+		g.set_shader_parameter("wet_sheen_rough", 0.26)
+		g.set_shader_parameter("wet_streaks", 0.85)
+		g.set_shader_parameter("wet_ground_band", 0.9)
+		g.set_shader_parameter("wet_ground_y", -2.25)
 		g.set_shader_parameter("churn_gloss", 0.24)
 		rain_materials += 1
 	# the timber, bags and iron: the scanned sets, wetter
@@ -266,6 +268,11 @@ func _wet() -> void:
 			sm.set_shader_parameter("wet_edges", maxf(float(we) if we != null else 0.0, 0.6))
 			var rs: Variant = sm.get_shader_parameter("rough_scale")
 			sm.set_shader_parameter("rough_scale", (float(rs) if rs != null else 1.0) * 0.82)
+			sm.set_shader_parameter("wet_noise", TrenchArt.tex("noise"))
+			sm.set_shader_parameter("wetness", 1.0)
+			sm.set_shader_parameter("wet_porosity", 0.55)
+			sm.set_shader_parameter("wet_streaks", 0.5)
+			sm.set_shader_parameter("wet_mud_stain", 0.5)
 			wet_materials += 1
 	# every pool, puddle and shell hole: rings
 	var seen := {}
@@ -352,13 +359,13 @@ func _rain() -> void:
 	rain.process_material = pm
 	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var q := QuadMesh.new()
-	q.size = Vector2(0.012, 0.5)
+	q.size = Vector2(0.007, 0.42)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	mat.billboard_keep_scale = true
-	mat.albedo_color = Color(0.78, 0.81, 0.81, 0.4)
+	mat.albedo_color = Color(0.76, 0.79, 0.8, 0.24)     # (the art pass) fine, translucent: there without dominating
 	mat.proximity_fade_enabled = true          # the drops right by your face: gone, not thick white bars
 	mat.proximity_fade_distance = 1.5
 	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
@@ -388,12 +395,12 @@ func _rain() -> void:
 	splashes.process_material = sp
 	splashes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var sq := QuadMesh.new()
-	sq.size = Vector2(0.022, 0.022)
+	sq.size = Vector2(0.016, 0.016)
 	var smat := StandardMaterial3D.new()
 	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	smat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	smat.albedo_color = Color(0.55, 0.58, 0.58, 0.35)
+	smat.albedo_color = Color(0.5, 0.52, 0.52, 0.2)
 	smat.albedo_texture = _dot_tex()
 	sq.material = smat
 	splashes.draw_pass_1 = sq

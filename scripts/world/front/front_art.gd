@@ -191,6 +191,8 @@ func _parapets() -> void:
 	var mesh := _bag_mesh()
 	var mat := _mat("burlap", 0.5)
 	for c: Vector2i in maze.open_cells:
+		if maze.skips_art(c):
+			continue
 		var k: String = maze.kind[c]
 		var fd := _fdir(c)
 		var front_ := k in ["fire", "op", "sap"] and not maze.open_cells.has(c + fd) and maze.wall(c, fd) != "ramp"

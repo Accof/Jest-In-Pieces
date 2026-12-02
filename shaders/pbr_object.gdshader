@@ -58,6 +58,10 @@ varying vec3 osize;     // the instance's scale (its size, for boxes)
 varying vec3 wpos;
 varying float seed;
 
+// (Witzkrieg, the art pass) the reusable wetness (shaders/include/wetness.gdshaderinc):
+// `wetness` 0 (the default, the Drowned Front) changes nothing
+#include "res://shaders/include/wetness.gdshaderinc"
+
 void vertex() {
 	vec3 s = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	osize = s;
@@ -152,6 +156,17 @@ void fragment() {
 		float mud = clamp(low * splash * smoothstep(0.3, 0.6, sp + low * 0.45), 0.0, 1.0);
 		alb = mix(alb, grime_col * 0.75, mud * 0.85);
 		rough = mix(rough, 0.42, mud);
+	}
+	// (Witzkrieg) rain-soaked timber, bags and iron: wet in patches, stained low down
+	if (wetness > 0.0) {
+		float ns = 1.0;
+		float above_g = 9.0;
+		if (sky_on) {
+			above_g = max(wpos.y - texture(sky_tex, (wpos.xz - sky_origin) / sky_size).g, 0.0);
+		}
+		vec3 gn = normalize(R * n);
+		wet_surface(wpos, gn, above_g, TIME, alb, rough, ns);
+		wn = normalize(mix(gn, wn, ns));
 	}
 	float metal = 0.0;
 	if (metal_from_albedo > 0.0) {

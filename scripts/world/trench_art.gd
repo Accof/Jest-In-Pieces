@@ -500,6 +500,8 @@ func _revetments() -> void:
 	var bag_mesh := _bag_mesh()
 	var iron_mesh := _corrugated_mesh()
 	for c: Vector2i in maze.open_cells:
+		if maze.skips_art(c):
+			continue
 		for dir in Maze.DIRS:
 			var t := maze.wall(c, dir)
 			if t == "" or t == "earth" or t == "ramp":
@@ -676,6 +678,8 @@ func _parapets() -> void:
 	var mesh := _bag_mesh()
 	var mat := _mat("burlap", 0.5)
 	for c: Vector2i in maze.open_cells:
+		if maze.skips_art(c):
+			continue
 		var k: String = maze.kind[c]
 		var front := k in ["fire", "op", "sap"] and not maze.open_cells.has(c + Vector2i(0, -1))
 		var back := k in ["fire", "traverse", "support"] and not maze.open_cells.has(c + Vector2i(0, 1)) and rng.randf() < 0.6 and maze.wall(c, Vector2i(0, 1)) != "ramp"
@@ -729,6 +733,9 @@ func _duckboards() -> void:
 	for d: Dictionary in maze.duckboards:
 		var a: Vector3 = d.a
 		var b: Vector3 = d.b
+		var mid_ := (a + b) * 0.5
+		if maze.skips_art(Vector2i(floori(mid_.x / maze.cell), floori(mid_.z / maze.cell))):
+			continue
 		var length := Vector2(b.x - a.x, b.z - a.z).length()
 		var along := (b - a).normalized()
 		var flat := Vector3(along.x, 0, along.z).normalized()
@@ -1674,7 +1681,7 @@ func _props() -> void:
 	for c: Vector2i in cells:
 		i += 1
 		var k: String = m.kind[c]
-		if c == m.start_cell or c == m.exit_cell:
+		if c == m.start_cell or c == m.exit_cell or m.skips_art(c):
 			continue
 		var walls: Array[Vector2i] = []
 		for dir in Maze.DIRS:

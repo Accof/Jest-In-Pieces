@@ -94,6 +94,10 @@ uniform vec3 puddle_col : source_color = vec3(0.075, 0.068, 0.058);   // dark mu
 uniform float dry_ground = 0.6;
 uniform float sky_occlusion = 1.0;   // how much the baked sky visibility (UV2.x) takes from the ambient light
 uniform float rain = 0.0;            // (Witzkrieg) rain on the standing water: 0 none (the Front), 1 steady
+// (Witzkrieg, the art pass) the reusable wetness (shaders/include/wetness.gdshaderinc):
+// `wetness` 0 (the default, the Drowned Front) changes nothing
+#include "res://shaders/include/wetness.gdshaderinc"
+uniform float wet_ground_y = -2.2;   // the trench floor's height: soaked up to wet_ground_band above it
 
 // (Witzkrieg, 2 Dec) Rain falling on standing water: rings spreading from
 // where drops land, a fresh place each time. `rain` 0 (the default, the
@@ -359,6 +363,12 @@ void fragment() {
 	float dry = smoothstep(1.2, 3.5, sd) * smoothstep(0.35, 0.7, nz.r) * dry_ground * (1.0 - on_floor);
 	alb *= mix(1.0, 1.12, dry);
 	rough = mix(rough, max(rough, 0.93), dry);
+	// --- (Witzkrieg) rain-soaked: saturated, sheened in patches, streaked down the walls
+	if (wetness > 0.0) {
+		float ns = 1.0;
+		wet_surface(wpos, n, max(wpos.y - wet_ground_y, 0.0) * (1.0 - on_floor), TIME, alb, rough, ns);
+		wn_world = normalize(mix(n, wn_world, ns));
+	}
 	// --- shallow puddles in the floor's low places: dark muddy water, a soaked
 	// rim round it; an irregular edge; flat, with the faintest stir
 	float wmask = max(pm * (1.0 - fw), f_wet * fw);

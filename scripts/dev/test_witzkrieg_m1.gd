@@ -96,6 +96,11 @@ func _run() -> void:
 		"the Front: its own environment (FrontAtmosphere), no volumetric air, no Witzkrieg weather")
 	_check((rg_rain == null or float(rg_rain) == 0.0) and ramb and ramb.far_db == 0.0 and ramb.far_bus == &"" and ramb.battle == FrontArt.BATTLE_AMBIENCE,
 		"the Front: no rain on its water, its far war as loud and as busy as ever")
+	# (the art pass) the Front: no section, no wall override, no wetness
+	var rwet: Variant = rart.ground_material().get_shader_parameter("wetness")
+	_check(not (rg.maze as TrenchMaze).wall_override.is_valid() and not (rg.maze as TrenchMaze).art_skip.is_valid() and (rwet == null or float(rwet) == 0.0)
+		and rg._world.find_child("Dressing", true, false) == null,
+		"the Front: none of the art pass (no section, no override, no wetness, no dressing)")
 	rg.player.take_damage(99999.0)
 	await _frames(3)
 	_check(rg.state == rg.State.DEAD, "death: the DEAD screen")
@@ -136,6 +141,18 @@ func _run() -> void:
 	_check(wx and wx.bed and wx.bed.stream and wx.water and wamb.far_db < 0.0 and wamb.far_bus == WitzkriegAtmosphere.FAR_BUS and AudioServer.get_bus_index(WitzkriegAtmosphere.FAR_BUS) >= 0,
 		"the sound: rain, and the far war quieter and muffled")
 	_check(wx and wx.hidden_battle > 0 and not wk.player.lamp.visible, "the far battle's fires and smoke hidden (%d); no lamp needed" % (wx.hidden_battle if wx else 0))
+	# (the art pass) the benchmark section, dressed
+	var dr: WitzkriegDressing = wk.dressing
+	_check(dr != null and wk.section.size() >= 20 and int(dr.counts.get("walls", 0)) > 40 and int(dr.counts.get("parapets", 0)) > 30
+		and int(dr.counts.get("wire", 0)) > 10 and int(dr.counts.get("lanterns", 0)) >= 3 and int(dr.counts.get("scenes", 0)) == 3 and int(dr.counts.get("puddles", 0)) >= 5,
+		"the section dressed: %s" % (str(dr.counts) if dr else "none"))
+	var timber := 0
+	for c: Vector2i in wk.section:
+		for d in Maze.DIRS:
+			if maze.wall(c, d) == "timber":
+				timber += 1
+	_check(timber > 20 and float(wart.ground_material().get_shader_parameter("wetness")) == 1.0, "timber-lined (%d walls) and soaked" % timber)
+	_check(String(FpsPlayer.WEAPONS[wk.player.weapon].name) == "Revolver" and not wk.player.curse.enabled, "the RPG's player: the revolver in the gloved arms, no Curse")
 	var men: int = wk.clowns.size()
 	_check(men > 0 and men <= 14, "contested: fewer men (%d)" % men)
 	_check(String(wk._hud.text).contains("Find shelter"), "objective: %s" % String(wk._hud.text).get_slice("     ", 0))

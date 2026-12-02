@@ -658,6 +658,17 @@ func _depths() -> void:
 ## What lines the wall on side `dir` of open cell `c` (only where that side
 ## is earth): "timber", "iron", "sandbag", "wattle", "earth" or "broken".
 var walls := {}
+## (Witzkrieg, the art pass) Both empty (the default): nothing changes.
+## wall_override(maze) runs after the walls are chosen and before the earth is
+## carved, so it may change what lines a wall (the carve follows it).
+## art_skip(cell) -> true: the level's art leaves that cell's linings,
+## parapets, duckboards and props to someone else (the Witzkrieg dressing).
+var wall_override := Callable()
+var art_skip := Callable()
+
+
+func skips_art(c: Vector2i) -> bool:
+	return art_skip.is_valid() and bool(art_skip.call(c))
 
 
 func wall(c: Vector2i, dir: Vector2i) -> String:
@@ -698,6 +709,8 @@ func _walls() -> void:
 	# a ramp's mouth: no lining across it
 	for r: Dictionary in ramps:
 		walls[_wkey(r.cell, r.dir)] = "ramp"
+	if wall_override.is_valid():
+		wall_override.call(self)
 
 
 func _revet_for(k: String) -> String:

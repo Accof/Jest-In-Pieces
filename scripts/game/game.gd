@@ -268,6 +268,7 @@ func next_floor() -> void:
 		maze = FrontMaze.new() if objective == Objective.SURVIVAL else TrenchMaze.new()
 	else:
 		maze = Maze.new()
+	_configure_maze()
 	_world.add_child(maze)
 	var size := mini(5 + floor_number / 2, 9)
 	maze.generate(size + 2, size, region_seed if region_seed != 0 else rng.randi())     # a little wider than deep: room for a long route
@@ -1144,6 +1145,12 @@ func _show_menu() -> void:
 ## play this") The RPG experiment, from the title screen: its own scene, its
 ## own save (docs/witzkrieg/). This game's save is not touched.
 const WITZKRIEG_SCENE := "res://scenes/witzkrieg_experiment.tscn"
+
+
+## (Witzkrieg, the art pass) Between making a floor's maze and generating it:
+## a subclass may set the maze's hooks (wall_override, art_skip). Nothing here.
+func _configure_maze() -> void:
+	pass
 func play_witzkrieg() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
