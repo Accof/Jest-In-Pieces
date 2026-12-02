@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cxotq3fva832x"
-path="res://.godot/imported/sandbag_course_NormalGL_f62b57ff-3f37-4d03-b983-c7c5c5c6fc53.jpg-f411cfe3e4cdda13eea8df435b84f8ac.ctex"
+path.s3tc="res://.godot/imported/sandbag_course_NormalGL_f62b57ff-3f37-4d03-b983-c7c5c5c6fc53.jpg-f411cfe3e4cdda13eea8df435b84f8ac.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d4983f2fee64473a14fe347798c82cb7"
@@ -14,22 +15,22 @@ generator_parameters={
 [deps]
 
 source_file="res://art/witzkrieg/env/sandbag_course_NormalGL_f62b57ff-3f37-4d03-b983-c7c5c5c6fc53.jpg"
-dest_files=["res://.godot/imported/sandbag_course_NormalGL_f62b57ff-3f37-4d03-b983-c7c5c5c6fc53.jpg-f411cfe3e4cdda13eea8df435b84f8ac.ctex"]
+dest_files=["res://.godot/imported/sandbag_course_NormalGL_f62b57ff-3f37-4d03-b983-c7c5c5c6fc53.jpg-f411cfe3e4cdda13eea8df435b84f8ac.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-roughness/mode=0
-roughness/src_normal=""
+roughness/mode=1
+roughness/src_normal="res://art/witzkrieg/env/sandbag_course_NormalGL_f62b57ff-3f37-4d03-b983-c7c5c5c6fc53.jpg"
 process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

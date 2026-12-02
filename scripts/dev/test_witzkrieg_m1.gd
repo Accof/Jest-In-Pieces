@@ -149,7 +149,7 @@ func _run() -> void:
 	var timber := 0
 	for c: Vector2i in wk.section:
 		for d in Maze.DIRS:
-			if maze.wall(c, d) == "timber":
+			if maze.wall(c, d) == WitzkriegDressing.T_TIMBER:
 				timber += 1
 	_check(timber > 20 and float(wart.ground_material().get_shader_parameter("wetness")) == 1.0, "timber-lined (%d walls) and soaked" % timber)
 	_check(String(FpsPlayer.WEAPONS[wk.player.weapon].name) == "Revolver" and not wk.player.curse.enabled, "the RPG's player: the revolver in the gloved arms, no Curse")

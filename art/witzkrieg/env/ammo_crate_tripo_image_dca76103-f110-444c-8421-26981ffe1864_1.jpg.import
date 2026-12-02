@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dix21r4l6tqak"
-path="res://.godot/imported/ammo_crate_tripo_image_dca76103-f110-444c-8421-26981ffe1864_1.jpg-d3530294f1737fff27052da92379cfcc.ctex"
+path.s3tc="res://.godot/imported/ammo_crate_tripo_image_dca76103-f110-444c-8421-26981ffe1864_1.jpg-d3530294f1737fff27052da92379cfcc.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e1876fe4c18929531a22a6f504eeeff3"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/witzkrieg/env/ammo_crate_tripo_image_dca76103-f110-444c-8421-26981ffe1864_1.jpg"
-dest_files=["res://.godot/imported/ammo_crate_tripo_image_dca76103-f110-444c-8421-26981ffe1864_1.jpg-d3530294f1737fff27052da92379cfcc.ctex"]
+dest_files=["res://.godot/imported/ammo_crate_tripo_image_dca76103-f110-444c-8421-26981ffe1864_1.jpg-d3530294f1737fff27052da92379cfcc.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=1024
-detect_3d/compress_to=1
+detect_3d/compress_to=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bhtvblvucwlv"
-path="res://.godot/imported/timber_wall_NormalGL_003c7363-54aa-4457-8e23-9dc0e8118f11.jpg-1bb197ac70b8a362d9306f65ec248687.ctex"
+path.s3tc="res://.godot/imported/timber_wall_NormalGL_003c7363-54aa-4457-8e23-9dc0e8118f11.jpg-1bb197ac70b8a362d9306f65ec248687.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "4061e467137df9285cc146a40e4c0e2b"
@@ -14,22 +15,22 @@ generator_parameters={
 [deps]
 
 source_file="res://art/witzkrieg/env/timber_wall_NormalGL_003c7363-54aa-4457-8e23-9dc0e8118f11.jpg"
-dest_files=["res://.godot/imported/timber_wall_NormalGL_003c7363-54aa-4457-8e23-9dc0e8118f11.jpg-1bb197ac70b8a362d9306f65ec248687.ctex"]
+dest_files=["res://.godot/imported/timber_wall_NormalGL_003c7363-54aa-4457-8e23-9dc0e8118f11.jpg-1bb197ac70b8a362d9306f65ec248687.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-roughness/mode=0
-roughness/src_normal=""
+roughness/mode=1
+roughness/src_normal="res://art/witzkrieg/env/timber_wall_NormalGL_003c7363-54aa-4457-8e23-9dc0e8118f11.jpg"
 process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

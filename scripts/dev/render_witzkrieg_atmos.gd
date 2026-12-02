@@ -48,6 +48,10 @@ func _ready() -> void:
 	_stand(route[0], route[2])
 	await _shot("1_way_in", 30)
 	# 2..5: further along, each looking on to the next bend
+	if "walls" in OS.get_cmdline_user_args():
+		await _walls_close()
+		get_tree().quit()
+		return
 	var quick := "quick" in OS.get_cmdline_user_args()
 	var picks := [6] if quick else [3, 6, 9, 13]
 	var k := 2
@@ -66,3 +70,35 @@ func _ready() -> void:
 	_stand(route[2], route[3], 0.55)
 	await _shot("7_sky")
 	get_tree().quit()
+
+
+## (the art pass) Close views of the section's timber walls, the way to see
+## whether the earth comes through them: square on at arm's length, and
+## along a wall at a grazing angle.
+func _walls_close() -> void:
+	var m: TrenchMaze = wk.maze
+	var shots := 0
+	for step: int in [3, 14]:
+		for c: Vector2i in wk.section:
+			if int(wk.section[c]) != step or shots >= 8:
+				continue
+			for d in Maze.DIRS:
+				if m.wall(c, d) != WitzkriegDressing.T_TIMBER:
+					continue
+				var ctr := m.cell_center(c)
+				var p: Node3D = wk.player
+				var dir3 := Vector3(d.x, 0, d.y)
+				# square on, 0.9 m from the wall, looking at it
+				p.global_position = ctr - dir3 * 0.15 + Vector3.UP * 0.1
+				p.rotation.y = atan2(-dir3.x, -dir3.z)
+				p.camera.rotation.x = 0.05
+				await _shot("wall_%d_square" % step)
+				# along it, grazing
+				var side := dir3.cross(Vector3.UP)
+				p.global_position = ctr + dir3 * 0.35 - side * 0.9 + Vector3.UP * 0.1
+				var look := side + dir3 * 0.35
+				p.rotation.y = atan2(-look.x, -look.z)
+				await _shot("wall_%d_grazing" % step)
+				shots += 2
+				break
+			break

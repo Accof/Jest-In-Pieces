@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://w0prbe04eywf"
-path="res://.godot/imported/sandbag_burlap_tripo_image_487cd2b2-c64a-44aa-b3fc-221e9ffb23a7_1.jpg-09dfbe22efe15c8be05aa1a22780d894.ctex"
+path.s3tc="res://.godot/imported/sandbag_burlap_tripo_image_487cd2b2-c64a-44aa-b3fc-221e9ffb23a7_1.jpg-09dfbe22efe15c8be05aa1a22780d894.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "697c17c53b0f1082062bb6d18ef57550"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/witzkrieg/env/sandbag_burlap_tripo_image_487cd2b2-c64a-44aa-b3fc-221e9ffb23a7_1.jpg"
-dest_files=["res://.godot/imported/sandbag_burlap_tripo_image_487cd2b2-c64a-44aa-b3fc-221e9ffb23a7_1.jpg-09dfbe22efe15c8be05aa1a22780d894.ctex"]
+dest_files=["res://.godot/imported/sandbag_burlap_tripo_image_487cd2b2-c64a-44aa-b3fc-221e9ffb23a7_1.jpg-09dfbe22efe15c8be05aa1a22780d894.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=1024
-detect_3d/compress_to=1
+detect_3d/compress_to=0

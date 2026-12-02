@@ -34,7 +34,14 @@ extends TrenchMaze
 ## straight for a stretch, two communication trenches with long legs, few
 ## side holes. No Man's Land keeps its ~78 m (nml_rows × FCELL).
 const FCELL := 2.0
-const FRONT_WALL_W := {"timber": 0.32, "iron": 0.3, "sandbag": 0.62, "wattle": 0.38, "earth": 1.05, "broken": 0.9}
+const FRONT_WALL_W := {"timber": 0.32, "iron": 0.3, "sandbag": 0.62, "wattle": 0.38, "earth": 1.05, "broken": 0.9,
+	"rpg_timber": 0.12, "rpg_broken": 0.12, "rpg_earth": 0.9}
+## (Witzkrieg, the art pass) Walls whose earth is cut back behind them (m): the
+## heightfield's 0.2 m samples cannot make a vertical cut, so a vertical wall
+## creeps up to a sample into the trench at its foot; cut back further than
+## that, the revetment stands clear of the earth. Only Witzkrieg's own wall
+## types; none of the Front's.
+const CUT_BACK := {"rpg_timber": 0.26, "rpg_broken": 0.26, "rpg_earth": 0.26}
 var nml_rows := 36
 ## -1: this cell's front is toward -z (our network); +1: toward +z (theirs).
 var facing := {}
@@ -689,6 +696,7 @@ func _carve() -> void:
 				var c: Vector2i = near.cell
 				var wt: String = near.wall
 				var ww: float = wall_w().get(wt, 0.4)
+				sd -= float(CUT_BACK.get(wt, 0.0))
 				sd += wobble.get_noise_2d(x, z) * (0.025 if ww < 0.2 else 0.09)
 				if ww >= 0.3:
 					sd += slump.get_noise_2d(x * 1.3, z * 1.3) * 0.12
