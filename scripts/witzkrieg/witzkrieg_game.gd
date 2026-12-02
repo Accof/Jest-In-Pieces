@@ -15,8 +15,9 @@ extends "res://scripts/game/game.gd"
 ##   - its own save (SAVE / TEST_SAVE), versioned, never the roguelite's: the
 ##     checkpoint, whether the refuge has been found, and (A12, Andrew) the
 ##     RPG's own lifetime records (Records, the same stats as the chalkboard)
-## Played from scenes/witzkrieg_experiment.tscn. The roguelite (game.tscn)
-## does not use this script.
+## Played from the title screen ("Witzkrieg (experiment)", which loads
+## scenes/witzkrieg_experiment.tscn). The roguelite (game.tscn) does not use
+## this script.
 
 const SAVE := "user://witzkrieg_experiment.json"
 const TEST_SAVE := "user://witzkrieg_experiment_test.json"
@@ -222,6 +223,72 @@ func _revive_at_region_start() -> void:
 	player.health_changed.emit(player.health, player.stats.max_health)
 	_flash("YOU COME ROUND")
 	_refresh_hud()
+
+
+# --- its own title menu ------------------------------------------------------------
+## (Andrew, 2 Dec: played from the title screen, no terminal) The experiment's
+## menu: never the roguelite's, whose New Game would wipe the roguelite's save.
+## Esc reaches it from the refuge (as from the base) and from the region.
+const MAIN_SCENE := "res://scenes/game.tscn"
+
+
+func _show_menu() -> void:
+	Engine.time_scale = 1.0
+	_clear_floor()
+	if is_instance_valid(player):
+		player.queue_free()
+	in_refuge = false
+	_set_state(State.MENU)
+	var where := "the shelter" if checkpoint == "refuge" and refuge_found else "the way in"
+	main_menu.open([["Continue  (from %s)" % where, start_run], ["Start over", start_over], ["Graphics", _show_graphics],
+		["Back to Jest In Pieces", back_to_roguelite], ["Quit", get_tree().quit]],
+		"WITZKRIEG  -  an experiment   ·   %s   ·   %d kills (all time)" % ["shelter found" if refuge_found else "find shelter beyond their lines", Records.stat(save, "kills")],
+		"WASD move   ·   Shift sprint   ·   Mouse aim   ·   Click fire   ·   R reload   ·   E use   ·   F light   ·   G god mode   ·   Esc this menu")
+
+
+## Forget the experiment (its checkpoint, the refuge, its records) and begin
+## again at the way in. Only the experiment's own save.
+func start_over(confirmed := false) -> void:
+	if not confirmed:
+		_set_state(State.CONFIRM)
+		_title("START OVER", 48)
+		_title("This forgets the experiment: the shelter, the checkpoint and its records.", 22)
+		_title("Jest In Pieces' own save is not touched.", 22)
+		_button("Yes, start over", start_over.bind(true))
+		_button("No  [Esc]", _show_menu)
+		return
+	var path := _wk_path()
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_load()
+	_save()
+	start_run()
+
+
+func back_to_roguelite() -> void:
+	_save()
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	get_tree().change_scene_to_file(MAIN_SCENE)
+
+
+## The roguelite's "New Game" is never reachable here.
+func new_game(_confirmed := false) -> void:
+	start_over()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if state == State.MENU and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+			start_run()
+			get_viewport().set_input_as_handled()
+			return
+		if state == State.PLAYING and event.keycode == KEY_ESCAPE:
+			_save()
+			_show_menu()
+			get_viewport().set_input_as_handled()
+			return
+	super._unhandled_input(event)
 
 
 ## Leaving the experiment keeps its records (kills since the last save).

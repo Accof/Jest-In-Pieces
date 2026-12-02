@@ -1,12 +1,15 @@
 extends Node
-## Witzkrieg Milestone 1: the RPG exploration experiment, straight in (the
-## play_front pattern). Not on the title screen (decision E): run this scene.
+## Witzkrieg Milestone 1: the RPG exploration experiment. The title screen's
+## "Witzkrieg (experiment)" loads this scene (Andrew, 2 Dec), which opens on
+## the experiment's own menu (Continue / Start over / Graphics / Back to Jest
+## In Pieces / Quit). From a terminal, optionally:
 ##
-##   godot --path . res://scenes/witzkrieg_experiment.tscn -- [god] [fresh]
+##   godot --path . res://scenes/witzkrieg_experiment.tscn -- [go] [god] [fresh]
 ##
-## `god` god mode; `fresh` forgets the experiment's own save (checkpoint,
-## refuge, its lifetime records) first. The roguelite's save is never read or
-## written here. See docs/witzkrieg/MILESTONE_1_PLAN.md.
+## `go` straight in, past the menu; `god` god mode; `fresh` forgets the
+## experiment's own save (checkpoint, refuge, its lifetime records) first.
+## The roguelite's save is never read or written here. See
+## docs/witzkrieg/MILESTONE_1_PLAN.md.
 
 const GAME := preload("res://scripts/witzkrieg/witzkrieg_game.gd")
 
@@ -25,6 +28,7 @@ func _ready() -> void:
 	game.set_script(GAME)
 	game.name = "Game"
 	add_child(game)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	game.start_run()
+	if "go" in args:
+		await get_tree().process_frame
+		await get_tree().process_frame
+		game.start_run()

@@ -185,7 +185,57 @@ func _run() -> void:
 	add_child(wk2)
 	await _frames(2)
 	_check(wk2.refuge_found and wk2.checkpoint == "region" and Records.stat(wk2.save, "kills") == wk_kills, "reloaded: the refuge found, the checkpoint, the records")
+
+	print("-- menus (Andrew, 2 Dec: played from the title screen)")
+	_check(wk2.state == wk2.State.MENU, "the experiment opens on its own menu")
+	var labels := _labels(wk2)
+	_check(labels.any(func(t: String) -> bool: return t.begins_with("Continue")) and "Start over" in labels and "Back to Jest In Pieces" in labels
+		and not ("New Game" in labels) and not labels.any(func(t: String) -> bool: return t.contains("Witzkrieg")), "its menu: %s" % ", ".join(labels))
+	_key(KEY_ENTER)
+	await _frames(3)
+	_check(wk2.state == wk2.State.PLAYING and wk2.maze is FrontMaze, "Enter: into the region")
+	_key(KEY_ESCAPE)
+	await _frames(2)
+	_check(wk2.state == wk2.State.MENU and not is_instance_valid(wk2._world), "Esc in the region: its menu")
+	wk2.new_game()
+	_check(wk2.state == wk2.State.CONFIRM, "the roguelite's New Game is the experiment's Start over (a confirm)")
+	wk2.start_over(true)
+	await _frames(3)
+	_check(not wk2.refuge_found and wk2.checkpoint == "region" and Records.stat(wk2.save, "kills") == 0 and wk2.state == wk2.State.PLAYING,
+		"Start over: the experiment forgotten, back at the way in")
+	_check(FileAccess.get_file_as_bytes("user://clown_save_test.json") == rog_bytes, "the roguelite's save still untouched (byte for byte)")
+	wk2.queue_free()
+	await _frames(3)
+	var rg2: Node = load("res://scenes/game.tscn").instantiate()
+	add_child(rg2)
+	await _frames(2)
+	var rlabels := _labels(rg2)
+	_check("Witzkrieg (experiment)" in rlabels and rg2.has_method("play_witzkrieg") and ResourceLoader.exists(rg2.WITZKRIEG_SCENE),
+		"the title screen: %s" % ", ".join(rlabels))
+	rg2.queue_free()
+	await _frames(2)
+	var entry: Node = load("res://scenes/witzkrieg_experiment.tscn").instantiate()
+	add_child(entry)
+	await _frames(4)
+	_check(entry.game != null and entry.game.state == entry.game.State.MENU and entry.game.get_script() == WK, "the experiment's scene: its own menu, waiting")
+	entry.queue_free()
+	await _frames(2)
 	_finish()
+
+
+func _labels(g: Node) -> Array[String]:
+	var out: Array[String] = []
+	for b: Button in g.main_menu.buttons:
+		if is_instance_valid(b):
+			out.append(b.text.strip_edges())
+	return out
+
+
+func _key(k: Key) -> void:
+	var e := InputEventKey.new()
+	e.keycode = k
+	e.pressed = true
+	Input.parse_input_event(e)
 
 
 func _finish() -> void:

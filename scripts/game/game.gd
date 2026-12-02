@@ -1135,9 +1135,19 @@ func _show_menu() -> void:
 	if is_instance_valid(player):
 		player.queue_free()
 	_set_state(State.MENU)
-	main_menu.open([["Continue", go_base], ["New Game", new_game], ["Graphics", _show_graphics], ["Quit", get_tree().quit]],
+	main_menu.open([["Continue", go_base], ["New Game", new_game], ["Witzkrieg (experiment)", play_witzkrieg], ["Graphics", _show_graphics], ["Quit", get_tree().quit]],
 		"Best floor %d   ·   %d kills   ·   %d tickets   ·   %d/%d trophies" % [int(save.best_floor), int(save.total_kills), int(save.tickets), (save.get("trophies", []) as Array).size(), Records.TROPHIES.size()],
 		"WASD move   ·   Shift sprint   ·   Mouse aim   ·   Click fire   ·   R reload   ·   1-4, 6 weapons   ·   E use   ·   F light   ·   G god mode")
+
+
+## (Witzkrieg Milestone 1; Andrew, 2 Dec: "you need to add a menu option to
+## play this") The RPG experiment, from the title screen: its own scene, its
+## own save (docs/witzkrieg/). This game's save is not touched.
+const WITZKRIEG_SCENE := "res://scenes/witzkrieg_experiment.tscn"
+func play_witzkrieg() -> void:
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	get_tree().change_scene_to_file(WITZKRIEG_SCENE)
 
 
 ## (M12) The graphics page: each line cycles its setting and applies at once.
