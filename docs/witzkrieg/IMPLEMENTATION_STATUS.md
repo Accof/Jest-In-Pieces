@@ -13,14 +13,14 @@ owner has passed its gate.
 | Working tree | Clean. Only git-ignored local files: `.godot/`, `.DS_Store`, two Blender `.blend1` backups |
 | Engine | Godot 4.7.2, Forward+, Jolt physics |
 | Game as it stands | The roguelite: title screen → base → floors (bunkers; every third floor the Drowned Front, a SURVIVAL crossing of a two-sided war) → upgrades → death → base |
-| Recent test results | test_eisenkasper 42/42; test_game, test_objective, test_events, test_locker, test_front, test_war, test_death, test_grenade, test_dismember, test_director pass; test_klapper fails one long-standing check ("meat and bone inside") |
+| Recent test results | test_eisenkasper 42/42; test_game, test_objective, test_events, test_locker, test_war, test_death, test_grenade, test_dismember, test_director pass; test_klapper fails one long-standing check ("meat and bone inside"). (Corrected at Milestone 1: test_front fails 3 checks at this baseline; see below) |
 
 ## Milestones
 
 | Milestone | Scope (RPG proposal §10) | Status |
 |---|---|---|
 | **0 — Proposal and repository assessment** | Commit the documents; assess the code; propose the smallest reversible Milestone 1 | **Complete** (`baa8d5c`, `76cb184`; reviewed and the plan approved 2 Dec 2026) |
-| **1 — RPG exploration experiment** | Isolated entry point, continuous exploration objective, reachable refuge, minimal checkpoint, the roguelite unchanged; (A12) its own lifetime records | **Approved, in progress** on `witzkrieg/m1` |
+| **1 — RPG exploration experiment** | Isolated entry point, continuous exploration objective, reachable refuge, minimal checkpoint, the roguelite unchanged; (A12) its own lifetime records | **Built, at the gate** on `witzkrieg/m1`: awaiting the owner's playtest |
 | 2 — Minimal looting and persistence | A tiny approved item registry, one corpse source, one container source, inventory, storage, save/load | Not started |
 | 3 — One meaningful reward loop | One restoration and one small collection display | Not started |
 | 4 — Authored opening and optional interior | The handcrafted quiet opening, finding the shelter, one optional bunker or ruin | Not started |
@@ -28,7 +28,43 @@ owner has passed its gate.
 
 ## Implemented Witzkrieg features
 
-None. The game is unchanged by Witzkrieg work so far.
+### Milestone 1 — the RPG exploration experiment (built on `witzkrieg/m1`; at the gate)
+
+Everything in `MILESTONE_1_PLAN.md` §1 with decisions A–F and H as recommended and G as the
+owner amended it (A12). Played from `scenes/witzkrieg_experiment.tscn` only (`-- god`, `-- fresh`);
+how it plays is in the root `README.md`, "Witzkrieg experiment".
+
+| Piece | Where | What it does |
+|---|---|---|
+| Inert hooks | `scripts/game/game.gd` | `intensity` (war, threats, director, event_scale, eisen_opening, population) and `region_seed`. Empty / 0 = exactly the roguelite as before |
+| | `scripts/world/front/front_director.gd` | `event_scale`: a per-event multiplier on the catalogue weights. Empty = unchanged |
+| | `scripts/base/base.gd` | `refuge`, `refuge_door`, `refuge_rest`: the door goes back out, the cot rests, the Quartermaster/fortune/armoury lose their [E]. `refuge` false = unchanged |
+| The experiment | `scripts/witzkrieg/witzkrieg_game.gd` | Extends the game script; overrides `start_run`, `_offer_upgrades` (the H.Q. door → the refuge), `go_base` (the refuge), `_on_player_died` (fade, back to the checkpoint, the world kept), `_load`/`_save` (its own file), `_refresh_hud` (the objective line) |
+| Entry | `scenes/witzkrieg_experiment.tscn`, `scripts/witzkrieg/experiment_entry.gd` | Straight in, no title screen |
+| Region | constants in `witzkrieg_game.gd` | The Front, seed `191606`, floor 3's numbers; contested: no war, no threats, director on with `reinforce`, `parapet`, `mg_sector`, `shellfire` at 0 and `smoke` at 0.5, no Eisenkasper opening wave, population x0.5 |
+| Save | `user://witzkrieg_experiment.json` (tests: `_test.json`) | `version: 1`, `witzkrieg: {checkpoint, refuge_found}`, and the base save's keys, so `Records` keeps the RPG's own lifetime records (A12) |
+
+**Evidence at the gate (2 Dec 2026):**
+
+- `test_witzkrieg_m1`: all checks pass (acceptance tests 1–11 of the plan, including the
+  roguelite's save byte-identical across an experiment session and the RPG's kills counted in its
+  own save only).
+- Regressions with the hooks in place: test_objective 0 failed, test_director 0 failed, test_war
+  0 failed; test_game, test_base and test_events run through without errors (they print no
+  pass count); test_eisenkasper 0 failed in two of three runs (one run failed a single timing
+  check, and the untouched baseline does the same: 1 of 2 runs failed a different single check).
+- **test_front fails 3 checks, and the untouched baseline fails the same 3** (re-run on a copy
+  of `7a3964f`/`161855b` without any Witzkrieg change): "crouched he moves at 1.6 m/s against
+  2.6" (limit 1.56), "barrage: 141 shell holes (base 124)" (needs more than 149), "mg: 2 nests".
+  Not caused by Milestone 1; they predate it (the baseline note above, from a 26 Nov run, said
+  test_front passed: that was out of date). Left for the owner to decide on separately.
+- Renders through the player's eyes: `scenes/render_witzkrieg_m1.tscn` → the way in, the H.Q.
+  door, the refuge, the cot.
+
+**Known limits (by design for Milestone 1):** weapons and reserves are as in the roguelite (D);
+the region is the Front's existing layout, not the authored opening (Milestone 4); the refuge is
+the base with its stations as dressing (B); the trophy wall is dressing too: it awards nothing in
+the experiment (no trophies, no tickets), while the chalkboard shows the experiment's own records.
 
 ## Change history
 
@@ -37,3 +73,5 @@ None. The game is unchanged by Witzkrieg work so far.
 | 2 Dec 2026 | `baa8d5c` | Milestone 0, part 1: the three proposals committed under `docs/witzkrieg/`; index, decision log, status; root `CLAUDE.md` created |
 | 2 Dec 2026 | `76cb184` | Milestone 0, part 2: technical assessment and Milestone 1 plan (documentation only) |
 | 2 Dec 2026 | (this commit, on `main`) | Milestone 1 approved (A11–A13): decisions recorded; `main` fast-forwarded to carry the documentation |
+| 2 Dec 2026 | (gameplay commit, `witzkrieg/m1`) | Milestone 1 built: inert hooks, the experiment subclass, its entry scene, `test_witzkrieg_m1`, `render_witzkrieg_m1` |
+| 2 Dec 2026 | (docs commit, `witzkrieg/m1`) | Milestone 1 documented: README section and checks, this status |

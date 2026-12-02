@@ -231,6 +231,19 @@ before the exit opens; the last kill runs the final-kill camera), trench floors 
 exit, the enemy H.Q., is open from the start: get there; kills still pay). `survival_trenches` on the
 game turns the latter off (the legacy scene does). `scenes/test_objective.tscn` checks both.
 
+## Witzkrieg experiment (Milestone 1; at the owner's gate)
+
+A separate, isolated try at the proposed RPG direction (`docs/witzkrieg/`). It is **not** on the title screen and the roguelite is unchanged: `scenes/game.tscn` never uses it.
+
+`godot --path . res://scenes/witzkrieg_experiment.tscn -- [god] [fresh]` (`fresh` forgets the experiment's own save first).
+
+- **One region:** the Drowned Front, always the same place (a fixed seed), under a quieter **contested** profile: the armies are not manning the lines, no MG nests, no artillery, no Eisenkasper opening wave, half the men, and only the director's quiet events (distant figures, aftermath, men in a dugout, a patrol; smoke at half its odds).
+- **Objective:** "Find shelter beyond their lines". No kill count, no timer. The H.Q. door at the far end of the enemy's network opens onto the refuge whether or not anyone is left alive; no upgrades are offered.
+- **The refuge:** the base. [E] Rest on the cot makes it the checkpoint and restores your health; [E] on the steel door ("Back out to the front") puts you back in the region by the H.Q. The Quartermaster, Madame Bonzo and the armoury are dressing (no [E]); the chalkboard shows the experiment's own records; the trophy wall awards nothing here.
+- **Dying:** a short fade to black, then you come round at the checkpoint with full health: the region's way in (the world left exactly as it was: the dead stay dead) or, once you have rested there, the cot. No tickets, no death screen, no run history.
+- **Its own save:** `user://witzkrieg_experiment.json` (tests: `witzkrieg_experiment_test.json`), versioned: the checkpoint, whether the refuge has been found, and its own lifetime records (the chalkboard's stats). The roguelite's `clown_save.json` is never read or written.
+- Code: `scripts/witzkrieg/witzkrieg_game.gd` (extends the game script and overrides only the roguelite decisions), `scripts/witzkrieg/experiment_entry.gd`; default-inert hooks in `game.gd` (`intensity`, `region_seed`), `base.gd` (`refuge`) and `front_director.gd` (`event_scale`): left empty they change nothing.
+
 ## Steel doors
 
 Every steel door in the bunkers (up to four a floor) leads somewhere. A red sign means a set piece; amber means something odd. [E] to go in: the screen fades, the door bolts behind you, and the exit stays shut until the room is done. Rewards are tickets, health and sometimes an upgrade; doing badly just means no prize.
@@ -624,4 +637,6 @@ godot --headless --fixed-fps 60 res://scenes/test_objective.tscn  # the two obje
 godot --headless --fixed-fps 60 res://scenes/test_trench.tscn  # Drowned Trenches: 30 layouts (all connected, nothing touching that should not, 260-290 m of trench, landmarks); collision is the walked surface; in the game: floors 3 and 6 are trenches, 1, 2 and 4 bunkers, the light swaps, mostly soldiers, the exit door on the floor, the player walks the whole route (duckboards, slopes) without sticking; the ambience (footsteps on mud, duckboards and water, shells, the music box, nothing that hurts, the dressing all there); bodies on a duckboard, in water, on a fire step, against an earth wall and a Carnival Curse all settle on the ground, blood pools (sections: layouts ground game bodies ambience; "views render" for /tmp/tr_*.png; "floor render" for the trench floor close up, new mud against the old; "normals render" checks the normal-map orientation on the ground, the floor and walls facing each way (a known slope must lean the shading normal away from uphill); "relief render" lights raised domes and a groove from one side (/tmp/tr_relief.png); "parallax render" checks the floor parallax puts the surface 4.5 cm down exactly as a really lowered floor would look, from 80 to 17 degrees, and films down the longest straight stretch at five pitches; "walls render" shows walls and ground up top; "section render" films representative stretches (a fire bay, sandbags, iron, a bare earth trench, the slumped stretch, duckboards) in /tmp/tr_sec_*.png; "ascii" prints a layout)
 godot --headless --fixed-fps 60 res://scenes/test_nav.tscn -- trench  # the crowd navigation test on the legacy trench floors 3, 6, 9 (-- front: on the Drowned Front)
 godot --path . res://scenes/render_level.tscn                  # saves views of a level to /tmp/lvl_*.png (needs a window)
+godot --headless --fixed-fps 60 res://scenes/test_witzkrieg_m1.tscn  # the Witzkrieg experiment (Milestone 1): the roguelite unchanged (floor 1, the Front's war/threats/director, DEAD screen, base door), its save byte-identical; the region the same twice, the contested profile; the H.Q. door to the refuge with enemies alive, the cot, the door back out; death back to the checkpoint, the world kept; its own versioned save and lifetime records
+godot --path . res://scenes/render_witzkrieg_m1.tscn           # the experiment through the player's eyes: /tmp/wk_m1_*.png (needs a window)
 ```
