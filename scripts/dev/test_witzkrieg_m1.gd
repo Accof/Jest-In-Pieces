@@ -18,6 +18,9 @@ extends Node
 ##   records     a kill counts in the experiment's own records (A12), saved in
 ##               its own versioned file; the roguelite's kills are untouched
 ##   objective   "Find shelter" until the refuge is found, then "Explore"
+##   weather     (2 Dec) the region in Witzkrieg's own overcast, misty, rainy
+##               day; the atmosphere test empty; the Drowned Front's own look,
+##               materials and sound untouched
 ## Prints WITZKRIEG M1: <n> failed.
 
 const WK := preload("res://scripts/witzkrieg/witzkrieg_game.gd")
@@ -84,6 +87,15 @@ func _run() -> void:
 		and (eo == -1 or (eo >= rg.director.eisen_at_start.x and eo <= rg.director.eisen_at_start.y))
 		and rg.director._weight("reinforce") > 0.0,
 		"the director: every weight as it was, its Eisenkasper opening rolled as usual (%d)" % eo)
+	# (the atmosphere pass) the Drowned Front keeps its own look, materials and sound
+	var renv: Environment = rg._world_env.environment
+	var rart := rg.maze.get_node("Art") as FrontArt
+	var ramb := rart.get_node_or_null("Ambience") as TrenchAmbience
+	var rg_rain: Variant = rart.ground_material().get_shader_parameter("rain")
+	_check(renv == rg._front_env and not renv.volumetric_fog_enabled and rg.get_node_or_null("Weather") == null and rg._world.find_child("Weather", true, false) == null,
+		"the Front: its own environment (FrontAtmosphere), no volumetric air, no Witzkrieg weather")
+	_check((rg_rain == null or float(rg_rain) == 0.0) and ramb and ramb.far_db == 0.0 and ramb.far_bus == &"" and ramb.battle == FrontArt.BATTLE_AMBIENCE,
+		"the Front: no rain on its water, its far war as loud and as busy as ever")
 	rg.player.take_damage(99999.0)
 	await _frames(3)
 	_check(rg.state == rg.State.DEAD, "death: the DEAD screen")
@@ -109,6 +121,21 @@ func _run() -> void:
 	_check(wk.front_war == null and wk.threats == null, "contested: no war, no MG nests or artillery")
 	_check(wk.director != null and float(wk.director.event_scale.get("reinforce", 1.0)) == 0.0 and float(wk.director.event_scale.get("shellfire", 1.0)) == 0.0
 		and wk.director._weight("reinforce") == 0.0 and int(wk.director.eisen_opening) == 0, "contested: the loud events at 0, no Eisenkasper opening wave")
+	# (the atmosphere pass, 2 Dec) Witzkrieg's own weather on the region
+	var wenv: Environment = wk._world_env.environment
+	_check(maze.light == FrontVariant.Light.DAY and maze.variant == FrontVariant.Kind.BASE, "the region: a DAY, BASE Front (no night, no barrage dressing)")
+	_check(wenv == wk._wk_env and wenv.volumetric_fog_enabled and wenv.fog_mode == Environment.FOG_MODE_DEPTH and wenv != wk._front_env,
+		"the region: Witzkrieg's own environment (overcast day, volumetric mist, depth haze)")
+	var wx: WitzkriegAtmosphere = wk.weather
+	_check(wx != null and is_instance_valid(wx.rain) and wx.rain.amount == WitzkriegAtmosphere.RAIN_DROPS and wx.collider != null and wx.drips.size() > 0,
+		"the rain: %d drops round the player, splashes where it lands, drips" % (wx.rain.amount if wx and wx.rain else 0))
+	var wart := maze.get_node("Art") as FrontArt
+	_check(wx and wx.wet_materials > 0 and wx.rain_materials >= 2 and float(wart.ground_material().get_shader_parameter("rain")) == 1.0,
+		"wet: %d scanned materials wetter, rain on %d water materials" % [wx.wet_materials if wx else 0, wx.rain_materials if wx else 0])
+	var wamb := wart.get_node("Ambience") as TrenchAmbience
+	_check(wx and wx.bed and wx.bed.stream and wx.water and wamb.far_db < 0.0 and wamb.far_bus == WitzkriegAtmosphere.FAR_BUS and AudioServer.get_bus_index(WitzkriegAtmosphere.FAR_BUS) >= 0,
+		"the sound: rain, and the far war quieter and muffled")
+	_check(wx and wx.hidden_battle > 0 and not wk.player.lamp.visible, "the far battle's fires and smoke hidden (%d); no lamp needed" % (wx.hidden_battle if wx else 0))
 	var men: int = wk.clowns.size()
 	_check(men > 0 and men <= 14, "contested: fewer men (%d)" % men)
 	_check(String(wk._hud.text).contains("Find shelter"), "objective: %s" % String(wk._hud.text).get_slice("     ", 0))
@@ -190,7 +217,22 @@ func _run() -> void:
 	_check(wk2.state == wk2.State.MENU, "the experiment opens on its own menu")
 	var labels := _labels(wk2)
 	_check(labels.any(func(t: String) -> bool: return t.begins_with("Continue")) and "Start over" in labels and "Back to Jest In Pieces" in labels
-		and not ("New Game" in labels) and not labels.any(func(t: String) -> bool: return t.contains("Witzkrieg")), "its menu: %s" % ", ".join(labels))
+		and not ("New Game" in labels) and not labels.any(func(t: String) -> bool: return t.contains("Witzkrieg")) and labels.any(func(t: String) -> bool: return t.begins_with("Atmosphere test")),
+		"its menu: %s" % ", ".join(labels))
+	print("-- the atmosphere test")
+	wk2.enter_atmosphere_test()
+	await _frames(4)
+	_check(wk2.atmosphere_test and wk2.maze is FrontMaze and wk2.clowns.is_empty() and (wk2.director == null or not wk2.director.enabled) and wk2.threats == null,
+		"nobody in it: %d men, no director, no threats" % wk2.clowns.size())
+	_check(wk2.weather != null and wk2._world_env.environment == wk2._wk_env and String(wk2._hud.text).begins_with("ATMOSPHERE TEST"), "the same weather; %s" % String(wk2._hud.text).get_slice("     ", 0))
+	var hq2: Node = wk2._exit.find_child("ExitDoor", true, false)
+	if hq2:
+		hq2.use(wk2.player)
+		await _frames(2)
+	_check(not wk2.in_refuge and wk2.state == wk2.State.PLAYING, "its H.Q. door goes nowhere (no shelter to find)")
+	_key(KEY_ESCAPE)
+	await _frames(2)
+	_check(wk2.state == wk2.State.MENU and not wk2.atmosphere_test, "Esc: back to the menu")
 	_key(KEY_ENTER)
 	await _frames(3)
 	_check(wk2.state == wk2.State.PLAYING and wk2.maze is FrontMaze, "Enter: into the region")

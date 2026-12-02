@@ -57,6 +57,12 @@ var _t_whistle := 90.0
 ## Their own numbers, so nothing the tests count moves.
 var battle := 1.0
 var front := false
+## (Witzkrieg, 2 Dec) The far war's loudness (dB on every far gun, shell and
+## rifle) and the audio bus they play on (a low-pass there muffles them):
+## the RPG's quiet sector hears the war "present but far away". 0 and the
+## default bus: as it always was.
+var far_db := 0.0
+var far_bus := &""
 var _rng_c := RandomNumberGenerator.new()
 var _t_crows := 20.0
 var _t_gust := 8.0
@@ -279,10 +285,12 @@ func _far_sound(name_: String, at: Vector3, dist: float, db: float) -> void:
 	p.stream = SfxSynth.stream(name_)
 	if p.stream == null:
 		return
-	p.volume_db = db
+	p.volume_db = db + far_db
 	p.unit_size = 40.0
 	p.max_distance = 200.0
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	if far_bus != &"":
+		p.bus = far_bus
 	p.pitch_scale = rng.randf_range(0.9, 1.08)
 	add_child(p)
 	p.global_position = at + Vector3(cos(a), 0.1, sin(a)) * 40.0

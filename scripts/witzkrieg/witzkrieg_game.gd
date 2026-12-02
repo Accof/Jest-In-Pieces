@@ -23,8 +23,12 @@ const SAVE := "user://witzkrieg_experiment.json"
 const TEST_SAVE := "user://witzkrieg_experiment_test.json"
 const SAVE_VERSION := 1
 ## The region's layout seed: the same Front every time (a constant, not the
-## run's dice, so nothing else can shift it).
-const REGION_SEED := 191606
+## run's dice, so nothing else can shift it). (2 Dec, the atmosphere pass)
+## 191606 rolled the Front's NIGHT light and BARRAGE lean, which is why the
+## first build looked like a moonlit crossing; 191616 is a DAY, BASE Front
+## (no lanterns, flares or barrage dressing), and the light is Witzkrieg's own
+## anyway (WitzkriegAtmosphere).
+const REGION_SEED := 191616
 ## The region's floor: the Front comes on every third floor; 3 is the
 ## first, so enemy health and numbers are a first crossing's.
 const REGION_FLOOR := 3
@@ -41,11 +45,21 @@ const INTENSITY := {
 const OBJECTIVE_FIND := "Find shelter beyond their lines"
 const OBJECTIVE_EXPLORE := "Explore"
 
+## The atmosphere test (Andrew, 2 Dec: "prove that the environment alone is
+## compelling"): the same trenches in the same weather, nobody in them, no
+## director, no shelter to find; walk round and look.
+const TEST_INTENSITY := {war = false, threats = false, director = false, eisen_opening = 0, population = 0.0}
+
 ## Where you come back to: "region" (the way in) or "refuge" (the cot).
 var checkpoint := "region"
 var refuge_found := false
 var in_refuge := false
 var respawns := 0
+## In the atmosphere test (not the experiment proper).
+var atmosphere_test := false
+## Witzkrieg's own weather on the region's floor (WitzkriegAtmosphere).
+var weather: WitzkriegAtmosphere
+var _wk_env: Environment
 var _respawning := false
 
 
@@ -102,6 +116,7 @@ func start_run() -> void:
 ## way in, or at the H.Q. door when coming back out of the refuge.
 func enter_region(from_refuge := false) -> void:
 	in_refuge = false
+	atmosphere_test = false
 	trench_every = REGION_FLOOR
 	survival_trenches = true
 	intensity = INTENSITY.duplicate(true)
@@ -119,9 +134,51 @@ func enter_region(from_refuge := false) -> void:
 	_refresh_hud()
 
 
+## The atmosphere test: the region's trenches and weather, empty.
+func enter_atmosphere_test() -> void:
+	in_refuge = false
+	trench_every = REGION_FLOOR
+	survival_trenches = true
+	intensity = TEST_INTENSITY.duplicate(true)
+	region_seed = REGION_SEED
+	floor_number = REGION_FLOOR - 1
+	kills = 0
+	_clear_floor()
+	_make_player()
+	events.player = player
+	atmosphere_test = true
+	next_floor()
+	_flash("ATMOSPHERE TEST")
+	_refresh_hud()
+
+
+## Witzkrieg's own look on the region's floor (overcast day, mist, rain), not
+## the Drowned Front's; the refuge keeps the base's.
+func _apply_floor_look(outdoor: bool) -> void:
+	if not (outdoor and maze is FrontMaze) or _world_env == null:
+		super._apply_floor_look(outdoor)
+		return
+	if _wk_env == null:
+		_wk_env = WitzkriegAtmosphere.make_environment()
+	_world_env.environment = _wk_env
+	_world_env.camera_attributes = WitzkriegAtmosphere.make_camera_attributes()
+	WitzkriegAtmosphere.setup_sun(_sun)
+	var art := maze.get_node_or_null("Art") as TrenchArt
+	if art:
+		weather = WitzkriegAtmosphere.new()
+		weather.name = "Weather"
+		_world.add_child(weather)
+		weather.setup(maze as TrenchMaze, art, player)
+	if is_instance_valid(player) and player.lamp:
+		player.lamp.visible = false          # daylight: the oil lamp is there on F
+
+
 ## The H.Q. door (the roguelite offers upgrades here): into the refuge.
 func _offer_upgrades() -> void:
 	if state != State.PLAYING:
+		return
+	if atmosphere_test:
+		_flash("THE ATMOSPHERE TEST - NO SHELTER HERE")
 		return
 	go_base()
 
@@ -181,7 +238,7 @@ func _on_player_died() -> void:
 	_respawning = false
 	if not is_inside_tree():
 		return
-	if checkpoint == "refuge" and refuge_found:
+	if checkpoint == "refuge" and refuge_found and not atmosphere_test:
 		go_base()
 	else:
 		_revive_at_region_start()
@@ -240,7 +297,8 @@ func _show_menu() -> void:
 	in_refuge = false
 	_set_state(State.MENU)
 	var where := "the shelter" if checkpoint == "refuge" and refuge_found else "the way in"
-	main_menu.open([["Continue  (from %s)" % where, start_run], ["Start over", start_over], ["Graphics", _show_graphics],
+	atmosphere_test = false
+	main_menu.open([["Continue  (from %s)" % where, start_run], ["Atmosphere test  (no enemies)", enter_atmosphere_test], ["Start over", start_over], ["Graphics", _show_graphics],
 		["Back to Jest In Pieces", back_to_roguelite], ["Quit", get_tree().quit]],
 		"WITZKRIEG  -  an experiment   ·   %s   ·   %d kills (all time)" % ["shelter found" if refuge_found else "find shelter beyond their lines", Records.stat(save, "kills")],
 		"WASD move   ·   Shift sprint   ·   Mouse aim   ·   Click fire   ·   R reload   ·   E use   ·   F light   ·   G god mode   ·   Esc this menu")
@@ -302,6 +360,9 @@ func _refresh_hud() -> void:
 		return
 	var w: Dictionary = FpsPlayer.WEAPONS[player.weapon]
 	var goal := OBJECTIVE_EXPLORE if refuge_found else OBJECTIVE_FIND
+	if atmosphere_test:
+		_hud.text = "ATMOSPHERE TEST - nobody here     Esc: menu     F: oil lamp"
+		return
 	if in_refuge:
 		_hud.text = "SHELTER     [E] use     Kills (all time): %d%s" % [Records.stat(save, "kills"), "     GOD MODE" if FpsPlayer.god_mode else ""]
 	else:

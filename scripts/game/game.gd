@@ -340,7 +340,7 @@ func next_floor() -> void:
 		c.global_position = maze.cell_center(cell) + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8)) * maze.scale()
 		c.global_position.y = maze.floor_height(c.global_position)
 		c.rotation.y = rng.randf() * TAU
-	if outdoor and floor_number >= 3 and not clowns.any(func(x: Clown) -> bool: return x is Zornhauptmann):
+	if outdoor and floor_number >= 3 and float(intensity.get("population", 1.0)) > 0.0 and not clowns.any(func(x: Clown) -> bool: return x is Zornhauptmann):
 		# a trench has an officer
 		var z := spawn_zornhauptmann()
 		var zc: Vector2i = cells[rng.randi() % cells.size()]

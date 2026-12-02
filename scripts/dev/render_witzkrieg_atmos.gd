@@ -1,0 +1,68 @@
+extends Node
+## Witzkrieg atmosphere gate evidence: the atmosphere test trench through the
+## player's own eyes (HUD, arms, rain, mist), along our trenches and round
+## their corners. Writes /tmp/wk_atmos_*.png (needs a real renderer).
+##   godot --path . res://scenes/render_witzkrieg_atmos.tscn [-- region]
+const WK := preload("res://scripts/witzkrieg/witzkrieg_game.gd")
+var wk: Node
+
+
+func _shot(name_: String, settle := 18) -> void:
+	var t0 := Time.get_ticks_msec()
+	for i in settle:
+		await get_tree().process_frame
+		if i % 10 == 0:
+			print("  frame %d  %d ms" % [i, Time.get_ticks_msec() - t0])
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/wk_atmos_%s.png" % name_)
+	print("shot ", name_, " at ", Time.get_ticks_msec())
+
+
+func _stand(c: Vector2i, toward: Vector2i, pitch := 0.0) -> void:
+	var p: Node3D = wk.player
+	var at: Vector3 = wk.maze.cell_center(c)
+	p.global_position = at + Vector3.UP * 0.1
+	p.velocity = Vector3.ZERO
+	var ahead: Vector3 = wk.maze.cell_center(toward)
+	p.rotation.y = atan2(at.x - ahead.x, at.z - ahead.z)
+	p.camera.rotation.x = pitch
+
+
+func _ready() -> void:
+	Engine.set_meta(&"test_save", true)
+	if FileAccess.file_exists(WK.TEST_SAVE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(WK.TEST_SAVE))
+	FpsPlayer.god_mode = true
+	wk = Node3D.new()
+	wk.set_script(WK)
+	add_child(wk)
+	await get_tree().process_frame
+	if "region" in OS.get_cmdline_user_args():
+		wk.start_run()
+	else:
+		wk.enter_atmosphere_test()
+	await get_tree().create_timer(1.0).timeout
+	var route: Array = wk.maze.route
+	print("route ", route.size(), " clowns ", wk.clowns.size(), " light ", wk.maze.light, " variant ", wk.maze.variant)
+	# 1: the way in, looking along the trench
+	_stand(route[0], route[2])
+	await _shot("1_way_in", 30)
+	# 2..5: further along, each looking on to the next bend
+	var quick := "quick" in OS.get_cmdline_user_args()
+	var picks := [6] if quick else [3, 6, 9, 13]
+	var k := 2
+	for i: int in picks:
+		if i + 2 < route.size():
+			_stand(route[i], route[i + 2])
+			await _shot("%d_along_%d" % [k, i])
+			k += 1
+	# 6: looking down at the floor's water by the way in
+	_stand(route[1], route[2], -0.75)
+	await _shot("6_floor_water")
+	if quick:
+		get_tree().quit()
+		return
+	# 7: looking up out of the trench at the sky
+	_stand(route[2], route[3], 0.55)
+	await _shot("7_sky")
+	get_tree().quit()
