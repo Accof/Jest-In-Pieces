@@ -44,6 +44,35 @@ how it plays is in the root `README.md`, "Witzkrieg experiment".
 | Region | constants in `witzkrieg_game.gd` | The Front, seed `191606`, floor 3's numbers; contested: no war, no threats, director on with `reinforce`, `parapet`, `mg_sector`, `shellfire` at 0 and `smoke` at 0.5, no Eisenkasper opening wave, population x0.5 |
 | Save | `user://witzkrieg_experiment.json` (tests: `_test.json`) | `version: 1`, `witzkrieg: {checkpoint, refuge_found}`, and the base save's keys, so `Records` keeps the RPG's own lifetime records (A12) |
 
+**The environmental art pass (2 Dec 2026, A16; `ART_DIRECTION.md`):** the representative benchmark
+section, about 35 m of our trench from the way in, against the approved reference
+(`reference/witzkrieg_trench_reference.png`). It is in the region and the Atmosphere test, and is at
+the owner's visual review. No expansion until approved.
+
+What was built:
+- **Walls and parapets:** the supplied timber retaining walls (the earth is carved near-vertical
+  behind them) and the supplied sandbag parapets.
+- **Wire:** procedural decorative barbed wire on stakes.
+- **Floor:** rebuilt wet duckboards, murky puddles and mud decals.
+- **Lanterns:** four flickering, shadowed hurricane lanterns.
+- **Scenes:** three composed scenes: a rest, a storage recess and a telephone post.
+- **Beyond:** a far fire under smoke.
+- **Materials:** the reusable wetness shader include, on the terrain, the timber and the supplied
+  models.
+- **Sky:** a layered overcast sky.
+- **Rain:** finer.
+- **Player:** the Tripo revolver in the gloved arms, with the roguelite HUD hidden.
+- **Assets:** the six supplied models were audited, decimated 5–8× (originals kept in
+  `art/witzkrieg/env/source/`), and the small ones' textures capped at 1K.
+- **Hooks (all inert at their defaults):**
+  - `game._configure_maze`;
+  - `TrenchMaze.wall_override` and `art_skip`;
+  - the art builders skip the section's cells;
+  - `wetness` in `mud_terrain` and `pbr_object`.
+
+Before/after measurements, the rendered comparison and the missing assets are in
+`ART_DIRECTION.md`. The git checkpoint before the pass is the tag `witzkrieg-before-art-pass`.
+
 **The atmosphere pass (2 Dec 2026, A15; `ATMOSPHERE.md`):** after the owner's playtest. The first
 build was a moonlit Front: the fixed seed 191606 rolled the Front's NIGHT light. Now:
 - the region uses seed 191616 (a DAY, BASE Front) and Witzkrieg's own weather (`WitzkriegAtmosphere`):
@@ -87,3 +116,4 @@ the experiment (no trophies, no tickets), while the chalkboard shows the experim
 | 2 Dec 2026 | (docs commit, `witzkrieg/m1`) | Milestone 1 documented: README section and checks, this status |
 | 2 Dec 2026 | (`witzkrieg/m1`) | A14: "Witzkrieg (experiment)" on the title screen; the experiment's own menu |
 | 2 Dec 2026 | (`witzkrieg/m1`) | A15: the atmosphere pass: overcast rainy day, mist, rain, wetness, sound; the atmosphere test |
+| 2 Dec 2026 | (`witzkrieg/m1`) | A16: the approved reference stored; the environmental art pass on the benchmark section |

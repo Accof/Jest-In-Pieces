@@ -2,7 +2,7 @@
 
 `witzkrieg_trench_reference.png` is the **primary approved visual reference for Witzkrieg's
 trenches**. Andrew approved it on 2 Dec 2026 as the go-to reference for the trench look and atmosphere
-(decision log A16).
+(decision log A16). How the game works toward it: `../ART_DIRECTION.md`.
 
 It is the benchmark for:
 
