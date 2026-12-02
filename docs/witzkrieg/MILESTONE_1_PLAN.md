@@ -11,7 +11,7 @@ still playable. No new regions at scale.
 
 ## 1. What the player gets
 
-1. They start the experiment from its own scene (`scenes/witzkrieg_experiment.tscn`). It is not on the title screen unless approved (§7, question E).
+1. They start the experiment from its own scene (`scenes/witzkrieg_experiment.tscn`). It is not on the title screen unless approved (§7, question E). *(Changed at the gate, A14: the title screen has "Witzkrieg (experiment)".)*
 2. They arrive at the rear of our trenches on the **Drowned Front, at a fixed seed**, under a **"contested" intensity profile**:
    - the armies are not manning the lines and there are no waves;
    - no MG nests and no artillery barrage;
@@ -106,7 +106,7 @@ Regressions after every hook: test_game, test_objective, test_base, test_events,
 | B | The refuge: the existing base with its roguelite stations as inert dressing; or with them removed | Inert dressing (fewer changes; nothing is lost) |
 | C | Dying: back to the checkpoint with the region **left as it is**; or the region rebuilt fresh | Left as it is (faster; nothing to persist yet) |
 | D | Weapons in the experiment: all weapons and unlimited reserves as now; or the revolver only | As now. Ownership and ammunition belong to Milestones 2 and 4 |
-| E | Entry: a dev scene only; or also a title-screen item "Witzkrieg (experiment)" | Dev scene only until the gate |
+| E | Entry: a dev scene only; or also a title-screen item "Witzkrieg (experiment)" | Dev scene only until the gate. *Owner chose the title-screen item at the gate (A14)* |
 | F | Branch: `witzkrieg/m1` off the current branch | Yes |
 | G | Kills in the experiment: counted nowhere; or into the roguelite's lifetime records | Counted nowhere. **Owner's decision: the RPG keeps its own lifetime records, in its own save (A12)** |
 | H | Where the refuge is reached: the enemy's H.Q. (the existing door, "beyond their lines"); or a new door at our own rear ("away from the front", closer to the opening's story) | The enemy's H.Q. for Milestone 1 (no new geometry); revisit in Milestone 4 |
