@@ -1,6 +1,6 @@
 # Witzkrieg — Milestone 1 plan: the RPG exploration experiment
 
-**Status: proposed. Awaiting owner approval. Nothing here is built.**
+**Status: approved 2 December 2026** (decision log A11–A13). The owner took every recommendation in §7 except G: the RPG keeps **its own lifetime records** in its own save. The work is on the branch `witzkrieg/m1`, cut from `main`.
 
 Roadmap scope (RPG proposal §10): an isolated playable entry point using existing battlefield
 assets; a continuous exploration objective and a reachable refuge; mandatory floor progression
@@ -25,9 +25,10 @@ still playable. No new regions at scale.
    - the map table and the trophy wall stay as they are.
 6. Dying:
    - a short fade, then back at the last checkpoint with full health;
+   - (A12) kills and the rest are counted in the RPG's own lifetime records, shown on the refuge's chalkboard;
    - the checkpoint is the region's entry until the refuge has been rested at, then the refuge;
    - dying in the region does not rebuild it: the dead stay dead and the living stay where they are (question C);
-   - no tickets, no records, no death screen, no run history.
+   - no tickets, no death screen, no run history, nothing written to the roguelite's save.
 7. Quitting and relaunching the scene: the experiment's own save remembers whether the refuge has been found and which checkpoint is current.
 
 ## 2. Out of scope
@@ -70,7 +71,7 @@ The rest check the experiment:
 7. With the player taken to the H.Q. door and [E] used with every enemy alive, they are in the refuge. No upgrade state, no next floor, `floor_number` unchanged.
 8. In the refuge, [E] on the cot sets the checkpoint and restores health; [E] on the door returns them to the region near the H.Q.
 9. Death in the region returns them to the checkpoint with full health within 3 s. The region is not rebuilt (the same `_world` instance; a corpse placed before death is still there).
-10. No tickets, records or history are written to any save; the experiment save holds `{version: 1, checkpoint, refuge_found}` and reloads it.
+10. Nothing is written to the roguelite's save; no tickets or run history anywhere. The experiment save holds `{version: 1, checkpoint, refuge_found}` plus its own lifetime records (A12), and reloads them. A kill in the experiment raises the RPG's kill count and leaves the roguelite's alone.
 11. The objective line shows before the refuge is found and changes after.
 
 Regressions after every hook: test_game, test_objective, test_base, test_events, test_front, test_director, test_war, test_eisenkasper.
@@ -107,5 +108,5 @@ Regressions after every hook: test_game, test_objective, test_base, test_events,
 | D | Weapons in the experiment: all weapons and unlimited reserves as now; or the revolver only | As now. Ownership and ammunition belong to Milestones 2 and 4 |
 | E | Entry: a dev scene only; or also a title-screen item "Witzkrieg (experiment)" | Dev scene only until the gate |
 | F | Branch: `witzkrieg/m1` off the current branch | Yes |
-| G | Kills in the experiment: counted nowhere; or into the roguelite's lifetime records | Counted nowhere |
+| G | Kills in the experiment: counted nowhere; or into the roguelite's lifetime records | Counted nowhere. **Owner's decision: the RPG keeps its own lifetime records, in its own save (A12)** |
 | H | Where the refuge is reached: the enemy's H.Q. (the existing door, "beyond their lines"); or a new door at our own rear ("away from the front", closer to the opening's story) | The enemy's H.Q. for Milestone 1 (no new geometry); revisit in Milestone 4 |

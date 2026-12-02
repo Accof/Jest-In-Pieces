@@ -8,7 +8,7 @@ owner has passed its gate.
 | | |
 |---|---|
 | Repository | `Accof/Jest-In-Pieces` |
-| Branch | `experimental/battle` (and `main` is at the same commit) |
+| Branch | `experimental/battle` (and `main` is at the same commit); from Milestone 1, `witzkrieg/m1` off `main` |
 | Baseline commit | `7a3964f` "Tidy: the editor's import settings for the Eisenkasper, Rattlejack and Maxim textures". Tagged locally `witzkrieg-baseline` |
 | Working tree | Clean. Only git-ignored local files: `.godot/`, `.DS_Store`, two Blender `.blend1` backups |
 | Engine | Godot 4.7.2, Forward+, Jolt physics |
@@ -19,8 +19,8 @@ owner has passed its gate.
 
 | Milestone | Scope (RPG proposal §10) | Status |
 |---|---|---|
-| **0 — Proposal and repository assessment** | Commit the documents; assess the code; propose the smallest reversible Milestone 1 | **Complete; awaiting owner review.** Documents `baa8d5c`; assessment and plan in `TECHNICAL_ASSESSMENT.md`, `MILESTONE_1_PLAN.md` |
-| 1 — RPG exploration experiment | Isolated entry point, continuous exploration objective, reachable refuge, minimal checkpoint, the roguelite unchanged | **Planned** (`MILESTONE_1_PLAN.md`). Blocked on owner approval and decisions A–H |
+| **0 — Proposal and repository assessment** | Commit the documents; assess the code; propose the smallest reversible Milestone 1 | **Complete** (`baa8d5c`, `76cb184`; reviewed and the plan approved 2 Dec 2026) |
+| **1 — RPG exploration experiment** | Isolated entry point, continuous exploration objective, reachable refuge, minimal checkpoint, the roguelite unchanged; (A12) its own lifetime records | **Approved, in progress** on `witzkrieg/m1` |
 | 2 — Minimal looting and persistence | A tiny approved item registry, one corpse source, one container source, inventory, storage, save/load | Not started |
 | 3 — One meaningful reward loop | One restoration and one small collection display | Not started |
 | 4 — Authored opening and optional interior | The handcrafted quiet opening, finding the shelter, one optional bunker or ruin | Not started |
@@ -35,4 +35,5 @@ None. The game is unchanged by Witzkrieg work so far.
 | Date | Commit | Change |
 |---|---|---|
 | 2 Dec 2026 | `baa8d5c` | Milestone 0, part 1: the three proposals committed under `docs/witzkrieg/`; index, decision log, status; root `CLAUDE.md` created |
-| 2 Dec 2026 | (this commit) | Milestone 0, part 2: technical assessment and Milestone 1 plan (documentation only) |
+| 2 Dec 2026 | `76cb184` | Milestone 0, part 2: technical assessment and Milestone 1 plan (documentation only) |
+| 2 Dec 2026 | (this commit, on `main`) | Milestone 1 approved (A11–A13): decisions recorded; `main` fast-forwarded to carry the documentation |

@@ -21,6 +21,9 @@ Sources: **RPG** = `WITZKRIEG_RPG_TRANSITION_PROPOSAL.md`, **OPEN** =
 | A7 | **Item governance is a hard constraint:** design the use first and the item second. Keep an explicit approved item registry. No speculative items, variants, rarity tiers, recipes or placeholder loot. Every item needs the full approval record (RPG §6). | 1 Dec 2026 | RPG §6 (the owner named uncontrolled item proliferation as a past failure) |
 | A8 | **Transition rules:** it is incremental and reversible, and the roguelite is preserved and stays playable. The RPG experiment is isolated behind a separate entry point or mode. No project-wide rename and no speculative architectural rewrite. Documentation is committed separately from gameplay. Each milestone stops at a gate for owner approval. | 1–2 Dec 2026 | RPG §9, §13; Brief |
 | A9 | **For now:** no gameplay implementation; no new environments, items, enemies, NPCs, crafting recipes or quests; no independent lore expansion. | 2 Dec 2026 | Brief |
+| A11 | **Milestone 1 approved** as planned in `MILESTONE_1_PLAN.md`, with the recommendations to decisions A–F and H: (A) the Drowned Front at a fixed seed under a "contested" intensity profile; (B) the refuge is the existing base, its roguelite stations kept as inert dressing; (C) dying returns the player to the checkpoint with the region left as it is; (D) all weapons and unlimited reserves, as now; (E) a dev entry scene only, not on the title screen; (F) the work goes on a new branch, cut from `main` once the documentation is on `main`; (H) the refuge is reached through the enemy's H.Q. door. Andrew: "I'll go with all your stated recommendations. EXCEPT I still want to have stats for rpg lifetime records." | 2 Dec 2026 | Owner |
+| A12 | **(G, amended by the owner)** The RPG keeps **its own lifetime records** (the same stats as the roguelite's chalkboard), stored in the RPG's own save and never mixed with the roguelite's. | 2 Dec 2026 | Owner |
+| A13 | The Witzkrieg documentation goes on `main` before the new branch is cut. It was first committed to `experimental/battle`; `main` was fast-forwarded to include it. | 2 Dec 2026 | Owner |
 | A10 | Documentation is kept in `docs/witzkrieg/`: the three proposals plus this log, the index and the status tracker. The root `CLAUDE.md` points future sessions to it. | 2 Dec 2026 | Brief |
 
 ## Established creative direction (stated as agreed in the supplied documents)
@@ -55,7 +58,7 @@ still proposals.
 | P12 | The curse chronology (Discovery → Eternal performance); 1916 as the excavation year; the excavation as a late-game destination. | LORE §3, §5, §11 |
 | P13 | The milestone roadmap 0–5 and its gates. | RPG §10 |
 | P14 | The technical direction: a data-driven item registry with stable IDs; a versioned save format with explicit state ownership. | RPG §9 |
-| P15 | Milestone 1 plan (see `MILESTONE_1_PLAN.md`). | Milestone 0 |
+| P15 | ~~Milestone 1 plan~~ Approved 2 Dec 2026 (A11, A12). | Milestone 0 |
 
 ## Unresolved (the owner decides)
 
@@ -73,7 +76,6 @@ still proposals.
 | U10 | The curse's deeper origin, the First Face's whereabouts, the jesters, the endings. | LORE §13 |
 | U11 | The wounded soldier's identity and fate. | OPEN §8 |
 | U12 | The exact geography of the opening and the region topology. | OPEN §8, RPG §12 |
-| U13 | Milestone 1 questions A–H (see `MILESTONE_1_PLAN.md` §7): the region and its intensity profile; the refuge's roguelite stations; dying (region kept or rebuilt); weapons; the entry point; the branch; kill records; where the refuge is reached. | Milestone 0 |
 | U14 | Region seeds: fixed constants per region and per bunker entrance (recommended by the assessment, because today's layouts shift with earlier dice). | Milestone 0 assessment §6 |
 | U15 | Rain: none exists. It is new atmosphere work for the opening (Milestone 4). | Milestone 0 assessment §10 |
 | U16 | The wounded soldier needs a friendly NPC presentation and a human-faced soldier model; neither exists. | Milestone 0 assessment §10 |
