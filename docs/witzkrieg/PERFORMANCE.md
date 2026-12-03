@@ -55,4 +55,41 @@ Reading:
 - Rain, the ground mist, the depth haze, the volumetric fog and the mud's wetness layers are
   close to free.
 
+## Second run: 75 %, FSR 1 (3 Dec, 13:01)
+
+Andrew set the render scale back to 75 % with FSR 1. Window 2154x1169, so the 3D image is
+1615x877 (1.4 M pixels).
+
+| Step | Frame (ms) | fps | Saves (ms) |
+|---|---|---|---|
+| baseline | 43.5 | 23 | |
+| all features off | 13.5 | 74 | 30.0 |
+| every material flat | 28.2 | 35 | 15.2 |
+| render scale 0.5 | 28.3 | 35 | 15.2 |
+| timber/duckboard materials flat | 31.0 | 32 | 12.4 |
+| section dressing hidden | 33.0 | 30 | 10.5 |
+| sun shadows off | 36.4 | 27 | 7.0 |
+| other lights' shadows off | 38.7 | 26 | 4.8 |
+| sun soft-shadow size 0 | 39.0 | 26 | 4.5 |
+| timber/duckboards: art-pass materials | 40.1 | 25 | 3.4 |
+| SSR off | 40.9 | 24 | 2.6 |
+| SSIL off | 40.9 | 24 | 2.5 |
+| lantern shadow: the nearest only | 41.2 | 24 | 2.3 |
+| volumetric fog off | 41.6 | 24 | 1.9 |
+| sun soft-shadow size 5 (the trial) | 42.1 | 24 | 1.4 |
+| SSAO off | 42.1 | 24 | 1.4 |
+| depth haze off | 42.3 | 24 | 1.2 |
+| glow off, rain off, mist off, mud wetness off | 42.6–43.2 | 23 | under 1 |
+
+Reading:
+
+- The milestone's materials add **3.4 ms** over the art-pass ones. The timber/duckboard
+  shaders as a whole, old or new, cost **12.4 ms** against a plain material.
+- That is a lot for walls and boards. The suspect is the per-instance post clip: a `discard`
+  in both the art-pass and the milestone shaders. A shader with `discard` cannot use the
+  cheap shared depth-only shader for the depth and shadow passes. Here there are nine
+  shadow passes (the sun, and four lanterns drawn twice each).
+- So the benchmark now also strips one part of the timber shader at a time: the post clip,
+  the clear coat, the wet layers, the wood detail.
+
 Nothing has been changed yet. Every option changes the look, so it waits for Andrew.
