@@ -782,3 +782,43 @@ the fire and smoke at its right, the trees and cross on the skyline, the rain.
 - **Stage H (now): your visual review.** Play "Opening (development)" from the experiment's
   menu (F2: the reference camera; F3: the overlay; F9: the benchmark).
 - **Stage I, after approval:** gameplay and the new-game start.
+
+## 22. Andrew's review, round one (3 Dec 2026)
+
+![The opening against the reference, after the review](reference/opening/review1/opening_vs_reference.jpg)
+
+| Andrew asked | Done |
+|---|---|
+| Remove the rain and drip noise | The opening plays no rain sounds at all (no hiss, no patter on the boards, no drops on the water). The rain and drips are still seen. Wind, rumble and the distant guns stay. |
+| No sandbag towers; continuous like the reference; at most 3 bags high | The parapet is now single bags (`sandbag_burlap`, 0.72 × 0.17 × 0.34 m filled) laid in continuous, staggered courses along every wall top: 2 or 3 high, never more, each bag askew, the courses stepping back, the front course overhanging the boards a little. The near-left wall of bags and the bag walls at the ends are gone: boarding everywhere, bags only on top. |
+| Walls a tad sloped and imperfect | The revetment leans back about 7° (`LEAN`), each bay a little out of true (lean ±2°, a twist and a sag). Leaning posts cover the bends. The props against the walls follow the lean: the hanging canvas lies back with it; the shovel and the lantern hooks reach the face. |
+| The mud behind the walls too flush | Thrown-up spoil behind the parapets: mounds, clods and a berm against the back of the bags; level just behind the face, fading toward the plain. |
+| Barbed wire not obvious enough | A belt behind each parapet: tall crooked pickets (1.35–1.85 m), an open concertina coil and three sagging strands between pickets, all barbed, the wire drawn about 9 mm thick so it reads against the sky. |
+| Colour washed out; make it like the reference | Measured against the reference in regions (sky, walls, floor, ridge) and overall: see the table below. The haze and the grey-green air were lifting the blacks; the opening now has its own grade (`WitzkriegOpening.LOOK`): neutral air, a third of the air density, haze only past 12 m, less ambient, more contrast, less saturation. |
+| Puddles not reflective enough, wrong colour | New puddle shader (`witzkrieg_opening_puddle.gdshader`): opaque (so screen-space reflections take it), a mirror of the sky and posts tinted silt-brown, ragged edge, rain rings. |
+| Mud too smooth | The floor has clods and ruts a few centimetres high and mud slumped against the wall feet (level under the walk, in the puddles and under the props); the scan's relief is deeper and harder in the light. The ground grid is finer (0.15 m). |
+| More defined clouds | The sky shader has two new controls, used only by the opening: crisper cloud edges and more contrast between the masses and the gaps. |
+| Less haze | Haze from 12 m to 110 m at most 60 %, the volumetric air at 0.012 (was 0.03), the ground mist halved. |
+
+**Tone against the reference** (959 × 540, the "Edit", share and pistol corners masked; L is luma):
+
+| | Reference | Before (§21) | Now |
+|---|---|---|---|
+| Overall L mean | 0.279 | 0.391 | 0.29 |
+| Shadows / median / highlights (5th, 50th, 95th %ile) | 0.05 / 0.20 / 0.69 | 0.18 / 0.31 / 0.72 | 0.05 / 0.18 / 0.70 |
+| Overall saturation | 0.13 | 0.12 (grey-green) | 0.15 |
+| Overall colour (r, g, b) | 0.28, 0.28, 0.28 | 0.39, 0.39, 0.37 | 0.29, 0.29, 0.28 |
+| Left wall L | 0.19 | 0.30 | 0.18 |
+| Right wall L | 0.12 | 0.25 | 0.12 |
+| Floor L | 0.14–0.15 | 0.23–0.26 | 0.10–0.13 |
+| Ridge L | 0.20 | 0.35 | 0.21 |
+| Sky L (cloud contrast, std) | 0.56 (0.15) | 0.66 (0.09) | 0.61 (0.12) |
+
+Still different: the sky is a little brighter and less dramatic than the reference's; the crate canvas is
+smoother; the props are real-sized; the near-left is boarding with bags on top, not the
+reference's wall of bags (Andrew's three-bag limit). Seen side-on (not from the reference
+place), one bend of the left wall still shows a narrow strip of earth between two bays.
+
+**Checks:** `test_witzkrieg_m1` 0 failed (headless); it now checks that the opening plays no
+rain or drip sounds. Extra viewpoints are rendered with `render_witzkrieg_opening.tscn -- views`
+(images in `reference/opening/review1/`).
