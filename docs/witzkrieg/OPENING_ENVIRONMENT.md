@@ -822,3 +822,49 @@ place), one bend of the left wall still shows a narrow strip of earth between tw
 **Checks:** `test_witzkrieg_m1` 0 failed (headless); it now checks that the opening plays no
 rain or drip sounds. Extra viewpoints are rendered with `render_witzkrieg_opening.tscn -- views`
 (images in `reference/opening/review1/`).
+
+## 23. Review round two: the lanterns and the puddles (3 Dec 2026)
+
+Andrew: the lanterns were too glowy against the reference, and the puddles did not look or
+reflect like real water. Approved plan (first batch): a flame behind clear glass and a warmer,
+tighter light; real-water puddles and a reflection probe.
+
+![Lantern and puddle against the reference](reference/opening/review2/lantern_and_puddle_vs_reference.jpg)
+
+**The lanterns**
+
+- **Found:** the globe was meant to glow over the glass only, but its mask read the texture
+  linearly (the glass texels fell under the threshold), so the whole lantern glowed faintly and
+  evenly, a pale bulb with a big halo in the air and the frame blazing from its own light.
+- **Now** (`witzkrieg_lantern.gdshader`): a small yellow flame at the wick, seen through the
+  glass (the view ray's closest pass to it, so it is a flame from any side, the guard's wires
+  dark across it); the glass lit amber around it, fading toward its edges; the clear, sooted
+  glass otherwise showing reflections. Never smaller than about a pixel and a half, so the far
+  lanterns are points of warm light. A slight flicker, in the shader and the light together.
+- **The light:** deep orange (1.0, 0.42, 0.14: deep enough to stay warm through the
+  opening's desaturating grade), at the flame, falling off faster (range 3.2 m, attenuation
+  1.6) so it pools on the boards near it; a trace of halo (0.3, was 1.6). The lantern's own
+  mesh is outside its light's mask (layer 3), so its frame no longer blazes. Lantern 1 is
+  dimmer than the others (0.85 against 1.2): it hangs a hand's breadth from its post, which
+  otherwise washed out pale.
+
+**The puddles**
+
+- **Found:** the water was a metallic tan, so it tinted everything it reflected brown and read
+  as brown plastic; it reflected only the blurred sky.
+- **Now** (`witzkrieg_opening_puddle.gdshader`): real water: dielectric, mirror-smooth, murky
+  brown underneath (it shows where the reflection is dark), reflecting most when looked across;
+  ripples almost gone so the reflection stays sharp; small rain rings.
+- **A reflection probe** (`TrenchReflections`) over the stretch with the puddles: the trench
+  captured once from just above the floor and box-projected, so the water, wet boards and mud
+  mirror the posts, walls, lanterns and sky even off screen. The rain is kept out of it (its
+  particles are on layer 2). It gives reflections only: its ambient (captured low, dark) put
+  out the ambient light on everything in its box (the crate canvas went black), so it is off.
+- What the near puddle mirrors is what stands beyond it along the reflected ray: here mostly
+  the far left wall and the parapet's edge, with sky above it.
+
+**Checks:** `test_witzkrieg_m1` 0 failed (headless). The tone stays matched (mean 0.284 against
+the reference's 0.279; 5th/50th/95th 0.03/0.18/0.71 against 0.05/0.20/0.69).
+
+**Still to do (the second batch):** the puddles' edges (a dark wet ring, clods breaking the
+waterline, thin water in the ruts and between slats).
