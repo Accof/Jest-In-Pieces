@@ -6,3 +6,5 @@
 .DS_Store
 # set aside to be deleted by hand (never committed)
 _to_delete/
+# frame-time benchmark reports (F9 in the Witzkrieg experiment)
+.bench/

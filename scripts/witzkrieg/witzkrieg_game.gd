@@ -61,6 +61,8 @@ var atmosphere_test := false
 var weather: WitzkriegAtmosphere
 var _wk_env: Environment
 var _tuning: WitzkriegTuning
+## (3 Dec) F9: the frame-time benchmark (WitzkriegBench).
+var _bench: WitzkriegBench
 ## (the art pass) The benchmark section's cells (WitzkriegDressing) and its dressing.
 var section := {}
 var dressing: WitzkriegDressing
@@ -237,7 +239,7 @@ func _process(delta: float) -> void:
 	if _t_diag > 0.0:
 		return
 	_t_diag = 0.5
-	_hud.text = "ATMOSPHERE TEST     Esc: menu     F: oil lamp     F7: %s materials     F8: tuning          %d fps   %d draws   %.1fk tris" % [
+	_hud.text = "ATMOSPHERE TEST     Esc: menu     F: oil lamp     F7: %s materials     F8: tuning     F9: benchmark          %d fps   %d draws   %.1fk tris" % [
 		"new" if WitzkriegMaterials.enabled else "art pass", Engine.get_frames_per_second(),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0]
@@ -409,6 +411,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if state == State.MENU and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 			start_run()
+			get_viewport().set_input_as_handled()
+			return
+		if _bench and _bench.running:
+			get_viewport().set_input_as_handled()       # hold still until it is done
+			return
+		if state == State.PLAYING and event.keycode == KEY_F9 and _wk_env != null and not in_refuge:
+			if _bench == null:
+				_bench = WitzkriegBench.new()
+				_bench.game = self
+				add_child(_bench)
+			_bench.toggle()
 			get_viewport().set_input_as_handled()
 			return
 		if state == State.PLAYING and event.keycode == KEY_ESCAPE:
