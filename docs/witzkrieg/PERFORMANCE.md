@@ -92,4 +92,53 @@ Reading:
 - So the benchmark now also strips one part of the timber shader at a time: the post clip,
   the clear coat, the wet layers, the wood detail.
 
-Nothing has been changed yet. Every option changes the look, so it waits for Andrew.
+## Third run, and the first fix (3 Dec, 13:10)
+
+The same spot and settings. The baseline read 34.4 ms (29 fps) this time, against 43.5 ms in
+the second run. Runs differ by several ms (the MacBook Air has no fan, and other apps are
+running), so compare steps within one run, not across runs.
+
+| Step | Frame (ms) | Saves (ms) |
+|---|---|---|
+| baseline | 34.4 | |
+| timber shaders: **no post clip (discard)** | 28.8 | **5.6** |
+| sun shadows off | 29.7 | 4.8 |
+| sun soft-shadow size 0 | 31.0 | 3.5 |
+| other lights' shadows off | 31.0 | 3.4 |
+| timber/duckboards: art-pass materials | 32.1 | 2.3 |
+| SSIL off / SSR off | 32.6 / 32.8 | 1.8 / 1.7 |
+| lantern shadow: the nearest only | 32.9 | 1.6 |
+| timber shaders: no wet layers | 32.9 | 1.6 |
+| timber shaders: no clear coat | 33.7 | 0.8 |
+| timber shaders: no wood detail | 33.8 | 0.6 |
+| timber/duckboard materials flat | 24.6 | 9.8 |
+| all off | 10.7 | 23.7 |
+
+The post clip was more than half the timber's cost.
+
+**Fixed, with no change to the look:** a wall panel is now cut at its posts **in the mesh**,
+not discarded in the shader:
+
+- `WitzkriegKit.clipped(model, mesh, lo, hi)` clips the triangles at the two planes and
+  interpolates every vertex attribute. It is done once per window and cached (18 windows in
+  the section, about 57 ms each on the slow server, less on the M2).
+- `WitzkriegDressing._run` lays each copy with its cut mesh, one MultiMesh per cut.
+- The `discard` and its per-instance custom data are gone from `witzkrieg_wet_timber` and
+  `witzkrieg_wet_pbr`.
+
+The walls now use the shared depth-only shader in their depth and shadow passes, and a cut
+panel draws only its own triangles; before, it drew the whole model and threw most away.
+
+Checked:
+
+- Before and after renders of the walls: the same, square on and grazing
+  (`reference/wall_cut_in_mesh_2026-12-03.jpg`). The only differences are the animated sky,
+  the floor's ripples and the weapon's sway.
+- The faster clipper against the first version: identical area, bounds and UVs on every cut.
+- `test_witzkrieg_m1`: 0 failed, run headless. The cloud server now has 7 GB, and the
+  software-rendered run is killed for memory with or without this change.
+
+**Still to decide, as these change the look:**
+
+- the sun's soft-shadow size 0, with blur for soft edges (3.5–4.5 ms);
+- shadows on the nearest lantern only (1.6–2.3 ms).
