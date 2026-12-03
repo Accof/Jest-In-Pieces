@@ -1212,7 +1212,7 @@ func _stake_mat() -> StandardMaterial3D:
 		_stake_m.albedo_texture = WitzkriegMaterials.wood("diff")
 		_stake_m.normal_enabled = true
 		_stake_m.normal_texture = WitzkriegMaterials.wood("nor_gl")
-		_stake_m.albedo_color = Color(0.5, 0.45, 0.4)
+		_stake_m.albedo_color = Color(0.36, 0.32, 0.28)      # weathered dark, as the reference's posts
 		_stake_m.roughness = 0.85
 		_stake_m.uv1_triplanar = true
 		_stake_m.uv1_scale = Vector3(1.5, 1.5, 1.5)
@@ -1390,7 +1390,10 @@ func _real_lights() -> void:
 		var l: Array = L.LANTERNS[i]
 		var z := float(l[1])
 		var centre := L.world(float(l[0]), L.floor_y(z) + float(l[2]), z)
-		_model("hurricane_lantern", Transform3D(Basis(Vector3.UP, 0.4 * i), centre - Vector3(0, 0.17, 0)), "Lights", _lantern_mat())
+		var lm := _model("hurricane_lantern", Transform3D(Basis(Vector3.UP, 0.4 * i), centre - Vector3(0, 0.17, 0)), "Lights", _lantern_mat())
+		if lm:
+			lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF     # its own light sits inside it
+			lm.layers = 4                         # layer 3 only: the lanterns' own lights skip it (the frame would blaze)
 		# its iron hook: from the post or the wall's face to the bail
 		var anchor := _hook_anchor(i, centre)
 		var arm := anchor - (centre + Vector3(0, 0.2, 0))
@@ -1401,18 +1404,23 @@ func _real_lights() -> void:
 		hook.material_override = WitzkriegKit.material("wire")
 		hook.transform = Transform3D(Basis.looking_at(arm.normalized(), Vector3.UP), centre + Vector3(0, 0.2, 0) + arm * 0.5)
 		layers.Lights.add_child(hook)
+		# (Andrew, 3 Dec: too glowy) a deep orange paraffin flame, its light
+		# pooling on the boards within a metre or so and falling away fast;
+		# only a trace of halo in the air
 		var o := OmniLight3D.new()
-		o.light_color = Color(1.0, 0.6, 0.28)
-		o.light_energy = 2.6 if i == 0 else 1.6
-		o.omni_range = 4.2
-		o.omni_attenuation = 1.4
+		o.light_color = Color(1.0, 0.42, 0.14)            # deep enough to stay warm through the grade's desaturation
+		o.light_energy = 0.85 if i == 0 else 1.2        # (lantern 1 hangs a hand from its post: less, or the post blazes)
+		o.omni_range = 3.2
+		o.omni_attenuation = 1.6
+		o.light_cull_mask = 0xFFFFF & ~4
 		o.light_specular = 0.9
-		o.light_volumetric_fog_energy = 1.6           # a warm halo in the damp air
+		o.light_volumetric_fog_energy = 0.3
 		o.shadow_enabled = i == 0
 		o.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
 		o.shadow_bias = 0.06
 		o.shadow_blur = 1.5
-		o.position = centre - Vector3(0, 0.02, 0)
+		o.position = centre - Vector3(0, 0.035, 0)       # at the flame (the model's wick, 0.37 up its 0.36 m)
+		o.set_meta(&"energy", o.light_energy)
 		layers.Lights.add_child(o)
 		lanterns.append(o)
 	counts.lanterns = lanterns.size()
@@ -1451,6 +1459,11 @@ var _shadowed := 0
 func _process(delta: float) -> void:
 	if lanterns.is_empty():
 		return
+	# the flames' slight flicker (the globe's shader flickers with them)
+	var t := Time.get_ticks_msec() * 0.001
+	for i in lanterns.size():
+		var o := lanterns[i]
+		o.light_energy = float(o.get_meta(&"energy")) * (0.93 + 0.05 * sin(t * 11.3 + i * 2.1) + 0.03 * sin(t * 23.7 + i * 1.3))
 	_t_near -= delta
 	if _t_near > 0.0:
 		return
@@ -1538,6 +1551,9 @@ func atmosphere(p: Node3D) -> void:
 	weather.name = "Weather"
 	add_child(weather)
 	weather.setup_authored({drip = drip, creak = creak, water = water}, p)
+	# the rain and drips stay out of the reflection probe's one capture
+	for n in weather.find_children("*", "GPUParticles3D", true, false):
+		(n as VisualInstance3D).layers = 2
 	ambience = OpeningAmbience.new()
 	ambience.name = "Ambience"
 	add_child(ambience)
@@ -1727,3 +1743,32 @@ func _puddles() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = L.world(x, L.floor_y(z) - 0.022, z)
 		layers.Ground.add_child(mi)
+	_probe()
+
+
+## (Andrew, 3 Dec: the puddles should reflect like the reference's) A
+## reflection probe over the stretch with the puddles: the trench captured
+## once, box-projected onto its walls, so the water (and the wet boards and
+## mud) mirror the posts, boards and sky even off screen. The screen-space
+## reflections refine it where they can. The rain is kept out of it (layer 2).
+var probe: ReflectionProbe
+
+
+func _probe() -> void:
+	probe = ReflectionProbe.new()
+	probe.name = "TrenchReflections"
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	probe.box_projection = true
+	probe.interior = false                       # the sky shows in it
+	probe.size = Vector3(5.2, 4.5, 11.0)
+	probe.position = L.world(0.75, L.floor_y(3.8) + 2.0, 3.8)
+	probe.origin_offset = Vector3(0, -1.55, 0)     # captured from just above the floor, where the water is
+	probe.max_distance = 300.0
+	probe.cull_mask = 1 | 4                    # the scene and the lanterns, not the rain (2)
+	probe.intensity = 1.0
+	# reflections only: its ambient (captured near the floor, dark) would put out
+	# the ambient light on everything in its box; this keeps the environment's
+	probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+	probe.blend_distance = 0.6
+	layers.Ground.add_child(probe)
+

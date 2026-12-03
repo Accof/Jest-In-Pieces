@@ -34,7 +34,7 @@ func _ready() -> void:
 	dev.set_reference(true)
 	if "geom" in args:
 		dev.handle_key(KEY_F6)
-	for i in 6:
+	for i in 15:                                   # the reflection probe captures over a few frames
 		await get_tree().process_frame
 	await dev.capture("geom" if "geom" in args else "blockout")
 	if "views" in args:
