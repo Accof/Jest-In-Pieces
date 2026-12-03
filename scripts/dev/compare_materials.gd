@@ -106,6 +106,7 @@ func _ready() -> void:
 				if "resume" in args and FileAccess.file_exists(out):
 					continue
 				wall.material_override = variants[k]
+				(wall.get_meta(&"second") as GeometryInstance3D).material_override = variants[k]
 				for i in 10:
 					await get_tree().process_frame
 				await RenderingServer.frame_post_draw
@@ -148,20 +149,26 @@ func _wall() -> void:
 	var box: AABB = info.aabb
 	var ys := WALL_H / (float(spec.top) - box.position.y)
 	var sz := float(spec.depth)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.use_custom_data = true
-	mm.mesh = info.mesh
-	mm.instance_count = 2
+	# (3 Dec) the first copy cut at the seam in its mesh (WitzkriegKit.clipped),
+	# as the game now does; one MultiMesh per cut, the second sharing the override
+	wall = null
 	for j in 2:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = WitzkriegKit.clipped(MODEL, info.mesh, -0.5, float(spec.seam) if j == 0 else 0.5)
+		mm.instance_count = 1
 		var at := Vector3((j * float(spec.period) - 0.5) * ys, -box.position.y * ys, -float(spec.back) * sz)
-		mm.set_instance_transform(j, Transform3D(Basis().scaled(Vector3(ys, ys, sz)), at))
-		mm.set_instance_color(j, Color(1, 1, 1, 0))
-		mm.set_instance_custom_data(j, Color(-0.5, float(spec.seam) if j == 0 else 0.5, 1.0, 0.0))
-	wall = MultiMeshInstance3D.new()
-	wall.multimesh = mm
-	pivot.add_child(wall)
+		mm.set_instance_transform(0, Transform3D(Basis().scaled(Vector3(ys, ys, sz)), at))
+		mm.set_instance_color(0, Color(1, 1, 1, 0))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		if wall == null:
+			wall = mmi
+			pivot.add_child(wall)
+		else:
+			wall.add_child(mmi)            # follows the first's material (below)
+	wall.set_meta(&"second", wall.get_child(0))
 
 
 func _original() -> Material:

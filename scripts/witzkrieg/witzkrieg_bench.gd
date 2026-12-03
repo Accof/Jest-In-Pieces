@@ -30,7 +30,6 @@ const STEPS := [
 	["other lights' shadows off", ["lightshadow"]],
 	["lantern shadow: the nearest only", ["nearlight"]],
 	["timber/duckboards: art-pass materials", ["artpass"]],
-	["timber shaders: no post clip (discard)", ["v_noclip"]],
 	["timber shaders: no clear coat", ["v_nocc"]],
 	["timber shaders: no wet layers", ["v_nowet"]],
 	["timber shaders: no wood detail", ["v_nodetail"]],
@@ -289,7 +288,6 @@ func _make_flat(everything: bool) -> void:
 ## The milestone's timber shader with one part taken out (its code edited), on
 ## the same materials, to see what each part costs. Never kept.
 const VARIANTS := {
-	v_noclip = [["discard;", ""]],
 	v_nocc = [["CLEARCOAT = cc;", ""], ["CLEARCOAT_ROUGHNESS = ccr;", ""]],
 	v_nowet = [["wet_layers(wpos, normalize(wnrm), max(wpos.y - g0, 0.0), open_sky, cavity, seed, TIME, alb, rough, flat_k, cc, ccr);",
 		"flat_k = 0.0; cc = 0.0; ccr = 0.5;"]],

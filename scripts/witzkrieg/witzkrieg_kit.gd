@@ -61,6 +61,113 @@ static func model(name_: String) -> Dictionary:
 	return info
 
 
+## (3 Dec, the frame-time benchmark) A wall panel cut to the window between two
+## posts, model-space x from lo to hi: the triangles clipped at those planes
+## (every vertex attribute interpolated), once per window and cached. It
+## replaces the shaders' per-instance `discard`, which made the walls run
+## their full shader in every depth and shadow pass (5.6 ms on the M2 at 75 %).
+## Looks the same: the cut is at the same place, in the geometry.
+static var _clips := {}
+
+
+static func clipped(name_: String, mesh: Mesh, lo: float, hi: float) -> Mesh:
+	var key := "%s|%.5f|%.5f" % [name_, lo, hi]
+	if _clips.has(key):
+		return _clips[key]
+	var bb := mesh.get_aabb()
+	var planes: Array = []                      # [at, side]: keep (x - at) * side >= 0
+	if lo > bb.position.x + 1e-5:
+		planes.append([lo, 1.0])
+	if hi < bb.end.x - 1e-5:
+		planes.append([hi, -1.0])
+	if planes.is_empty():
+		_clips[key] = mesh
+		return mesh
+	var out := ArrayMesh.new()
+	for si in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(si)
+		# the mesh's own vertices are kept (indexed); a triangle across a cut
+		# gets its clipped corners appended, every attribute interpolated
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nr: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+		var tg: PackedFloat32Array = arr[Mesh.ARRAY_TANGENT] if arr[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+		var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+		var uv2: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2] if arr[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
+		var cl: PackedColorArray = arr[Mesh.ARRAY_COLOR] if arr[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if idx.is_empty():
+			idx.resize(v.size())
+			for i in v.size():
+				idx[i] = i
+		var oi := PackedInt32Array()
+		for t in idx.size() / 3:
+			var p: Array = [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]]
+			var inside := true
+			var outside := false
+			for pl: Array in planes:
+				var n_in := 0
+				for vi: int in p:
+					if (v[vi].x - float(pl[0])) * float(pl[1]) >= 0.0:
+						n_in += 1
+				inside = inside and n_in == 3
+				outside = outside or n_in == 0
+			if outside:
+				continue
+			if not inside:
+				for pl: Array in planes:
+					var at := float(pl[0])
+					var side := float(pl[1])
+					var res: Array = []
+					var n := p.size()
+					for i in n:
+						var a: int = p[i]
+						var b: int = p[(i + 1) % n]
+						var da := (v[a].x - at) * side
+						var db := (v[b].x - at) * side
+						if da >= 0.0:
+							res.append(a)
+						if (da >= 0.0) != (db >= 0.0):
+							var k := da / (da - db)
+							v.append(v[a].lerp(v[b], k))
+							if not nr.is_empty():
+								nr.append(nr[a].lerp(nr[b], k).normalized())
+							if not tg.is_empty():
+								var t3 := Vector3(tg[a * 4], tg[a * 4 + 1], tg[a * 4 + 2]).lerp(Vector3(tg[b * 4], tg[b * 4 + 1], tg[b * 4 + 2]), k).normalized()
+								tg.append_array(PackedFloat32Array([t3.x, t3.y, t3.z, tg[a * 4 + 3]]))
+							if not uv.is_empty():
+								uv.append(uv[a].lerp(uv[b], k))
+							if not uv2.is_empty():
+								uv2.append(uv2[a].lerp(uv2[b], k))
+							if not cl.is_empty():
+								cl.append(cl[a].lerp(cl[b], k))
+							res.append(v.size() - 1)
+					p = res
+					if p.size() < 3:
+						break
+			for k in range(1, p.size() - 1):          # a fan of triangles
+				oi.append_array(PackedInt32Array([p[0], p[k], p[k + 1]]))
+		if oi.is_empty():
+			continue
+		var na := []
+		na.resize(Mesh.ARRAY_MAX)
+		na[Mesh.ARRAY_VERTEX] = v
+		na[Mesh.ARRAY_INDEX] = oi
+		if not nr.is_empty():
+			na[Mesh.ARRAY_NORMAL] = nr
+		if not tg.is_empty():
+			na[Mesh.ARRAY_TANGENT] = tg
+		if not uv.is_empty():
+			na[Mesh.ARRAY_TEX_UV] = uv
+		if not uv2.is_empty():
+			na[Mesh.ARRAY_TEX_UV2] = uv2
+		if not cl.is_empty():
+			na[Mesh.ARRAY_COLOR] = cl
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, na)
+		out.surface_set_material(out.get_surface_count() - 1, mesh.surface_get_material(si))
+	_clips[key] = out
+	return out
+
+
 static func _wet_material(name_: String, src: BaseMaterial3D) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/witzkrieg_wet_pbr.gdshader")

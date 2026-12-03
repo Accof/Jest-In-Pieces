@@ -5,9 +5,9 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 // trench's palette, with the reusable wetness (shaders/include/wetness.gdshaderinc)
 // and a per-instance weathering colour (MultiMesh instance colour: rgb a tint,
 // a how much of it). One material per model, shared by every instance.
-// Optional per-instance clip (MultiMesh custom data: x..y the model-space x
-// kept, z > 0.5 on): a long model cut cleanly at one of its own posts, so a
-// wall run shows only as many bays of it as fit (WitzkriegDressing._run).
+// (3 Dec) No per-instance clip any more: a wall panel cut at its posts is cut
+// in the mesh (WitzkriegKit.clipped). A `discard` here made every wall run this
+// shader in each depth and shadow pass (5.6 ms on the M2).
 
 #include "res://shaders/include/wetness.gdshaderinc"
 
@@ -33,21 +33,14 @@ uniform float sky_curve = 1.0;          // how the sky opens up the wall: 1 line
 varying vec3 wpos;
 varying vec3 wnrm;
 varying vec4 inst;
-varying vec4 clip;
-varying float mx;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	inst = COLOR;
-	clip = INSTANCE_CUSTOM;
-	mx = VERTEX.x;
 }
 
 void fragment() {
-	if (clip.z > 0.5 && (mx < clip.x || mx > clip.y)) {
-		discard;
-	}
 	vec3 alb = texture(albedo_tex, UV).rgb * tint;
 	float lum = dot(alb, vec3(0.299, 0.587, 0.114));
 	alb = mix(vec3(lum), alb, saturation) * darken;

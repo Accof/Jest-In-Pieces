@@ -61,6 +61,12 @@ func _ready() -> void:
 	_stand(route[0], route[2])
 	await _shot("1_way_in", 30)
 	# 2..5: further along, each looking on to the next bend
+	if "norain" in OS.get_cmdline_user_args():
+		# (for pixel comparisons) no falling rain, whose drops differ every run
+		wk.weather.rain.visible = false
+		wk.weather.splashes.visible = false
+		for d in wk.weather.drips:
+			d.visible = false
 	if "walls" in OS.get_cmdline_user_args():
 		await _walls_close()
 		get_tree().quit()

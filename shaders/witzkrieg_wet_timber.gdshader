@@ -11,9 +11,10 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 //            fine grain, cracks and relief along the grain, faded with distance
 //   water    shaders/include/wet_layers.gdshaderinc: absorbed, film
 //            (clearcoat), pooled, runoff, sheltered, ground
-// Per instance: MultiMesh colour (rgb a tint, a how much), custom data x..y a
-// clip in model x (z > 0.5 on); each instance's wetness pattern is offset by
-// a seed from its position, so repeated models do not wear the same water.
+// Per instance: MultiMesh colour (rgb a tint, a how much); each instance's
+// wetness pattern is offset by a seed from its position, so repeated models do
+// not wear the same water. (3 Dec) Panels are cut at their posts in the mesh
+// (WitzkriegKit.clipped), not by a `discard` here, which cost 5.6 ms on the M2.
 
 #include "res://shaders/include/wood_detail.gdshaderinc"
 #include "res://shaders/include/wet_layers.gdshaderinc"
@@ -50,7 +51,6 @@ varying vec3 vax;
 varying vec3 vay;
 varying vec3 vaz;
 varying vec4 inst;
-varying vec4 clip;
 varying float seed;
 
 void vertex() {
@@ -63,14 +63,10 @@ void vertex() {
 	vay = normalize((MODELVIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	vaz = normalize((MODELVIEW_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
 	inst = COLOR;
-	clip = INSTANCE_CUSTOM;
 	seed = fract(sin(dot(MODEL_MATRIX[3].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 }
 
 void fragment() {
-	if (clip.z > 0.5 && (mpos.x < clip.x || mpos.x > clip.y)) {
-		discard;
-	}
 	float dist = length(CAMERA_POSITION_WORLD - wpos);
 	// --- the detail (shared scan), also the planar base's source ---
 	float dk;

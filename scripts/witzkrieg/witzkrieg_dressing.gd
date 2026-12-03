@@ -306,7 +306,10 @@ func _run(es: Array, t: String) -> void:
 		var at := start + bx * ((j * period - ws) * xs) + off
 		var wmat: Material = WitzkriegMaterials.timber(key) if WitzkriegMaterials.enabled else info.material
 		var wcol := _weather_wet(_weather())
-		_put(key, info.mesh, wmat, Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), wcol, Color(lo, hi, 1.0, 0.0))
+		# (3 Dec) the panel cut to its window in the mesh (WitzkriegKit.clipped),
+		# not discarded in the shader: same look, far cheaper shadows
+		_put("%s@%.4f,%.4f" % [key, lo, hi], WitzkriegKit.clipped(key, info.mesh, lo, hi), wmat,
+			Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), wcol)
 		counts.panels = int(counts.get("panels", 0)) + 1
 	counts.walls = int(counts.get("walls", 0)) + es.size()
 	# collision: the boarding itself, from the wall line to the boards' face
