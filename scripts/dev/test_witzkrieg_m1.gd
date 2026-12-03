@@ -354,8 +354,8 @@ func _run() -> void:
 		and op.layers.Lights.find_children("*", "OmniLight3D", true, false).size() >= 3,
 		"the opening's dressing: the real models in place (%d prop meshes), three lanterns lit, the blockout hidden" % props.size())
 	_check(is_instance_valid(op.weather) and op.weather.rain != null and is_instance_valid(op.ambience) and is_instance_valid(op.mist)
-		and op.weather.bed != null and op.weather.drips.size() > 0,
-		"the opening's air: the rain, drips, rain sounds, ground mist and the far war, without a maze")
+		and op.weather.bed == null and op.weather.wood.is_empty() and op.weather.water == null and op.weather.drips.size() > 0,
+		"the opening's air: the rain, drips, ground mist and the far war, without a maze; no rain or drip sounds")
 	var tools: OpeningDev = wk3._opening_tools
 	tools.set_reference(true)
 	await _frames(1)

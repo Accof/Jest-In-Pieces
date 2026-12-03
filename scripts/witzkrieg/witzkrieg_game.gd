@@ -186,17 +186,10 @@ func enter_opening() -> void:
 	opening.name = "Opening"
 	_world.add_child(opening)
 	opening.build()
-	# (Stage F) the experiment's air, its haze held back further: the reference
-	# is crisp to ~8-10 m, softened to the bend, the ridge pale in the distance
+	# (Stage F; Andrew, 3 Dec) the opening's own grade, measured against the
+	# reference: WitzkriegOpening.grade
 	var env := WitzkriegAtmosphere.make_environment()
-	env.fog_depth_begin = 7.0
-	env.fog_depth_end = 55.0
-	# the reference's sky: heavier cloud, with the bright break low behind the
-	# ruin (the ruin lies ahead, a little right). Overall no darker (A19).
-	var sky_mat := env.sky.sky_material as ShaderMaterial
-	sky_mat.set_shader_parameter("glow_dir", Vector3(0.24, 0.16, -0.96).normalized())
-	sky_mat.set_shader_parameter("glow", 0.2)
-	sky_mat.set_shader_parameter("cloud_dark", Color(0.13, 0.14, 0.15))
+	WitzkriegOpening.grade(env)
 	_world_env.environment = env
 	_world_env.camera_attributes = WitzkriegAtmosphere.make_camera_attributes()
 	WitzkriegAtmosphere.setup_sun(_sun)

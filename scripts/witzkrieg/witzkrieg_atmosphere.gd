@@ -346,8 +346,8 @@ func setup(m: TrenchMaze, a: TrenchArt, p: Node3D) -> void:
 	_sounds()
 
 
-## (A19) The authored opening's weather: the same rain, drips and rain sounds,
-## from the opening's own spots ({drip, creak, water}: Array[Vector3]), with no
+## (A19) The authored opening's weather: the same rain and drips (no rain
+## sounds: Andrew, 3 Dec), from the opening's own spots ({drip, creak, water}: Array[Vector3]), with no
 ## maze or level art. The opening makes its own ground mist and ambience.
 var _spots := {}
 
@@ -358,7 +358,8 @@ func setup_authored(spots: Dictionary, p: Node3D) -> void:
 	_rng.seed = 1916
 	_rain()
 	_drips_make()
-	_sounds()
+	# (Andrew, 3 Dec) no rain or drip sounds in the opening: the patter and
+	# the drops on the water were awful. The rain is seen, not heard here.
 
 
 func _mist() -> void:
@@ -657,6 +658,8 @@ func _place_drips(at: Vector3) -> void:
 
 ## The patter on the nearest timber, and the drops on the nearest water.
 func _place_sounds(at: Vector3) -> void:
+	if bed == null:
+		return                                    # the opening: no rain sounds
 	var spots: Array = (art.creak_spots if art else _spots.get("creak", [])).duplicate()
 	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(at) < b.distance_squared_to(at))
 	for i in wood.size():

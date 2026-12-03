@@ -18,9 +18,10 @@ extends Node3D
 ## Every random choice is seeded per element: the same place every time.
 
 const L := preload("res://scripts/witzkrieg/opening/opening_layout.gd")
-const STEP := 0.2                        ## the ground grid near the trench (m)
+const STEP := 0.15                       ## the ground grid near the trench (m): fine enough for the lumps
 const AREA := Rect2(-14.0, -12.0, 34.0, 38.0)   ## X, Z of that grid
 const WALL_T := 0.3                      ## the boarding's thickness behind its face
+const LEAN := 0.12                       ## (Andrew, 3 Dec) the revetment leans back into the earth (rad, ~7 degrees)
 const CUT_PAD := 0.35                    ## the floor runs this far under the walls (more than STEP, so the
                                          ## grid's slope up to the ground stays hidden behind the boarding)
 
@@ -50,6 +51,10 @@ func build(real := true) -> void:
 	if real:
 		_real_walls(L.LEFT, -1.0)
 		_real_walls(L.RIGHT, 1.0)
+		_sandbags(L.LEFT, -1.0, "L")
+		_sandbags(L.RIGHT, 1.0, "R")
+		_joint_posts(L.LEFT, -1.0)
+		_joint_posts(L.RIGHT, 1.0)
 		_real_ends()
 		_real_duckboards()
 		_real_wire()
@@ -149,7 +154,8 @@ func _out_normal(wall: Array, i: int, side: float) -> Vector2:
 func _ground_h(p: Vector2, outline: PackedVector2Array) -> float:
 	if Geometry2D.is_point_in_polygon(p, outline):
 		# (Stage D) the walkway sits in a shallow hollow, the puddles in deeper ones
-		return L.floor_y(p.y) - 0.06 * _walk_k(p) - 0.05 * _puddle_k(p)
+		var fl := L.floor_y(p.y) - 0.06 * _walk_k(p) - 0.05 * _puddle_k(p)
+		return fl + (_floor_lumps(p) if _real else 0.0)
 	var best := 1e9
 	var h := 2.0
 	for wall: Array in [L.LEFT, L.RIGHT]:
@@ -164,7 +170,59 @@ func _ground_h(p: Vector2, outline: PackedVector2Array) -> float:
 				var za := L.floor_y(a.y) + float(wall[i][3])
 				var zb := L.floor_y(b.y) + float(wall[i + 1][3])
 				h = lerpf(za, zb, t)
-	return h
+	return h + (_spoil(p) if _real else 0.0)
+
+
+# --- (Andrew, 3 Dec) lumpy mud ---------------------------------------------------------------
+var _nz := {}
+
+
+func _noise(key: String, freq: float) -> FastNoiseLite:
+	if not _nz.has(key):
+		var n := FastNoiseLite.new()
+		n.seed = hash("witzkrieg-opening/" + key) & 0x7fffffff
+		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.frequency = freq
+		n.fractal_type = FastNoiseLite.FRACTAL_FBM
+		n.fractal_octaves = 3
+		_nz[key] = n
+	return _nz[key]
+
+
+## The trench floor's clods and ruts: trodden lumps a few centimetres high,
+## mud slumped against the foot of the walls; flat under the walk, in the
+## puddles and under the props (they stand level).
+func _floor_lumps(p: Vector2) -> float:
+	var keep := (1.0 - _walk_k(p)) * (1.0 - _puddle_k(p)) * _prop_clear(p)
+	var lumps := _noise("clods", 2.2).get_noise_2dv(p) * 0.035 + _noise("ruts", 5.5).get_noise_2dv(p) * 0.014
+	var d := 1e9
+	for wall: Array in [L.LEFT, L.RIGHT]:
+		for i in wall.size() - 1:
+			d = minf(d, p.distance_to(Geometry2D.get_closest_point_to_segment(p, _pt(wall, i), _pt(wall, i + 1))))
+	var heap := 0.08 * (1.0 - smoothstep(0.0, 0.5, d)) * (0.7 + 0.6 * _noise("heap", 0.9).get_noise_2dv(p))
+	return (lumps + 0.012) * keep + heap * (1.0 - _walk_k(p))
+
+
+## 0 at a prop's foot, 1 clear of it.
+func _prop_clear(p: Vector2) -> float:
+	var d := 1e9
+	for pr: Array in L.PROPS:
+		d = minf(d, p.distance_to(Vector2(float(pr[1]), float(pr[2]))))
+	return smoothstep(0.5, 0.95, d)
+
+
+## The thrown-up earth behind the parapets: spoil, clods and shell-churned
+## mounds, a berm against the back of the bags; level just behind the face
+## (the bags sit there), fading out toward the plain at the grid's edge.
+func _spoil(p: Vector2) -> float:
+	var d := _dist_out(p)
+	var near := smoothstep(0.55, 1.3, d)
+	var edge := minf(minf(p.x - AREA.position.x, AREA.end.x - p.x), minf(p.y - AREA.position.y, AREA.end.y - p.y))
+	var fade := smoothstep(0.5, 4.0, edge)
+	var mounds := _noise("mounds", 0.45).get_noise_2dv(p) * 0.28
+	var clods := _noise("spoil_clods", 2.6).get_noise_2dv(p) * 0.07
+	var berm := 0.12 * exp(-pow((d - 1.0) / 0.45, 2.0))
+	return ((maxf(mounds, -0.12) + clods + 0.06) * near + berm) * fade
 
 
 ## 0..1: how far inside the walkway's strip (with a 0.1 m margin).
@@ -515,11 +573,11 @@ func _beyond() -> void:
 	var k := 0
 	for z: float in [-6.5, -4.0, -1.5, 0.8, 3.0, 5.5, 8.0]:
 		var x := -2.5 if z < 4.4 else -2.0 + (z - 4.4) * 0.45
-		var stake := _box(layers.Background, "stake", Vector3(0.08, 1.4, 0.08), Vector3.ZERO, _mat("timber"), false)
+		var stake := _box(_bl("Background"), "stake", Vector3(0.08, 1.4, 0.08), Vector3.ZERO, _mat("timber"), false)
 		stake.transform = Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(lean[k % lean.size()])), L.world(x, 1.85 + 0.65, z))
 		k += 1
 	for z: float in [6.0, 8.5, 11.0]:
-		var stake := _box(layers.Background, "stake", Vector3(0.08, 1.2, 0.08), Vector3.ZERO, _mat("timber"), false)
+		var stake := _box(_bl("Background"), "stake", Vector3(0.08, 1.2, 0.08), Vector3.ZERO, _mat("timber"), false)
 		stake.transform = Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(lean[k % lean.size()])), L.world(4.2 + (z - 6.0) * 0.4, 2.05 + 0.55, z))
 		k += 1
 	var c: Array = L.CROSS
@@ -674,6 +732,10 @@ func mud_material() -> ShaderMaterial:
 	mat.set_shader_parameter("churn_gloss", 0.24)
 	mat.set_shader_parameter("wet_ground_y", 0.0)
 	mat.set_shader_parameter("wet_noise", TrenchArt.tex("noise"))
+	# (Andrew, 3 Dec) lumpier: the scan's relief deeper and harder in the light
+	mat.set_shader_parameter("floor_depth", 0.07)
+	mat.set_shader_parameter("floor_normal_strength", 1.7)
+	mat.set_shader_parameter("wall_normal_strength", 1.0)
 	if WitzkriegMaterials.enabled:
 		WitzkriegMaterials.ground(mat)
 	else:
@@ -758,10 +820,9 @@ func _real_walls(wall: Array, side: float) -> void:
 		var tb := float(wall[i + 1][2])
 		var ga := float(wall[i][3])
 		var gb := float(wall[i + 1][3])
-		if ga > ta + 0.2 and gb > tb + 0.2:
-			_bag_wall(wall, i, side)              # the revetment: bags from the floor
-			continue
-		ta = maxf(ta, ga - 0.05)                  # where boarding meets the revetment: boards to the ground
+		# (Andrew, 3 Dec) no walls of bags: boarding everywhere, up to the ground,
+		# the bags only on top (three high at most)
+		ta = maxf(ta, ga - 0.05)
 		tb = maxf(tb, gb - 0.05)
 		var r := _rng_for("%s%d" % ["L" if side < 0.0 else "R", i])
 		var d := b - a
@@ -780,8 +841,8 @@ func _real_walls(wall: Array, side: float) -> void:
 		var pa := L.world(a.x, base, a.y)
 		var pb := L.world(b.x, base, b.y)
 		var along := (pb - pa).normalized()
-		pa -= along * 0.05
-		pb += along * 0.05
+		pa -= along * 0.12                          # overlapping at the bends: leaning, the bays would part there
+		pb += along * 0.12
 		var start := pa if (pb - pa).dot(bx) > 0.0 else pb
 		var run := Vector2(pb.x - pa.x, pb.z - pa.z).length()
 		var ys := h / (float(spec.top) - box.position.y)
@@ -803,77 +864,137 @@ func _real_walls(wall: Array, side: float) -> void:
 		var jn := floori(float(best_q) / posts.size())
 		var w_end: float = float(posts[best_q % posts.size()][1]) + jn * period
 		var xs := run / (w_end - ws)
-		var rb := bas.rotated(bas.x, r.randf_range(-0.015, 0.015))
 		var off := inn * (-float(spec.front) * sz) + Vector3(0, -box.position.y * ys, 0)
 		for j in jn + 1:
 			var lo := ws if j == 0 else -0.5
 			var hi: float = spec.seam if j < jn else w_end - j * period
-			var at := start + bx * ((j * period - ws) * xs) + off
+			var at := start + bx * ((j * period - ws) * xs) + off + Vector3(0, r.randf_range(-0.02, 0.015), 0)
+			# leaning back (top away from the trench), each bay a little out of
+			# true: the lean, a twist along the wall, a sag
+			var rb := bas.rotated(bas.x, -(LEAN + r.randf_range(-0.035, 0.035)))
+			rb = rb.rotated(Vector3.UP, r.randf_range(-0.018, 0.018)).rotated(inn, r.randf_range(-0.012, 0.012))
 			_put("%s@%.4f,%.4f" % [key, lo, hi], WitzkriegKit.clipped(key, info.mesh, lo, hi), mat,
 				Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), _tint(r))
 		counts.panels = int(counts.get("panels", 0)) + jn + 1
-		_parapet(wall, i, side, maxf(ga, ta), maxf(gb, tb), false)
 
 
-## A course of the sandbag model along a segment, from `from` up to the
-## parapet's top, tiled along it, its bottom sunk into the ground so the top
-## lands on the measured height. full: a wall of bags from the floor (the
-## revetment and the ends).
-func _parapet(wall: Array, i: int, side: float, sa: float, sb: float, full: bool) -> void:
-	var info := WitzkriegKit.model("sandbag_course")
+## A post at each bend of a wall, leaning with the boarding: it covers the
+## wedge the leaning bays open between them where the wall turns.
+func _joint_posts(wall: Array, side: float) -> void:
+	var post := WitzkriegKit.stake()
+	for i in range(1, wall.size() - 1):
+		var p := _pt(wall, i)
+		var n := _out_normal(wall, i, side)
+		var fl := L.floor_y(p.y)
+		var h := maxf(float(wall[i][2]), float(wall[i][3]) - 0.05) + 0.12
+		var r := _rng_for("joint%s%d" % ["L" if side < 0.0 else "R", i])
+		var n3 := Vector3(n.x, 0, -n.y)
+		var ax := n3.cross(Vector3.UP).normalized()
+		var b := Basis(ax, -(LEAN + r.randf_range(-0.02, 0.02))) * Basis(Vector3.UP, r.randf_range(-0.2, 0.2))
+		var base := L.world(p.x, fl - 0.1, p.y) - n3 * 0.04
+		var up := b * Vector3.UP
+		_put("joint_post", post, _stake_mat(), Transform3D(b.scaled_local(Vector3(0.2 / 0.045, h + 0.1, 0.17 / 0.045)), base + up * (h + 0.1) * 0.5),
+			Color(0.55, 0.45, 0.36, r.randf_range(0.2, 0.45)), "Structure")
+
+
+## (Andrew, 3 Dec) The parapet: single sandbags laid along the top of the
+## boarding in continuous, staggered courses, like the reference's (never
+## stacks): two or three high (never more), each bag a little askew, the
+## courses stepping back, the top line uneven. Batched in 3 m chunks so the
+## far ones drop to the bag's lower detail.
+const BAG_L := 0.72                        ## a filled bag: length, thickness, depth (m)
+const BAG_T := 0.17
+const BAG_D := 0.34
+const BAG_STEP := 0.66                     ## centre to centre along a course (they squeeze together)
+
+
+func _sandbags(wall: Array, side: float, tag: String) -> void:
+	var info := WitzkriegKit.model("sandbag_burlap")
 	if info.mesh == null:
 		return
-	var r := _rng_for("P%s%d%s" % ["L" if side < 0.0 else "R", i, "f" if full else ""])
+	var box: AABB = info.aabb
+	var r := _rng_for("bags_" + tag)
+	var cum: Array[float] = [0.0]
+	for i in wall.size() - 1:
+		cum.append(cum[i] + _pt(wall, i).distance_to(_pt(wall, i + 1)))
+	var total: float = cum[-1]
+	var sc := Vector3(BAG_L / box.size.x, BAG_T / box.size.y, BAG_D / box.size.z)
+	var lo_n := _noise("bag_courses_" + tag, 0.22)
+	for c in 3:
+		var s := (BAG_STEP * 0.5 if c % 2 == 1 else 0.0) + r.randf_range(0.0, 0.12) - 0.25
+		while s < total + 0.2:
+			var q := _wall_at(wall, side, cum, clampf(s, 0.0, total))
+			var here := s
+			s += BAG_STEP * r.randf_range(0.93, 1.06)
+			# how many courses here: what the parapet's measured height asks for,
+			# two or three, and lower in stretches
+			var want := roundi((float(q.par) - float(q.seat)) / (BAG_T * 0.86))
+			var n := clampi(want, 2, 3)
+			if lo_n.get_noise_1d(here) < -0.3:
+				n = 2
+			if c >= n or (c == n - 1 and c > 0 and r.randf() < 0.05):
+				continue
+			var p: Vector2 = q.p
+			var out: Vector2 = q.n
+			var along: Vector2 = q.d
+			# the front course overhangs the boarding's top a little (as the
+			# reference's do), the ones above it stepping back
+			var back := lean_off(float(q.seat) - float(q.fl) + 0.08) - 0.06 + c * 0.065 + r.randf_range(-0.02, 0.03) + BAG_D * 0.45
+			var at := p + out * back
+			var x3 := Vector3(along.x, 0, -along.y).normalized()
+			var bas := Basis(x3, Vector3.UP, x3.cross(Vector3.UP)).orthonormalized()
+			if r.randf() < 0.5:
+				bas = bas.rotated(Vector3.UP, PI)
+			bas = bas.rotated(Vector3.UP, r.randf_range(-0.1, 0.1))
+			bas = bas.rotated(x3, r.randf_range(-0.07, 0.07)).rotated(x3.cross(Vector3.UP), r.randf_range(-0.06, 0.06))
+			var y := float(q.seat) - 0.05 + c * BAG_T * 0.86 + r.randf_range(-0.012, 0.015)
+			var k := sc * Vector3(r.randf_range(0.9, 1.08), r.randf_range(0.88, 1.1), r.randf_range(0.92, 1.06))
+			var col := _tint(r)
+			if r.randf() < 0.25:
+				col = Color(0.45, 0.38, 0.3, r.randf_range(0.25, 0.5))      # caked with mud
+			_put("bags_%s_%d" % [tag, int(here / 3.0)], info.mesh, info.material,
+				Transform3D(bas.scaled_local(k), L.world(at.x, y, at.y)), col, "Parapets")
+			counts.bags = int(counts.get("bags", 0)) + 1
+
+
+## A wall's line at arc length s: the point, outward normal and direction,
+## the floor there, the seat for the bags (the timber top or the ground,
+## whichever is higher) and the measured parapet top (absolute heights).
+func _wall_at(wall: Array, side: float, cum: Array[float], s: float) -> Dictionary:
+	var i := 0
+	while i < wall.size() - 2 and s > cum[i + 1]:
+		i += 1
 	var a := _pt(wall, i)
 	var b := _pt(wall, i + 1)
-	var na := _out_normal(wall, i, side)
-	var nb := _out_normal(wall, i + 1, side)
-	var pa := float(wall[i][4])
-	var pb := float(wall[i + 1][4])
-	var unit := WitzkriegKit.unit("sandbag_course")
-	var box: AABB = info.aabb
-	var course_h := box.size.y * unit * 0.64          # two courses of bags, ~0.42 m
-	var depth := box.size.z * unit * 0.64
-	var length := a.distance_to(b)
-	var n_along := maxi(1, roundi(length / 1.5))
-	for k in n_along:
-		var t0 := float(k) / n_along
-		var t1 := float(k + 1) / n_along
-		var tm := (t0 + t1) * 0.5
-		var p := a.lerp(b, tm)
-		var n := na.lerp(nb, tm).normalized()
-		var fl := L.floor_y(p.y)
-		var seat := fl + (0.0 if full else lerpf(sa, sb, tm))
-		var top := fl + lerpf(pa, pb, tm)
-		# at least one course shows above the boarding (the reference's thin
-		# course along the right wall), sunk into the ground below it
-		var span := maxf(top - seat, 0.0 if full else 0.16)
-		top = seat + span
-		var layers_n := maxi(1, roundi(span / course_h))
-		var lh := span / layers_n
-		var ysc := clampf(lh / course_h, 0.8, 1.25)
-		var d3 := Vector3(b.x - a.x, 0, -(b.y - a.y)).normalized()
-		var bas := Basis(d3, Vector3.UP, d3.cross(Vector3.UP))
-		var xs := (length / n_along + 0.18) / (box.size.x * unit)
-		for m in layers_n:
-			var y0 := top - (layers_n - m) * course_h * ysc       # the top course lands on `top`
-			var back := depth * 0.5 + (0.0 if full else 0.03) + r.randf_range(-0.03, 0.03) - (0.06 if full else 0.0)
-			var at2 := p + n * back
-			var bb := bas.rotated(Vector3.UP, r.randf_range(-0.035, 0.035) + (PI if r.randf() < 0.5 else 0.0))
-			_put("sandbag_course", info.mesh, info.material, Transform3D(bb.scaled_local(Vector3(xs, ysc * unit * 0.64, unit * 0.64)), L.world(at2.x, y0, at2.y)), _tint(r), "Parapets")
-			counts.courses = int(counts.get("courses", 0)) + 1
+	var t := clampf((s - cum[i]) / maxf(cum[i + 1] - cum[i], 1e-4), 0.0, 1.0)
+	var p := a.lerp(b, t)
+	var d := (b - a).normalized()
+	var n := Vector2(-d.y, d.x) if side < 0.0 else Vector2(d.y, -d.x)
+	var fl := L.floor_y(p.y)
+	var tim := lerpf(float(wall[i][2]), float(wall[i + 1][2]), t)
+	var gr := lerpf(float(wall[i][3]), float(wall[i + 1][3]), t)
+	var par := lerpf(float(wall[i][4]), float(wall[i + 1][4]), t)
+	return {p = p, n = n, d = d, fl = fl, seat = fl + maxf(tim, gr), par = fl + par}
 
 
-## The near left's revetment: a wall of bags from the floor to the parapet.
-func _bag_wall(wall: Array, i: int, side: float) -> void:
-	_parapet(wall, i, side, 0.0, 0.0, true)
+## How far the leaning boarding's face stands back at height h above the floor.
+static func lean_off(h: float) -> float:
+	return tan(LEAN) * maxf(h, 0.0)
 
 
-## The two ends: collapsed, bags piled across from the floor.
+## The two ends: boarded across like the sides, bags on top (Andrew, 3 Dec:
+## no walls of bags). Outward is behind for the near end, ahead for the far.
 func _real_ends() -> void:
-	for pair: Array in [[L.LEFT[0], L.RIGHT[0]], [L.LEFT[-1], L.RIGHT[-1]]]:
-		var w := [[float(pair[0][0]), float(pair[0][1]), 0.0, 0.0, 2.2], [float(pair[1][0]), float(pair[1][1]), 0.0, 0.0, 2.2]]
-		_parapet(w, 0, 1.0, 0.0, 0.0, true)
+	var near := [L.LEFT[0], L.RIGHT[0]]
+	var far := [L.LEFT[-1], L.RIGHT[-1]]
+	for e: Array in [[near, 1.0, "end_near"], [far, -1.0, "end_far"]]:
+		var pair: Array = e[0]
+		var w := []
+		for q: Array in pair:
+			var g := float(q[3])
+			w.append([float(q[0]), float(q[1]), g - 0.05, g, g + 0.42])
+		_real_walls(w, float(e[1]))
+		_sandbags(w, float(e[1]), String(e[2]))
 
 
 ## The duckboards: the approved plank material, a slat every SLAT on two
@@ -925,37 +1046,148 @@ func _real_duckboards() -> void:
 			_put("runner", plank, mat, Transform3D(bas.scaled_local(Vector3(0.06 / 0.62, 0.065 / 0.035, len / 0.12)), L.world(m.x, y, m.y)), _tint(r), "Duckboards")
 
 
-## Wire behind the parapets on low stakes, and the tall crooked pickets of the
-## reference (the blockout's stakes, now in wood).
+## (Andrew, 3 Dec) The wire, as the reference has it: a belt of it just
+## behind each parapet, standing well above the bags against the sky. Tall
+## crooked pickets, an open concertina coil sagging between them and three
+## strands from picket to picket, all thick
+## enough to read at a distance, barbed. Decorative: no collision.
+const WIRE_R := 0.0045                      ## the wire's radius: thicker than life, so it reads on screen
+const WIRE_BACK := 0.95                     ## the belt's line behind the wall face (m)
+
+
 func _real_wire() -> void:
-	var wmat := WitzkriegKit.material("wire")
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var smat := _stake_mat()
-	var r := _rng_for("wire")
-	var runs := [[Vector2(-2.6, -7.5), Vector2(-2.6, 3.6), Vector2(-1.6, 6.0), Vector2(-0.6, 8.8)], [Vector2(4.0, 5.0), Vector2(4.4, 8.0), Vector2(5.6, 10.5)]]
-	for k in runs.size():
-		var pts: Array = runs[k]
+	for run: Array in [[L.LEFT, -1.0, "L", -6.5, 13.0, WIRE_BACK], [L.RIGHT, 1.0, "R", -1.0, 12.0, WIRE_BACK + 0.35]]:
+		var line := _offset_line(run[0], float(run[1]), float(run[5]))
+		var pts: Array[Vector2] = []
+		for q: Vector2 in line:
+			if q.y >= float(run[3]) - 2.0 and q.y <= float(run[4]) + 2.0:
+				pts.append(q)
+		if pts.size() < 2:
+			continue
+		var r := _rng_for("wire_" + String(run[2]))
+		var total := 0.0
 		for i in pts.size() - 1:
-			var a: Vector2 = pts[i]
-			var b: Vector2 = pts[i + 1]
-			var n_pieces := maxi(1, roundi(a.distance_to(b) / 2.8))
-			for j in n_pieces:
-				var p0 := a.lerp(b, float(j) / n_pieces)
-				var p1 := a.lerp(b, float(j + 1) / n_pieces)
-				var g0 := _ground_at(p0)
-				var g1 := _ground_at(p1)
-				var w0 := L.world(p0.x, g0, p0.y)
-				var w1 := L.world(p1.x, g1, p1.y)
-				var along := w1 - w0
-				along.y = 0.0
-				var span := along.length()
-				along = along.normalized()
-				var side := along.cross(Vector3.UP).normalized()
-				var variant: String = ["coil", "coil", "crushed", "strands"][r.randi_range(0, 3)]
-				var bas := Basis(along, Vector3.UP, -side).rotated(along, r.randf_range(-0.06, 0.06))
-				_put("wire_" + variant, WitzkriegKit.wire(variant), wmat, Transform3D(bas.scaled_local(Vector3(span / 3.0, r.randf_range(0.85, 1.1), 1.0)), Vector3(w0.x, minf(w0.y, w1.y) - 0.04, w0.z)), Color(1, 1, 1, 0), "Parapets", false)
-				var sb := Basis(Vector3.UP, r.randf() * TAU) * Basis(Vector3.RIGHT, r.randf_range(-0.1, 0.1))
-				_put("stake", WitzkriegKit.stake(), smat, Transform3D(sb, w0 + Vector3.UP * 0.22), Color(1, 1, 1, 0), "Parapets", false)
+			total += pts[i].distance_to(pts[i + 1])
+		# the pickets
+		var pickets: Array[Vector3] = []          # their tops
+		var picket_s: Array[float] = []
+		var s := r.randf_range(0.2, 0.8)
+		while s < total:
+			var at: Array = _along(pts, s)
+			var p: Vector2 = at[0]
+			if p.y >= float(run[3]) and p.y <= float(run[4]):
+				var g := _ground_at(p)
+				var h := r.randf_range(1.35, 1.85)
+				var tilt := Basis(Vector3.UP, r.randf() * TAU) * Basis(Vector3.RIGHT, r.randf_range(0.04, 0.2))
+				var base := L.world(p.x, g - 0.25, p.y)
+				var kink := r.randf_range(0.45, 0.65)
+				var lower := tilt * Vector3(0, (h + 0.25) * kink, 0)
+				var upper := (tilt * Basis(Vector3.FORWARD, r.randf_range(-0.12, 0.12))) * Vector3(0, (h + 0.25) * (1.0 - kink), 0)
+				for seg: Array in [[base, lower], [base + lower, upper]]:
+					var from: Vector3 = seg[0]
+					var v: Vector3 = seg[1]
+					var y_ax := v.normalized()
+					var x_ax := y_ax.cross(Vector3.FORWARD if absf(y_ax.z) < 0.9 else Vector3.RIGHT).normalized()
+					var w := r.randf_range(0.055, 0.075)
+					_put("picket", WitzkriegKit.stake(), smat, Transform3D(Basis(x_ax, y_ax, x_ax.cross(y_ax)).scaled_local(Vector3(w / 0.045, v.length(), w / 0.045)), from + v * 0.5),
+						Color(0.6, 0.5, 0.4, r.randf_range(0.1, 0.4)), "Parapets")
+				pickets.append(base + lower + upper)
+				picket_s.append(s)
+			s += r.randf_range(2.0, 2.8)
+		# the coil: one, open, along the pickets' line
+		for c in 1:
+			var rad := 0.42
+			var lift := rad
+			var pitch := 0.32
+			var wire := PackedVector3Array()
+			var u := 0.0
+			var per := 14
+			var s0 := maxf(0.0, picket_s[0] - 0.6) if picket_s.size() > 0 else 0.0
+			var s1 := minf(total, picket_s[-1] + 0.6) if picket_s.size() > 0 else total
+			var turns := int((s1 - s0) / pitch)
+			for i in turns * per + 1:
+				var a := TAU * float(i) / per
+				var sl := s0 + (s1 - s0) * float(i) / (turns * per)
+				var at: Array = _along(pts, sl)
+				var p: Vector2 = at[0]
+				var d: Vector2 = at[1]
+				var out := Vector2(-d.y, d.x)
+				var g := _ground_at(p)
+				# sagging between the pickets (the upper coil most), uneven turns
+				var sag := 0.0
+				if picket_s.size() > 1:
+					var near := INF
+					for ps: float in picket_s:
+						near = minf(near, absf(sl - ps))
+					sag = (0.06 if c == 0 else 0.16) * smoothstep(0.0, 1.2, near)
+				var rr := rad * (1.0 + 0.1 * sin(sl * 3.7 + c) + r.randf_range(-0.05, 0.05))
+				var centre := Vector3(p.x, g + lift - sag, p.y)
+				var off2 := out * (sin(a) * rr + (0.0 if c == 0 else 0.06))
+				var y := centre.y + cos(a) * rr * (0.92 if c == 0 else 1.0)
+				y = maxf(y, g + 0.02)
+				var q := Vector2(p.x, p.y) + off2 + d * (sin(a * 0.5) * 0.02)
+				wire.append(L.world(q.x, y, q.y))
+			_wire_strand(st, wire, r)
+		# three strands from picket to picket, sagging; the odd one snapped
+		for k in pickets.size() - 1:
+			for h: float in [0.45, 0.9, 1.3]:
+				if r.randf() < 0.1:
+					continue
+				var a3 := pickets[k]
+				var b3 := pickets[k + 1]
+				var ya := lerpf(_ground_at(Vector2(a3.x, -a3.z)), a3.y, h / 1.6)
+				var yb := lerpf(_ground_at(Vector2(b3.x, -b3.z)), b3.y, h / 1.6)
+				var strand := PackedVector3Array()
+				for i in 13:
+					var t := i / 12.0
+					var pp := a3.lerp(b3, t)
+					strand.append(Vector3(pp.x, lerpf(ya, yb, t) - 0.12 * sin(t * PI) + r.randf_range(-0.01, 0.01), pp.z))
+				_wire_strand(st, strand, r)
+	var mi := MeshInstance3D.new()
+	mi.name = "barbed_wire"
+	mi.mesh = st.commit()
+	mi.material_override = _wire_mat()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	layers.Parapets.add_child(mi)
+	counts.wire_tris = mi.mesh.get_faces().size() / 3
 	_commit()
+
+
+## One strand of wire, barbed: a twisted four-point knot every 13-17 cm.
+func _wire_strand(st: SurfaceTool, pts: PackedVector3Array, r: RandomNumberGenerator) -> void:
+	WitzkriegKit._tube(st, pts, WIRE_R, 4)
+	var acc := 0.0
+	var next := r.randf_range(0.13, 0.17)
+	for i in range(1, pts.size()):
+		var seg := pts[i].distance_to(pts[i - 1])
+		acc += seg
+		if acc < next:
+			continue
+		acc = 0.0
+		next = r.randf_range(0.13, 0.17)
+		var p := pts[i]
+		var t := (pts[i] - pts[i - 1]).normalized()
+		var b := Basis(t, r.randf() * TAU)
+		for k in 2:
+			var d := (b * Vector3(0, cos(k * PI * 0.5 + 0.3), sin(k * PI * 0.5 + 0.3))).normalized() * 0.028
+			WitzkriegKit._tube(st, PackedVector3Array([p - d + t * 0.008, p + d - t * 0.008]), WIRE_R * 0.7, 3)
+
+
+var _wire_m: StandardMaterial3D
+
+
+func _wire_mat() -> StandardMaterial3D:
+	if _wire_m == null:
+		_wire_m = StandardMaterial3D.new()
+		_wire_m.albedo_texture = load("res://art/trench/pbr/rusty_metal_04/rusty_metal_04_diff_2k.png")
+		_wire_m.albedo_color = Color(0.36, 0.3, 0.27)
+		_wire_m.uv1_scale = Vector3(6.0, 1.0, 1.0)
+		_wire_m.metallic = 0.45
+		_wire_m.roughness = 0.62
+	return _wire_m
 
 
 func _ground_at(p: Vector2) -> float:
@@ -1116,10 +1348,13 @@ func _real_props() -> void:
 	var post2 := _box(layers.Props, "lantern_post_wood", Vector3(0.2, float(lp[2]), 0.2), L.world(float(lp[0]), L.floor_y(float(lp[1])) + float(lp[2]) * 0.5, float(lp[1])), _stake_mat(), false)
 	post2.rotation.y = -0.15
 	# the shovel, leaning on the right wall, blade down in the mud, D-grip on the boards
-	_model("shovel", Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(-19.0)) * Basis(Vector3.UP, 0.25), L.world(2.36, L.floor_y(4.35) - 0.04, 4.35)))
+	# (its top against the leaning boarding, which stands further back up there)
+	_model("shovel", Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(-22.0)) * Basis(Vector3.UP, 0.25), L.world(2.4, L.floor_y(4.35) - 0.02, 4.35)))
 	# the torn canvas hung from three nails at the top of the right wall's boarding
 	var hz := 3.1
-	_obj("res://art/witzkrieg/env/canvas_hanging.obj", Transform3D(Basis(Vector3.UP, -PI * 0.5), L.world(2.70, L.floor_y(hz) + 2.24, hz)), _canvas_mat())
+	# lying back against the leaning boarding with it (hung from the top, which stands back)
+	var lean_b := Basis(Vector3(0, 0, 1), -LEAN) * Basis(Vector3.UP, -PI * 0.5)
+	_obj("res://art/witzkrieg/env/canvas_hanging.obj", Transform3D(lean_b, L.world(2.70 + lean_off(2.24), L.floor_y(hz) + 2.24, hz)), _canvas_mat())
 
 
 var _lantern_m: ShaderMaterial
@@ -1191,12 +1426,19 @@ func _hook_anchor(i: int, centre: Vector3) -> Vector3:
 		return L.world(float(lp[0]) + 0.1, centre.y + 0.2, float(lp[1]))
 	var p := Vector2(centre.x, -centre.z)
 	var best := Vector2.ZERO
+	var bn := Vector2.ZERO
 	var bd := 1e9
 	for j in L.LEFT.size() - 1:
-		var q := Geometry2D.get_closest_point_to_segment(p, _pt(L.LEFT, j), _pt(L.LEFT, j + 1))
+		var a := _pt(L.LEFT, j)
+		var b := _pt(L.LEFT, j + 1)
+		var q := Geometry2D.get_closest_point_to_segment(p, a, b)
 		if q.distance_to(p) < bd:
 			bd = q.distance_to(p)
 			best = q
+			var d := (b - a).normalized()
+			bn = Vector2(-d.y, d.x)
+	# the face leans back: at the hook's height it stands that much further out
+	best += bn * lean_off(centre.y + 0.2 - L.floor_y(best.y))
 	return L.world(best.x, centre.y + 0.2, best.y)
 
 
@@ -1227,6 +1469,42 @@ func _process(delta: float) -> void:
 	for i in lanterns.size():
 		if lanterns[i].shadow_enabled != (i == best):
 			lanterns[i].shadow_enabled = i == best
+
+
+# --- (Andrew, 3 Dec) the look, matched to the reference --------------------------------------
+## Measured against the reference (tools in OPENING_ENVIRONMENT.md §22): its
+## shadows go near black and its lows sit far lower than the experiment's
+## haze allows, its greys are neutral (not the experiment's grey-green air),
+## the near trench is clear and the haze only takes the distance, and the
+## cloud is heavy and defined. Only the opening: the experiment's region
+## keeps its own air.
+const LOOK := {
+	haze_begin = 12.0, haze_end = 110.0, haze_max = 0.6, haze_curve = 1.3,
+	air_density = 0.012, ambient = 0.55, contrast = 1.18, saturation = 0.4, exposure = 0.95,
+	air_tint = Color(0.53, 0.545, 0.56), mist_density = 0.035,
+	zenith = Color(0.25, 0.26, 0.28), horizon = Color(0.5, 0.51, 0.52),
+	cloud_light = Color(0.66, 0.67, 0.68), cloud_dark = Color(0.1, 0.105, 0.11),
+	crisp = 0.8, cloud_contrast = 1.35, glow = 0.12,
+}
+
+
+static func grade(env: Environment) -> void:
+	env.fog_depth_begin = LOOK.haze_begin
+	env.fog_depth_end = LOOK.haze_end
+	env.fog_density = LOOK.haze_max
+	env.fog_depth_curve = LOOK.haze_curve
+	env.fog_light_color = LOOK.air_tint
+	env.volumetric_fog_density = LOOK.air_density
+	env.volumetric_fog_albedo = LOOK.air_tint
+	env.ambient_light_energy *= LOOK.ambient
+	env.adjustment_contrast = LOOK.contrast
+	env.adjustment_saturation = LOOK.saturation
+	env.tonemap_exposure = LOOK.exposure
+	var sky_mat := env.sky.sky_material as ShaderMaterial
+	for k: String in ["zenith", "horizon", "cloud_light", "cloud_dark", "crisp", "cloud_contrast", "glow"]:
+		sky_mat.set_shader_parameter(k, LOOK[k])
+	# the bright break low behind the ruin (it lies ahead, a little right)
+	sky_mat.set_shader_parameter("glow_dir", Vector3(0.24, 0.16, -0.96).normalized())
 
 
 # --- Stages F and G: the weather, the sound, the far war ----------------------------------------
@@ -1275,10 +1553,11 @@ func atmosphere(p: Node3D) -> void:
 	fm.set_shader_parameter("noise_tex", TrenchArt.tex("noise"))
 	fm.set_shader_parameter("ground_y", 2.0)
 	fm.set_shader_parameter("nml_z", -1.0e5)
-	fm.set_shader_parameter("tint", WitzkriegAtmosphere.MIST_TINT)
-	fm.set_shader_parameter("bank_tint", WitzkriegAtmosphere.MIST_TINT.lightened(0.12))
+	fm.set_shader_parameter("tint", LOOK.air_tint)
+	fm.set_shader_parameter("bank_tint", (LOOK.air_tint as Color).lightened(0.12))
 	for k: String in WitzkriegAtmosphere.GROUND_MIST:
 		fm.set_shader_parameter(k, WitzkriegAtmosphere.GROUND_MIST[k])
+	fm.set_shader_parameter("density", LOOK.mist_density)
 	mist.material = fm
 	add_child(mist)
 
@@ -1415,13 +1694,12 @@ static func _soft_disc() -> ImageTexture:
 
 
 ## (Stage F) The puddles: still brown water lying in the hollows (PUDDLES),
-## a glossy surface just under the floor, catching the sky and the lanterns.
+## just under the floor, mirroring the sky and the posts through the silt
+## (Andrew, 3 Dec: as reflective, and as brown, as the reference's).
 func _puddles() -> void:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.13, 0.1, 0.07, 0.9)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.04
-	m.metallic_specular = 0.6
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/witzkrieg_opening_puddle.gdshader")
+	m.set_shader_parameter("noise_tex", TrenchArt.tex("noise"))
 	for pd: Array in L.PUDDLES:
 		var x := float(pd[0])
 		var z := float(pd[1])
@@ -1432,12 +1710,15 @@ func _puddles() -> void:
 		var rim: Array[Vector3] = []
 		for k in seg:
 			var a := TAU * k / seg
-			var w := 0.86 + 0.12 * sin(a * 3.0 + r.randf() * 6.0)
+			var w := 1.0 + 0.12 * sin(a * 3.0 + r.randf() * 6.0)
 			rim.append(Vector3(cos(a) * float(pd[2]) * w, 0, -sin(a) * float(pd[3]) * w))
 		for k in seg:
 			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(0, 0))
 			st.add_vertex(Vector3.ZERO)
+			st.set_uv(Vector2(1, 0))
 			st.add_vertex(rim[(k + 1) % seg])
+			st.set_uv(Vector2(1, 0))
 			st.add_vertex(rim[k])
 		var mi := MeshInstance3D.new()
 		mi.name = "puddle"

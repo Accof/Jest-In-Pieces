@@ -2,7 +2,7 @@ extends Node
 ## Dev: the authored opening through its reference camera, for comparison with
 ## the approved reference (A19). Uses OpeningDev's capture (the view, the 50 %
 ## overlay, a side by side) into .bench/opening/, plus a top-down view.
-##   godot --path . --resolution 1920x1080 res://scenes/render_witzkrieg_opening.tscn [-- geom] [-- top] [-- player]
+##   godot --path . --resolution 1920x1080 res://scenes/render_witzkrieg_opening.tscn [-- geom] [-- top] [-- player] [-- views] [-- bags]
 ## Software renders: for the geometry, not for colour or speed.
 const WK := preload("res://scripts/witzkrieg/witzkrieg_game.gd")
 
@@ -21,12 +21,33 @@ func _ready() -> void:
 			(n as CanvasLayer).visible = false
 	var dev: OpeningDev = wk._opening_tools
 	print("OPENING built: %d collision bodies, layers %s" % [wk.opening.collision_bodies, str(wk.opening.layers.keys())])
+	print("OPENING counts: %s" % str(wk.opening.counts))
+	if "bags" in args:
+		for mmi in wk.opening.layers.Parapets.find_children("bags_*", "MultiMeshInstance3D", true, false):
+			var mm := (mmi as MultiMeshInstance3D).multimesh
+			var ys: Array[float] = []
+			for i in mm.instance_count:
+				ys.append(snappedf(mm.get_instance_transform(i).origin.y, 0.01))
+			print("BAGS %s n=%d y=%s first=%s" % [mmi.name, mm.instance_count, str(ys.slice(0, 12)), str(mm.get_instance_transform(0).origin)])
+		get_tree().quit()
+		return
 	dev.set_reference(true)
 	if "geom" in args:
 		dev.handle_key(KEY_F6)
 	for i in 6:
 		await get_tree().process_frame
 	await dev.capture("geom" if "geom" in args else "blockout")
+	if "views" in args:
+		# extra viewpoints (layout X, height above the floor, Z, yaw right, pitch up)
+		var views := [[0.6, 1.65, 2.6, 90.0, 12.0], [0.9, 1.65, 4.2, -75.0, 10.0], [6.5, 3.2, -0.5, -35.0, -14.0], [0.3, 1.65, -3.0, 0.0, 0.0]]
+		for k in views.size():
+			var v: Array = views[k]
+			dev.ref_cam.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(float(v[4])), -deg_to_rad(float(v[3])), 0.0), EULER_ORDER_YXZ),
+				OpeningLayout.world(float(v[0]), OpeningLayout.floor_y(float(v[2])) + float(v[1]), float(v[2])))
+			for i in 4:
+				await get_tree().process_frame
+			await dev.capture("view%d" % k)
+		dev.ref_cam.global_transform = OpeningLayout.camera_transform()
 	if "player" in args:
 		if "geom" in args:
 			dev.handle_key(KEY_F6)
