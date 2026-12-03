@@ -275,7 +275,10 @@ static func make_camera_attributes() -> CameraAttributesPractical:
 ## 0.45 left more than half the sun in the shade, so the parapets and boards
 ## barely shadowed the walls), their blur, and its highlight. Approved look:
 ## 14, 0.45, 4, 0.1. Live on F8.
-static var sun_angular := 14.0
+## (3 Dec, Andrew approved, the frame-time benchmark) The size is now 0: any
+## size above 0 makes Godot search for the penumbra (PCSS), which cost the M2
+## 3.5-4.5 ms. The edges stay soft through the blur (a plain filter).
+static var sun_angular := 0.0
 static var sun_shadow_opacity := 0.45
 static var sun_shadow_blur := 4.0
 static var sun_specular := 0.1

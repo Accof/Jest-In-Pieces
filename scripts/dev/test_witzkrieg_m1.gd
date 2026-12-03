@@ -157,6 +157,20 @@ func _run() -> void:
 	var gwet := wart.ground_material()
 	var soaked := float(gwet.get_shader_parameter("wl_wetness") if WitzkriegMaterials.enabled else gwet.get_shader_parameter("wetness")) == 1.0
 	_check(timber > 20 and soaked, "timber-lined (%d walls) and soaked" % timber)
+	# (3 Dec, the frame-time benchmark) the cheap shadows: no soft-shadow search
+	# on the sun, one lantern shadow (the nearest), no discard on the walls
+	await get_tree().create_timer(0.5).timeout
+	var shadowed := 0
+	for l: OmniLight3D in dr.lights:
+		if l.shadow_enabled:
+			shadowed += 1
+	var clipped := false
+	for n in (dr as Node).get_children():
+		if n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh.use_custom_data:
+			clipped = true
+	_check(wk._sun.light_angular_distance == 0.0 and shadowed == 1 and not clipped and not _wall_shader(wk).is_empty()
+		and not FileAccess.get_file_as_string(_wall_shader(wk)).contains("discard;"),
+		"cheap shadows: sun size %.0f, %d of %d lanterns shadowed, walls cut in the mesh" % [wk._sun.light_angular_distance, shadowed, dr.lights.size()])
 	_check(String(FpsPlayer.WEAPONS[wk.player.weapon].name) == "Revolver" and not wk.player.curse.enabled, "the RPG's player: the revolver in the gloved arms, no Curse")
 	var men: int = wk.clowns.size()
 	_check(men > 0 and men <= 14, "contested: fewer men (%d)" % men)

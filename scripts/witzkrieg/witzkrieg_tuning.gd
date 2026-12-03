@@ -18,7 +18,7 @@ const AMBIENT := {
 	"depth_occlusion_mud": ["Depth occlusion: mud", 0.0, 1.0, "depth_occlusion_mud", 1.0],
 	"depth_curve": ["Depth curve (1 linear)", 0.5, 3.0, "depth_curve", 1.0],
 	"ambient_lift": ["Ambient lift", 0.6, 1.8, "ambient_lift", 1.0],
-	"sun_angular": ["Sun size (degrees; shadow softness)", 0.5, 20.0, "sun_angular", 14.0],
+	"sun_angular": ["Sun size (degrees; above 0 costs 3-4 ms)", 0.0, 20.0, "sun_angular", 0.0],
 	"sun_shadow_opacity": ["Sun shadow darkness", 0.0, 1.0, "sun_shadow_opacity", 0.45],
 	"sun_shadow_blur": ["Sun shadow blur", 0.0, 6.0, "sun_shadow_blur", 4.0],
 	"sun_specular": ["Sun highlight", 0.0, 1.0, "sun_specular", 0.1],

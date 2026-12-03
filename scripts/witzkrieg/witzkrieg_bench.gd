@@ -26,9 +26,8 @@ const STEPS := [
 	["rain and splashes off", ["rain"]],
 	["sun shadows off", ["sunshadow"]],
 	["sun soft-shadow size 5 (the trial)", ["pcss5"]],
-	["sun soft-shadow size 0", ["pcss"]],
+	["sun soft-shadow size 14 (before 3 Dec)", ["pcss"]],
 	["other lights' shadows off", ["lightshadow"]],
-	["lantern shadow: the nearest only", ["nearlight"]],
 	["timber/duckboards: art-pass materials", ["artpass"]],
 	["timber shaders: no clear coat", ["v_nocc"]],
 	["timber shaders: no wet layers", ["v_nowet"]],
@@ -211,7 +210,7 @@ func _apply(off: Array) -> void:
 	env.glow_enabled = _base.glow and not "glow" in off
 	env.fog_enabled = _base.depthfog and not "depthfog" in off
 	sun.shadow_enabled = _base.sunshadow and not "sunshadow" in off
-	sun.light_angular_distance = 0.0 if "pcss" in off else (5.0 if "pcss5" in off else _base.pcss)
+	sun.light_angular_distance = 14.0 if "pcss" in off else (5.0 if "pcss5" in off else _base.pcss)
 	get_viewport().scaling_3d_scale = 0.5 if "scale50" in off else _base.scale
 	var ls := _lights()
 	var near: Light3D = null

@@ -42,6 +42,8 @@ func _ready() -> void:
 				["sunang=", "sun_angular"], ["sunop=", "sun_shadow_opacity"], ["sunblur=", "sun_shadow_blur"], ["sunspec=", "sun_specular"]]:
 			if a.begins_with(k[0]):
 				WitzkriegAtmosphere.set_setting(k[1], float(a.substr(String(k[0]).length())))
+	# (3 Dec) "alllanterns": every lantern shadowed, as before the benchmark's savings
+	WitzkriegDressing.nearest_shadow_only = not "alllanterns" in OS.get_cmdline_user_args()
 	wk = Node3D.new()
 	wk.set_script(WK)
 	add_child(wk)

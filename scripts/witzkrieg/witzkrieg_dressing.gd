@@ -600,8 +600,45 @@ func _lanterns(order: Array) -> void:
 
 
 ## A wick's flicker: slow breathing, quicker flutters, the odd gutter.
+## (3 Dec, Andrew approved) Only the nearest lantern casts shadows: each one's
+## dual-paraboloid shadow redraws the trench twice a frame, and four cost the
+## M2 about 3.4 ms. The rest still light the boards. A lantern must be clearly
+## nearer (NEAR_MARGIN) to take the shadow over, so it does not flick between
+## two; the Shadows: Off graphics setting is respected.
+const NEAR_MARGIN := 1.0
+## Off: every lantern keeps its shadow (the look before, for comparisons).
+static var nearest_shadow_only := true
+var _shadowed := -1
+var _t_near := 0.0
+
+
+func _nearest_shadow() -> void:
+	if lights.is_empty() or GraphicsSettings.shadows == 0 or not nearest_shadow_only:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var at := cam.global_position
+	var best := 0
+	for i in lights.size():
+		if lights[i].global_position.distance_to(at) < lights[best].global_position.distance_to(at):
+			best = i
+	if _shadowed >= 0 and _shadowed < lights.size() and best != _shadowed \
+			and lights[best].global_position.distance_to(at) + NEAR_MARGIN > lights[_shadowed].global_position.distance_to(at):
+		best = _shadowed
+	_shadowed = best
+	for i in lights.size():
+		var want := i == best
+		if lights[i].shadow_enabled != want:
+			lights[i].shadow_enabled = want
+
+
 func _process(delta: float) -> void:
 	_t += delta
+	_t_near -= delta
+	if _t_near <= 0.0:
+		_t_near = 0.2
+		_nearest_shadow()
 	for i in lights.size():
 		var p := _phase[i] + _t
 		var f := 1.0 + 0.06 * sin(p * 2.1) + 0.05 * sin(p * 5.7 + 1.3) + 0.04 * sin(p * 13.1 + 0.7)
