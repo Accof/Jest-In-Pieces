@@ -99,7 +99,11 @@ Used by:
 - A per-instance weathering tint (MultiMesh instance colour).
 - One material per model, shared by every instance.
 
-### Timber material review (Andrew, 2 Dec): `shaders/witzkrieg_wet_timber.gdshader` (proposed)
+### Timber material review (Andrew, 2 Dec): the first revision
+
+**Superseded by the material milestone: see `MATERIALS.md`.** The first revision is kept as
+`shaders/dev/witzkrieg_wet_timber_v1.gdshader` for the comparisons.
+
 
 Andrew found the wet timber glossy, washed out and blurry at close range ("varnished"). The audit:
 

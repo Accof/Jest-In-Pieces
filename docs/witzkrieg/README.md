@@ -31,6 +31,8 @@ point out the conflict and ask; do not quietly change the direction.
 | [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | Milestone tracking and what has actually been built | Living record |
 | [TECHNICAL_ASSESSMENT.md](TECHNICAL_ASSESSMENT.md) | Milestone 0: the existing code assessed against the proposal (reuse, roguelite dependencies, coexistence, regions, persistence, refuge, director, opening, risks) | Milestone 0 output, 2 Dec 2026 |
 | [MILESTONE_1_PLAN.md](MILESTONE_1_PLAN.md) | The proposed smallest reversible RPG experiment, with its tests, rollback and the decisions it needs | **Proposed. Awaiting owner approval** |
+| [ART_DIRECTION.md](ART_DIRECTION.md) | The approved reference, the benchmark section and the art pass | Living record |
+| [MATERIALS.md](MATERIALS.md) | Timber fidelity and environmental wetness: the blur investigation, the detail and layered wetness system, its controls, the comparisons, the 4K assessment | Built, switched off until approved (A17) |
 
 The three supplied documents are kept **verbatim** as delivered (1 December 2026). Change them only
 with the owner's explicit creative approval. Record approvals in the decision log rather than
