@@ -24,19 +24,29 @@ func _ready() -> void:
 	b.measure = 0.01
 	wk.add_child(b)
 	await b.run()
+	var now := _overrides(wk)
+	var kept := {}
+	var was := {}
+	for id: int in before[6]:
+		if now.has(id):
+			kept[id] = now[id]
+			was[id] = before[6][id]
+	before[6] = was
 	var after := [env.volumetric_fog_enabled, env.ssil_enabled, wk._sun.shadow_enabled, wk._sun.light_angular_distance,
-		wk.weather.rain.visible, get_viewport().scaling_3d_scale, _overrides(wk)]
+		wk.weather.rain.visible, get_viewport().scaling_3d_scale, kept]
 	print("BENCH restore ", "ok" if before == after else "FAILED %s -> %s" % [before, after])
 	print("BENCH steps ", b._results.size())
 	get_tree().quit(0 if before == after and b._results.size() == b.STEPS.size() else 1)
 
 
-func _overrides(wk: Node) -> int:
-	var n := [0]
+## Each geometry's material override (the nodes present now: the level spawns
+## more as it runs, drips and ripples, which are not the benchmark's).
+func _overrides(wk: Node) -> Dictionary:
+	var d := {}
 	var f := func(x: Node, self_: Callable) -> void:
-		if x is GeometryInstance3D and (x as GeometryInstance3D).material_override:
-			n[0] += hash((x as GeometryInstance3D).material_override.get_instance_id()) % 1000
+		if x is GeometryInstance3D:
+			d[x.get_instance_id()] = (x as GeometryInstance3D).material_override
 		for c in x.get_children():
 			self_.call(c, self_)
 	f.call(wk._world, f)
-	return n[0]
+	return d

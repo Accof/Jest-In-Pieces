@@ -4,10 +4,9 @@ extends CanvasLayer
 ## one-key frame-time benchmark in the Witzkrieg experiment (F9). It holds the
 ## camera where you stand, turns vsync off, and times the frame with each of
 ## the expensive features switched off on its own, then everything off, then
-## a half render scale. The GPU and CPU render times come from the renderer's
-## own timers (RenderingServer.viewport_get_measured_render_time_*), so they
-## show where the time goes on the real machine, which software renders
-## cannot.
+## a half render scale. The frame is wall-clock time; the renderer's own GPU
+## timer reads 0 on Metal (shown n/a), its CPU timer works. The first run on
+## the M2 (3 Dec) was GPU-bound: the half render scale saved most.
 ##
 ## The report is shown on screen and written to res://.bench/ (the project
 ## folder, when run from the editor) and user://, and printed. Nothing it
@@ -26,8 +25,11 @@ const STEPS := [
 	["depth haze off", ["depthfog"]],
 	["rain and splashes off", ["rain"]],
 	["sun shadows off", ["sunshadow"]],
+	["sun soft-shadow size 5 (the trial)", ["pcss5"]],
 	["sun soft-shadow size 0", ["pcss"]],
 	["other lights' shadows off", ["lightshadow"]],
+	["lantern shadow: the nearest only", ["nearlight"]],
+	["timber/duckboards: art-pass materials", ["artpass"]],
 	["timber/duckboard materials flat", ["milestone"]],
 	["mud wetness layers off", ["mudwet"]],
 	["every material flat", ["flat"]],
@@ -205,11 +207,17 @@ func _apply(off: Array) -> void:
 	env.glow_enabled = _base.glow and not "glow" in off
 	env.fog_enabled = _base.depthfog and not "depthfog" in off
 	sun.shadow_enabled = _base.sunshadow and not "sunshadow" in off
-	sun.light_angular_distance = 0.0 if "pcss" in off else _base.pcss
+	sun.light_angular_distance = 0.0 if "pcss" in off else (5.0 if "pcss5" in off else _base.pcss)
 	get_viewport().scaling_3d_scale = 0.5 if "scale50" in off else _base.scale
 	var ls := _lights()
+	var near: Light3D = null
+	if "nearlight" in off:
+		var cam := get_viewport().get_camera_3d()
+		for l: Light3D in ls:
+			if l.is_visible_in_tree() and (near == null or l.global_position.distance_to(cam.global_position) < near.global_position.distance_to(cam.global_position)):
+				near = l
 	for i in mini(ls.size(), _base.lights.size()):
-		(ls[i] as Light3D).shadow_enabled = _base.lights[i] and not "lightshadow" in off
+		(ls[i] as Light3D).shadow_enabled = _base.lights[i] and not "lightshadow" in off and (near == null or ls[i] == near)
 	if is_instance_valid(w) and w.rain and _base.rain.size() == 2:
 		w.rain.visible = _base.rain[0] and not "rain" in off
 		w.splashes.visible = _base.rain[1] and not "rain" in off
@@ -225,6 +233,28 @@ func _apply(off: Array) -> void:
 	_restore_flat()
 	if "flat" in off or "milestone" in off:
 		_make_flat("flat" in off)
+	elif "artpass" in off:
+		_make_artpass()
+
+
+## The materials the section had before the milestone (what F7 shows), on the
+## same instances, so the two can be timed at the same spot.
+func _make_artpass() -> void:
+	var swap := {}
+	for model: String in ["timber_wall", "timber_wall_intact"]:
+		var m: Variant = WitzkriegMaterials._mats.get("timber:" + model)
+		if m and WitzkriegKit.model(model).material:
+			swap[m] = WitzkriegKit.model(model).material
+	var duck: Variant = WitzkriegMaterials._mats.get("duck")
+	if duck and is_instance_valid(game.dressing):
+		WitzkriegMaterials.enabled = false
+		swap[duck] = game.dressing._plank_mat()
+		WitzkriegMaterials.enabled = true
+		game.dressing._mm.erase("_plank_mat")
+	_walk(game._world, func(n: Node) -> void:
+		if n is GeometryInstance3D and swap.has((n as GeometryInstance3D).material_override):
+			_overrides[n] = (n as GeometryInstance3D).material_override
+			(n as GeometryInstance3D).material_override = swap[(n as GeometryInstance3D).material_override])
 
 
 func _make_flat(everything: bool) -> void:
@@ -276,13 +306,13 @@ func _format() -> String:
 	if is_instance_valid(p):
 		lines.append("camera at %s, %s" % [str((p as Node3D).global_position.snapped(Vector3.ONE * 0.1)),
 			"atmosphere test" if game.get("atmosphere_test") else "the experiment"])
-	lines.append("medians over %.0f s each, vsync off; 'saves' is the GPU time against the baseline" % measure)
+	lines.append("medians over %.0f s each, vsync off; 'saves' is the frame time against the baseline (ms)" % measure)
 	lines.append("")
-	lines.append("%-34s %7s %6s %8s %8s %8s %7s %8s" % ["step", "frame", "fps", "GPU ms", "saves", "CPU ms", "process", "draws"])
-	var g0: float = _results[0].gpu if not _results.is_empty() else 0.0
+	lines.append("%-38s %7s %6s %7s %8s %8s %7s" % ["step", "frame", "fps", "saves", "GPU ms", "CPU ms", "draws"])
+	var f0: float = _results[0].frame if not _results.is_empty() else 0.0
 	for r: Dictionary in _results:
-		lines.append("%-34s %7.1f %6.0f %8.1f %8s %8.1f %7.1f %8d" % [r.name, r.frame, 1000.0 / maxf(r.frame, 0.01), r.gpu,
-			"" if r == _results[0] else "%+.1f" % (g0 - r.gpu), r.cpu, r.script, r.draws])
+		lines.append("%-38s %7.1f %6.0f %7s %8s %8.1f %7d" % [r.name, r.frame, 1000.0 / maxf(r.frame, 0.01),
+			"" if r == _results[0] else "%+.1f" % (f0 - r.frame), "n/a" if r.gpu <= 0.0 else "%.1f" % r.gpu, r.cpu, r.draws])
 	return "\n".join(lines)
 
 
