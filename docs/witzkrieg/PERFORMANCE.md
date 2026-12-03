@@ -160,3 +160,32 @@ sun and every lantern shadowed):
 
 `test_witzkrieg_m1` now checks both changes and the walls' missing `discard` (0 failed). The
 benchmark's steps now time the old 14° sun and the 5° trial against the new default.
+
+## Fourth run: after all three savings (3 Dec, 14:58)
+
+| Step | Frame (ms) | fps | Saves (ms) |
+|---|---|---|---|
+| baseline | 28.2 | 35 | |
+| SSIL off | 26.3 | 38 | 1.9 |
+| SSR off | 26.4 | 38 | 1.7 |
+| art-pass materials | 26.2 | 38 | 1.9 |
+| wet layers off | 27.0 | 37 | 1.2 |
+| sun shadows off | 27.2 | 37 | 1.0 |
+| volumetric fog off | 27.4 | 36 | 0.7 |
+| glow off / SSAO off / clear coat off | 27.4–27.5 | 36 | 0.7–0.8 |
+| sun size 5 (the trial) / 14 (before) | 31.2 / 31.8 | 32 / 31 | −3.0 / −3.6 (the cost saved) |
+| every material flat | 25.0 | 40 | 3.2 |
+| render scale 0.5 | 20.8 | 48 | 7.4 |
+| all off | 16.2 | 62 | 12.0 |
+
+- **35 fps, against 23 fps at the same settings in the second run** (28.2 ms against 43.5 ms).
+- The later steps read slower than the baseline (for example "mud wetness off" −6.1 ms,
+  "wood detail off" −1.1 ms). Turning a cheap feature off cannot cost time, so this is the
+  fanless Air warming up over the two-minute run, not the features. Treat late steps with care.
+- What is left is spread thin: no single feature costs more than about 2 ms.
+
+**Volumetric fog on F8** (Andrew asked to try it off in game): a "Volumetric fog and ground
+mist" switch in the F8 panel (`WitzkriegAtmosphere.volumetric`). It turns off the volumetric
+air and the ground mist's FogVolume, which needs it; the depth haze stays. It survives the F7
+rebuild, Reset turns it back on, and "Copy values" includes it. On is the approved look. It is
+worth about 0.7–1.9 ms.
