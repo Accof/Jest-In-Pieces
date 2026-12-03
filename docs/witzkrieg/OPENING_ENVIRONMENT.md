@@ -681,3 +681,104 @@ All have 3 × 2K textures and one material. They will be imported in Stages D an
 - **Stage E:** the dressing, with the supplied models.
 
 The blockout's numbers stay the reference; real assets fit to them, not the other way round.
+
+## 21. Stages D–G: as built (3 Dec 2026)
+
+![The opening against the reference](reference/opening/stages_dg/opening_vs_reference.jpg)
+
+*Left: the reference. Right: the opening from the reference camera. The player's own view, with
+the revolver, is in `reference/opening/stages_dg/player_view_vs_reference.jpg`.*
+
+### 21.1 Stage D: the structure
+
+Built from the approved real assets to the blockout's measured profiles (§20.4). The blockout
+stays in the scene, hidden (F5 shows it), and its collision volumes are the ones the player
+walks on.
+
+- **Revetment:** `timber_wall_intact`, its boards' face on the measured wall line, cut at the
+  posts in the mesh (`WitzkriegKit.clipped`). Where the ground stands above the boarding, the
+  wall becomes sandbags instead.
+- **Parapets:** `sandbag_course` (0.64 scale, about 0.42 m a course), stacked so the top lands
+  on the measured parapet height. Bag walls close both ends.
+- **Duckboards:** planks laid along the measured walk, seeded jitter, a few slats missing,
+  mud on them.
+- **Wire:** coils and pickets behind both parapets.
+- **Ground:** the mud terrain with a slight hollow under the walk and the three puddle hollows.
+  All materials wet.
+
+### 21.2 Stage E: the dressing (real sizes, A19)
+
+| Reference | Built from |
+|---|---|
+| The crate stack | 3 × your `supply_crate` (1.0 × 0.4 × 0.42 m), slightly out of true |
+| The canvas over it | a cloth simulation settled over the crates (`source/cloth_sim.py`), folds added (`source/drape_folds.py`); static, no cloth physics |
+| The mug | grey enamel mug on the top crate |
+| The barrels, small box, small crate | `barrel`, `supply_crate` (turned), `ammo_crate` |
+| The shovel | your `old_shovel` at 1.1 m, leaning on the right wall |
+| The torn canvas on the right | a hanging sheet on three nails (`canvas_hanging.obj`) |
+| The three lanterns | your `vintage_lantern` at 0.36 m on iron hooks; a glowing-globe shader (`witzkrieg_lantern.gdshader`) |
+| The ruin | your `ruined_stone_church`, about 32 m long, decimated to 9k triangles |
+
+The supplied models are decimated (`source/decimate_glb.py`); the originals are kept in
+`art/witzkrieg/env/source/`, which Godot ignores.
+
+### 21.3 Stage F: materials, light and air
+
+- **Puddles:** still brown water in the three hollows, glossy, catching the sky.
+- **Lanterns:** warm (1.0, 0.6, 0.28), with a halo in the damp air. Only the nearest casts
+  shadows (unchanged from the performance work).
+- **Darkness low in the trench (A19, "don't overdo it"):** the floor sees a little less sky
+  (0.78 of the open ground's). No global darkening.
+- **Haze:** held back to 7–55 m, so the near trench stays crisp and the ridge goes pale.
+- **Sky:** the experiment's own sky with heavier cloud and its bright break low behind the
+  ruin. Not darker overall.
+- **Rain:** the experiment's rain, drips and rain sounds now run without a maze
+  (`WitzkriegAtmosphere.setup_authored`): drips from the walls' top edges, rain on the nearest
+  boards and on the puddles.
+- **Ground mist:** the experiment's mist shader, settled in the trench.
+- **Sound:** `OpeningAmbience`. Wind, a low rumble and the war somewhere else: distant guns
+  (with the odd dim flash on the horizon), machine guns and rifles, on the far bus. Seeded,
+  quiet, and no shells land anywhere near.
+
+### 21.4 Stage G: the background
+
+- The fire beside the ruin, with its smoke column carried off to the right and a warm glow.
+- Shattered trees on the rise, near black against the haze.
+- The cross and the signpost stay simple shapes (seen as silhouettes only).
+- No airship (A19).
+
+### 21.5 Against the reference (Stage H: for your review)
+
+**Matches:** the layout and all landmarks (§20.4, unchanged), the lantern rhythm down the left
+wall, the puddle left of the walk, the shovel and hanging canvas on the right, the ruin with
+the fire and smoke at its right, the trees and cross on the skyline, the rain.
+
+**Differences that remain:**
+
+- **Overall mood:** the reference is moodier, with a darker, more dramatic sky and stronger
+  contrast. Ours is paler and softer. This was held back on purpose (A19: "we've gone dark
+  enough"). It can go further on your word: darker cloud, less haze, or both.
+- **The drape** reads as a draped sheet with folds; the reference's is more crumpled and
+  bunched.
+- **The fire** is smaller and dimmer than the reference's bright blaze.
+- **The barbed wire** along the left parapet is thinner and less prominent than the
+  reference's tall coils.
+- **The duckboards** are evenly made; the reference's are broken, sunk and water-logged
+  between the slats.
+- **The props' scale** is real (A19), so the shovel and crates read smaller than the
+  reference's.
+
+### 21.6 Checks
+
+- **`test_witzkrieg_m1`:** 0 failed (headless). It now also checks:
+  - the real models are in place, three lanterns are lit, and the blockout is hidden;
+  - the rain, drips, rain sounds, ground mist and far war run without a maze.
+- **Performance:** not yet measured on the Mac. The opening adds 3 omni lights (one
+  shadowed), two particle effects in the background, the rain and a fog volume. Press F9 in
+  the opening to run the benchmark.
+
+### 21.7 Next
+
+- **Stage H (now): your visual review.** Play "Opening (development)" from the experiment's
+  menu (F2: the reference camera; F3: the overlay; F9: the benchmark).
+- **Stage I, after approval:** gameplay and the new-game start.

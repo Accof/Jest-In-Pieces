@@ -23,7 +23,7 @@ owner has passed its gate.
 | **1 — RPG exploration experiment** | Isolated entry point, continuous exploration objective, reachable refuge, minimal checkpoint, the roguelite unchanged; (A12) its own lifetime records | **Built, at the gate** on `witzkrieg/m1`: awaiting the owner's playtest |
 | 2 — Minimal looting and persistence | A tiny approved item registry, one corpse source, one container source, inventory, storage, save/load | Not started |
 | 3 — One meaningful reward loop | One restoration and one small collection display | Not started |
-| 4 — Authored opening and optional interior | The handcrafted quiet opening, finding the shelter, one optional bunker or ruin | Proposal approved (A19). **Stages B–C built** (3 Dec 2026): the reference camera, the comparison tools and the architectural blockout (`OPENING_ENVIRONMENT.md` §20), reached from the experiment's menu, "Opening (development)". The experiment's camera is now 60° (A19). **Awaiting approval of the blockout** before Stage D |
+| 4 — Authored opening and optional interior | The handcrafted quiet opening, finding the shelter, one optional bunker or ruin | Proposal approved (A19). **Stages B–G built** (3 Dec 2026): the reference camera, the comparison tools and the blockout (§20, approved A20), then the real structure, the dressing with the supplied models, the lighting, rain, mist and far-war sound, and the background (`OPENING_ENVIRONMENT.md` §21). Reached from the experiment's menu, "Opening (development)". The experiment's camera is now 60° (A19). **Stage H: awaiting your visual review** before Stage I (gameplay, the new-game start) |
 | 5 — Evaluate direction | Adopt, keep both, revise or revert | Not started |
 
 ## Implemented Witzkrieg features
