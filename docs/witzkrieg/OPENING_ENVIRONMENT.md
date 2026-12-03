@@ -3,7 +3,7 @@
 Milestone 4's first part: the location where the player wakes, built as a faithful reconstruction of
 the approved reference (`reference/witzkrieg_trench_reference.png`, A16).
 
-**Status: proposal, awaiting Andrew's approval (3 Dec 2026). Nothing has been built yet.** Once the
+**Status: proposal approved 3 Dec 2026 (A19), with the decisions in §19 answered. Stages B and C in progress; the blockout stops for approval.** Once the
 proposal is approved, the architectural blockout (Stage C) gets its own visual approval before any
 dressing.
 
