@@ -115,6 +115,13 @@ var _rifle_reload_total := 0.0
 ## Aiming down the sights (right mouse; the rifle): 0 hip .. 1 aimed.
 var ads := 0.0
 const ADS_FOV := 58.0
+## (3 Dec 2026, Witzkrieg A19) The camera's vertical field of view when not
+## aiming. 80 is the roguelite's (112 degrees across at 16:9); the Witzkrieg
+## experiment sets its own (WitzkriegGame.fov, the reference's ~60) and puts
+## this back when it closes. The view model keeps its size on screen whatever
+## it is (_fov_rig). Aiming narrows it in the same proportion as before.
+static var base_fov := 80.0
+const VIEW_FOV := 80.0                    ## the field of view the hands and guns were authored for
 ## Inside an event room (gunshots are not heard in the level).
 var in_event := false
 ## The final-kill camera has the view: no moving, looking or shooting, and the
@@ -131,6 +138,7 @@ var hud_layer: CanvasLayer
 var mount: Node = null
 var _prompt: Label
 var view: ViewModel
+var _fov_rig: Node3D                  ## (Witzkrieg A19) between the camera and the view model: see apply_fov
 ## Key that asks for a reset in the test room (R is reload).
 var reset_key := KEY_BACKSPACE
 var _reload_left := -1.0        # pistol: seconds until the new magazine is in
@@ -206,7 +214,7 @@ func _ready() -> void:
 	_capsule_shape = cs
 	camera = Camera3D.new()
 	camera.position.y = 1.65
-	camera.fov = 80.0
+	camera.fov = base_fov
 	camera.near = 0.02
 	add_child(camera)
 	camera.make_current()
@@ -222,7 +230,11 @@ func _ready() -> void:
 	lamp.position = Vector3(-0.22, 1.12, -0.18)     # on the left of the chest, out of the gun's way
 	add_child(lamp)
 	view = ViewModel.new()
-	camera.add_child(view)
+	_fov_rig = Node3D.new()
+	_fov_rig.name = "ViewFov"
+	camera.add_child(_fov_rig)
+	_fov_rig.add_child(view)
+	apply_fov()
 	var hud := CanvasLayer.new()
 	add_child(hud)
 	hud_layer = hud
@@ -460,6 +472,17 @@ func _headroom() -> bool:
 
 
 ## Where his eye is, and his chest, allowing for a crouch (for whoever aims at him).
+## The field of view now (base_fov), and the view model scaled across the
+## view (not along it) so the hands and gun cover the same part of the screen
+## as at VIEW_FOV.
+func apply_fov() -> void:
+	if camera and not cinematic:
+		camera.fov = base_fov
+	if _fov_rig:
+		var k := tan(deg_to_rad(base_fov) * 0.5) / tan(deg_to_rad(VIEW_FOV) * 0.5)
+		_fov_rig.scale = Vector3(k, k, 1.0)
+
+
 func eye_height() -> float:
 	return lerpf(STAND_EYE, CROUCH_EYE, crouch)
 
@@ -649,7 +672,7 @@ func _tick_ads(delta: float) -> void:
 	ads = move_toward(ads, 1.0 if want else 0.0, delta * 5.0)
 	view.ads = ads
 	if not cinematic:
-		camera.fov = lerpf(80.0, ADS_FOV, smoothstep(0.0, 1.0, ads))
+		camera.fov = lerpf(base_fov, ADS_FOV * base_fov / VIEW_FOV, smoothstep(0.0, 1.0, ads))
 ## The tests hold the aim without a mouse: -1 off, 0 not aiming, 1 aiming.
 var aim_override := -1.0
 

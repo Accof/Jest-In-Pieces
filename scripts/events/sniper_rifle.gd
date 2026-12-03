@@ -115,11 +115,11 @@ func released() -> void:
 	zoom = 0.0
 	_overlay.visible = false
 	if player:
-		player.camera.fov = 80.0
+		player.camera.fov = FpsPlayer.base_fov
 
 
 func look(rel: Vector2) -> void:
-	var k := player.camera.fov / 80.0 if player else 1.0     # finer through the glass
+	var k := player.camera.fov / FpsPlayer.base_fov if player else 1.0     # finer through the glass
 	yaw = clampf(yaw - rel.x * k, -traverse, traverse)
 	pitch = clampf(pitch - rel.y * k, elevation.x, elevation.y)
 

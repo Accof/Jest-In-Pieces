@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/render_witzkrieg_opening.gd" id="1"]
+
+[node name="RenderWitzkriegOpening" type="Node"]
+script = ExtResource("1")

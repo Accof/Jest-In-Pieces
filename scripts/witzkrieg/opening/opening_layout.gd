@@ -1,0 +1,99 @@
+class_name OpeningLayout
+extends RefCounted
+## (Witzkrieg A19, Stage C) The authored opening's layout: every number
+## measured from the approved reference (docs/witzkrieg/OPENING_ENVIRONMENT.md),
+## fitted through the reference camera. Generated from the fitting script; edit
+## both together. Layout space: X to the right, Z ahead of the reference camera,
+## heights above the walkway's datum (the floor at the camera). In the world:
+## Vector3(X, y, -Z). Deterministic: no dice anywhere.
+
+## The reference camera: the player's eye, the reference's field of view, a
+## little pitched down (the horizon 45 px above the centre of 540).
+const EYE := 1.65
+const FOV_V := 60
+const PITCH := -5.5
+const YAW := 0
+const CAM := Vector2(0, 0)
+## Where the player wakes: behind the reference view, facing along the trench.
+const WAKE := Vector2(0.35, -5.0)
+
+## The floor: flat to FLOOR_Z0, then rising smoothly by FLOOR_RISE by FLOOR_Z1
+## (the walkway climbs gently into the distance).
+const FLOOR_Z0 := 5.0
+const FLOOR_Z1 := 16.0
+const FLOOR_RISE := 0.30
+
+## The walls, as board-face vertices: [X, Z, timber top, ground level, parapet
+## top]. Between the timber top and the ground the face is a sandbag
+## revetment (the near left); above the ground, the parapet.
+const LEFT := [
+	[-1.35, -8, 1, 1.85, 2.15],
+	[-1.4, 1, 1, 1.85, 2.2],
+	[-1.4, 2.2, 1, 1.85, 2.22],
+	[-1.4, 2.35, 1.82, 1.85, 2.25],
+	[-1.4, 3.2, 1.82, 1.85, 2.25],
+	[-0.86, 4.4, 1.85, 1.85, 2.3],
+	[-0.86, 6, 1.8, 1.8, 2.2],
+	[0, 7.1, 1.73, 1.73, 2.04],
+	[1, 9, 1.7, 1.7, 2],
+	[2.2, 10.8, 1.7, 1.7, 2],
+	[3.6, 12.3, 1.7, 1.7, 2],
+	[5, 13.5, 1.7, 1.7, 2]
+]
+const RIGHT := [
+	[2.6, -8, 2.3, 2.3, 2.85],
+	[2.7, 0.8, 2.3, 2.3, 2.85],
+	[2.72, 3.6, 2.21, 2.21, 2.38],
+	[2.72, 6.3, 2.05, 2.05, 2.1],
+	[3.04, 7.8, 2.02, 2.02, 2.1],
+	[3.8, 9.5, 2, 2, 2.1],
+	[5, 11, 2, 2, 2.1],
+	[6.4, 12.3, 2, 2, 2.1]
+]
+## The duckboard's centreline [X, Z], its width and its slat pitch.
+const DUCK := [[0.35, -6], [0.38, 0], [0.4, 2.3], [0.64, 3.3], [1.1, 5.5], [1.69, 7.25], [2.42, 9.3], [3.6, 11.2], [5, 12.6]]
+const DUCK_W := 0.8
+const SLAT := 0.16
+## Prop volumes: [name, X, Z, width (X), depth (Z), top height, yaw degrees].
+## Real sizes (A19). Barrels are cylinders of that width.
+const PROPS := [
+	["crate 1 (bottom)", -0.94, 1.7, 1, 0.4, 0.42, 0],
+	["crate 2", -0.94, 1.7, 1, 0.4, 0.84, 0],
+	["crate 3 (top)", -0.94, 1.7, 1, 0.4, 1.26, 0],
+	["barrel", -0.47, 5.1, 0.7, 0.7, 1.02, 0],
+	["small box", 0.25, 5.55, 0.4, 0.7, 0.42, 0],
+	["small crate R", 2.15, 3.3, 0.45, 0.7, 0.3, 0],
+	["barrel R1", 1.45, 1.55, 0.62, 0.62, 1, 0],
+	["barrel R2", 2.1, 1.05, 0.6, 0.6, 0.95, 0],
+	["stump post", -1.15, 1.05, 0.22, 0.22, 1.45, 0]
+]
+## Lanterns [X, Z, height]; lantern 1's post [X, Z, height].
+const LANTERNS := [[-1.25, 2.5, 1.57], [0.12, 6.9, 1.2], [1.62, 9.8, 1.37]]
+const LANTERN_POST := [-1.3, 2.45, 2.1]
+## Beyond the trench: the cross [X, Z, height] on the ground behind the right
+## parapet, the signboard [X, Z, height] behind the left.
+const CROSS := [5.3, 7, 2.4]
+const SIGN := [-3, 9, 1.6]
+## The background: the ridge's crest [X, Z, height], the ruin [X, Z, base, size],
+## shattered trees [X, Z, height].
+const RIDGE := [[-260, 120, 8], [-120, 150, 10], [-20, 170, 14], [40, 200, 26], [90, 220, 33], [150, 210, 28], [260, 180, 16], [400, 160, 10]]
+const RUIN := [55, 215, 35, 32]
+const TREES := [[-6, 55, 7], [-2, 70, 9], [4, 62, 6], [9, 80, 11], [14, 95, 8], [20, 75, 7], [-12, 90, 10], [30, 110, 9], [25, 130, 12], [-18, 120, 8]]
+
+
+static func floor_y(z: float) -> float:
+	if z <= FLOOR_Z0:
+		return 0.0
+	var t := clampf((z - FLOOR_Z0) / (FLOOR_Z1 - FLOOR_Z0), 0.0, 1.0)
+	return FLOOR_RISE * t * t * (3.0 - 2.0 * t)
+
+
+## Layout to world.
+static func world(x: float, h: float, z: float) -> Vector3:
+	return Vector3(x, h, -z)
+
+
+## The reference camera's transform in the world.
+static func camera_transform() -> Transform3D:
+	var b := Basis.from_euler(Vector3(deg_to_rad(PITCH), -deg_to_rad(YAW), 0.0), EULER_ORDER_YXZ)
+	return Transform3D(b, world(CAM.x, floor_y(CAM.y) + EYE, CAM.y))

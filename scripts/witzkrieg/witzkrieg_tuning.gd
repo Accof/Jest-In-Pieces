@@ -28,6 +28,8 @@ var _panel: PanelContainer
 var _labels := {}
 var _sliders := {}
 var _fog: CheckButton
+var _fov: HSlider
+var _fov_label: Label
 
 
 func _ready() -> void:
@@ -73,6 +75,19 @@ func _ready() -> void:
 	_fog.button_pressed = WitzkriegAtmosphere.volumetric
 	_fog.toggled.connect(_fog_toggled)
 	box.add_child(_fog)
+	# (A19) the camera's field of view (vertical; the roguelite's is 80)
+	_fov_label = Label.new()
+	_fov_label.add_theme_font_size_override("font_size", 13)
+	box.add_child(_fov_label)
+	_fov = HSlider.new()
+	_fov.min_value = 50.0
+	_fov.max_value = 90.0
+	_fov.step = 1.0
+	_fov.custom_minimum_size = Vector2(300, 16)
+	_fov.value = WitzkriegAtmosphere.fov
+	_fov.value_changed.connect(_fov_changed)
+	box.add_child(_fov)
+	_fov_changed(_fov.value)
 	# (the ambient trial) the environment's share of ambient from the sky
 	for k: String in AMBIENT:
 		var t: Array = AMBIENT[k]
@@ -141,16 +156,28 @@ func _fog_toggled(on: bool) -> void:
 			env.volumetric_fog_enabled = on
 
 
+func _fov_changed(v: float) -> void:
+	WitzkriegAtmosphere.fov = v
+	FpsPlayer.base_fov = v
+	for p in get_tree().root.find_children("*", "CharacterBody3D", true, false):
+		if p is FpsPlayer:
+			(p as FpsPlayer).apply_fov()
+	var across := 2.0 * rad_to_deg(atan(tan(deg_to_rad(v) * 0.5) * 16.0 / 9.0))
+	_fov_label.text = "Field of view: %.0f° vertical (%.0f° across at 16:9; roguelite 80)" % [v, across]
+
+
 func _copy() -> void:
 	var lines := []
 	for k: String in _sliders:
 		lines.append("%s = %.2f" % [k, (_sliders[k] as HSlider).value])
 	lines.append("volumetric = %s" % str(WitzkriegAtmosphere.volumetric))
+	lines.append("fov = %.0f" % WitzkriegAtmosphere.fov)
 	DisplayServer.clipboard_set("\n".join(lines))
 
 
 func _reset() -> void:
 	_fog.button_pressed = true
+	_fov.value = 60.0
 	for k: String in _sliders:
 		if AMBIENT.has(k):
 			(_sliders[k] as HSlider).value = AMBIENT[k][4]

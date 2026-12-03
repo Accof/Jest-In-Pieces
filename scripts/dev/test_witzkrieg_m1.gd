@@ -172,6 +172,11 @@ func _run() -> void:
 		and not FileAccess.get_file_as_string(_wall_shader(wk)).contains("discard;"),
 		"cheap shadows: sun size %.0f, %d of %d lanterns shadowed, walls cut in the mesh" % [wk._sun.light_angular_distance, shadowed, dr.lights.size()])
 	_check(String(FpsPlayer.WEAPONS[wk.player.weapon].name) == "Revolver" and not wk.player.curse.enabled, "the RPG's player: the revolver in the gloved arms, no Curse")
+	# (A19) the experiment's field of view: the reference's 60 degrees, the view model kept its screen size
+	var rig: Node3D = wk.player._fov_rig
+	_check(is_equal_approx(wk.player.camera.fov, 60.0) and is_equal_approx(FpsPlayer.base_fov, 60.0) and rig != null
+		and absf(rig.scale.x - tan(deg_to_rad(30.0)) / tan(deg_to_rad(40.0))) < 0.001 and wk.player.view.get_parent() == rig,
+		"field of view %.0f (the roguelite's 80), the view model scaled %.3f across" % [wk.player.camera.fov, rig.scale.x if rig else 0.0])
 	var men: int = wk.clowns.size()
 	_check(men > 0 and men <= 14, "contested: fewer men (%d)" % men)
 	_check(String(wk._hud.text).contains("Find shelter"), "objective: %s" % String(wk._hud.text).get_slice("     ", 0))
@@ -325,6 +330,43 @@ func _run() -> void:
 	await _frames(4)
 	_check(entry.game != null and entry.game.state == entry.game.State.MENU and entry.game.get_script() == WK, "the experiment's scene: its own menu, waiting")
 	entry.queue_free()
+	await _frames(2)
+	_check(is_equal_approx(FpsPlayer.base_fov, 80.0), "leaving the experiment gives the roguelite back its field of view (%.0f)" % FpsPlayer.base_fov)
+	# (A19) the authored opening, in development (Stage C: the blockout)
+	var wk3: Node = Node3D.new()
+	wk3.set_script(WK)
+	add_child(wk3)
+	await _frames(2)
+	_check("Opening  (development)" in _labels(wk3), "the experiment's menu has the opening (development)")
+	wk3.enter_opening()
+	for i in 60:
+		await get_tree().physics_frame
+	var op: WitzkriegOpening = wk3.opening
+	var wake: Vector3 = op.wake_transform().origin
+	_check(op != null and op.layers.size() == 7 and op.collision_bodies >= 20 and wk3.player.is_on_floor()
+		and wk3.player.global_position.distance_to(wake) < 0.3 and wk3.state == wk3.State.PLAYING and not is_instance_valid(wk3.maze),
+		"the opening: built from its layout (%d layers, %d collision bodies), the player standing where he wakes, no maze" % [op.layers.size(), op.collision_bodies])
+	var tools: OpeningDev = wk3._opening_tools
+	tools.set_reference(true)
+	await _frames(1)
+	var cam_ok: bool = tools.ref_cam.is_current() and tools.ref_cam.global_transform.is_equal_approx(OpeningLayout.camera_transform()) and is_equal_approx(tools.ref_cam.fov, float(OpeningLayout.FOV_V)) and not wk3.player.view.visible
+	tools.set_reference(false)
+	await _frames(1)
+	_check(cam_ok and wk3.player.camera.is_current() and wk3.player.view.visible, "the reference camera: its fixed place and 60 degrees, the view model away; F2 again gives the player back")
+	# the same place every time: a second build matches the first
+	var op2 := WitzkriegOpening.new()
+	add_child(op2)
+	op2.build()
+	var same := true
+	for n: String in op.layers:
+		var a: Array = (op.layers[n] as Node).find_children("*", "MeshInstance3D", true, false)
+		var b: Array = (op2.layers[n] as Node).find_children("*", "MeshInstance3D", true, false)
+		same = same and a.size() == b.size()
+		for i in mini(a.size(), b.size()):
+			same = same and (a[i] as MeshInstance3D).mesh.get_aabb().is_equal_approx((b[i] as MeshInstance3D).mesh.get_aabb()) and (a[i] as MeshInstance3D).position.is_equal_approx((b[i] as MeshInstance3D).position)
+	_check(same, "the opening is deterministic: built twice, the same")
+	op2.queue_free()
+	wk3.queue_free()
 	await _frames(2)
 	_finish()
 

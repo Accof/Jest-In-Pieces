@@ -57,6 +57,10 @@ var in_refuge := false
 var respawns := 0
 ## In the atmosphere test (not the experiment proper).
 var atmosphere_test := false
+## (A19) In the authored opening (development, Stages B-C: the blockout).
+var opening_dev := false
+var opening: WitzkriegOpening
+var _opening_tools: OpeningDev
 ## Witzkrieg's own weather on the region's floor (WitzkriegAtmosphere).
 var weather: WitzkriegAtmosphere
 var _wk_env: Environment
@@ -124,6 +128,7 @@ func start_run() -> void:
 func enter_region(from_refuge := false) -> void:
 	in_refuge = false
 	atmosphere_test = false
+	opening_dev = false
 	trench_every = REGION_FLOOR
 	survival_trenches = true
 	intensity = INTENSITY.duplicate(true)
@@ -144,6 +149,7 @@ func enter_region(from_refuge := false) -> void:
 ## The atmosphere test: the region's trenches and weather, empty.
 func enter_atmosphere_test() -> void:
 	in_refuge = false
+	opening_dev = false
 	trench_every = REGION_FLOOR
 	survival_trenches = true
 	intensity = TEST_INTENSITY.duplicate(true)
@@ -156,6 +162,47 @@ func enter_atmosphere_test() -> void:
 	atmosphere_test = true
 	next_floor()
 	_flash("ATMOSPHERE TEST")
+	_refresh_hud()
+
+
+## (A19) The authored opening, in development: the trench of the approved
+## reference (WitzkriegOpening), with its comparison tools (OpeningDev). Stage C
+## is the architectural blockout. Nobody here; the experiment's new game is
+## unchanged until its Stage I.
+func enter_opening() -> void:
+	Engine.time_scale = 1.0
+	in_refuge = false
+	atmosphere_test = false
+	kills = 0
+	_clear_floor()
+	_make_player()
+	events.player = player
+	_world = Node3D.new()
+	_world.add_to_group(&"world_root")
+	_world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(_world)
+	opening = WitzkriegOpening.new()
+	opening.name = "Opening"
+	_world.add_child(opening)
+	opening.build()
+	if _wk_env == null:
+		_wk_env = WitzkriegAtmosphere.make_environment()
+	_world_env.environment = _wk_env
+	_world_env.camera_attributes = WitzkriegAtmosphere.make_camera_attributes()
+	WitzkriegAtmosphere.setup_sun(_sun)
+	GraphicsSettings.apply(get_viewport(), _world_env.environment, _world)
+	player.global_transform = opening.wake_transform()
+	player.velocity = Vector3.ZERO
+	if player.lamp:
+		player.lamp.visible = false
+	_rpg_presentation()
+	_opening_tools = OpeningDev.new()
+	_opening_tools.opening = opening
+	_opening_tools.player = player
+	opening.add_child(_opening_tools)
+	opening_dev = true
+	_set_state(State.PLAYING)
+	_flash("THE OPENING  (blockout)")
 	_refresh_hud()
 
 
@@ -370,7 +417,8 @@ func _show_menu() -> void:
 	_set_state(State.MENU)
 	var where := "the shelter" if checkpoint == "refuge" and refuge_found else "the way in"
 	atmosphere_test = false
-	main_menu.open([["Continue  (from %s)" % where, start_run], ["Atmosphere test  (no enemies)", enter_atmosphere_test], ["Start over", start_over], ["Graphics", _show_graphics],
+	opening_dev = false
+	main_menu.open([["Continue  (from %s)" % where, start_run], ["Atmosphere test  (no enemies)", enter_atmosphere_test], ["Opening  (development)", enter_opening], ["Start over", start_over], ["Graphics", _show_graphics],
 		["Back to Jest In Pieces", back_to_roguelite], ["Quit", get_tree().quit]],
 		"WITZKRIEG  -  an experiment   ·   %s   ·   %d kills (all time)" % ["shelter found" if refuge_found else "find shelter beyond their lines", Records.stat(save, "kills")],
 		"WASD move   ·   Shift sprint   ·   Mouse aim   ·   Click fire   ·   R reload   ·   E use   ·   F light   ·   G god mode   ·   Esc this menu")
@@ -431,6 +479,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_show_menu()
 			get_viewport().set_input_as_handled()
 			return
+		# (A19) the opening's comparison tools
+		if state == State.PLAYING and opening_dev and is_instance_valid(_opening_tools) and _opening_tools.handle_key(event.keycode):
+			get_viewport().set_input_as_handled()
+			return
 		# (the material milestone) in the atmosphere test: F7 the old or the new
 		# materials (the area is rebuilt), F8 the material tuning panel
 		if state == State.PLAYING and atmosphere_test and event.keycode == KEY_F7:
@@ -439,7 +491,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_flash("NEW MATERIALS" if WitzkriegMaterials.enabled else "ART PASS MATERIALS")
 			get_viewport().set_input_as_handled()
 			return
-		if state == State.PLAYING and atmosphere_test and event.keycode == KEY_F8:
+		if state == State.PLAYING and (atmosphere_test or opening_dev) and event.keycode == KEY_F8:
 			if _tuning == null:
 				_tuning = WitzkriegTuning.new()
 				add_child(_tuning)
@@ -449,9 +501,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	super._unhandled_input(event)
 
 
-## Leaving the experiment keeps its records (kills since the last save).
+## Leaving the experiment keeps its records (kills since the last save), and
+## gives the roguelite back its own field of view.
 func _exit_tree() -> void:
 	_save()
+	FpsPlayer.base_fov = ROGUELITE_FOV
+
+
+## (3 Dec 2026, A19) The experiment's field of view (WitzkriegAtmosphere.fov);
+## the roguelite's own comes back on leaving.
+const ROGUELITE_FOV := 80.0
+
+
+func _enter_tree() -> void:
+	FpsPlayer.base_fov = WitzkriegAtmosphere.fov
 
 
 func _refresh_hud() -> void:
@@ -462,6 +525,9 @@ func _refresh_hud() -> void:
 	var goal := OBJECTIVE_EXPLORE if refuge_found else OBJECTIVE_FIND
 	if atmosphere_test:
 		_hud.text = "ATMOSPHERE TEST - nobody here     Esc: menu     F: oil lamp"
+		return
+	if opening_dev:
+		_hud.text = "THE OPENING (development, blockout)     Esc: menu     F8: tuning     F9: benchmark"
 		return
 	if in_refuge:
 		_hud.text = "SHELTER     [E] use     Kills (all time): %d%s" % [Records.stat(save, "kills"), "     GOD MODE" if FpsPlayer.god_mode else ""]

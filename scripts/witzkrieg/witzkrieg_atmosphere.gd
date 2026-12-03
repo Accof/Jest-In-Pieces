@@ -109,6 +109,11 @@ var _rng := RandomNumberGenerator.new()
 ## The depth haze stays either way. Live on F8; on is the approved look. It
 ## cost 0.7-1.9 ms on the M2 (PERFORMANCE.md).
 static var volumetric := true
+## (3 Dec, A19, Andrew: "try the field of view change") The experiment's
+## camera: the reference's ~60 degrees vertical (about 92 across at 16:9),
+## not the roguelite's 80 (112 across). WitzkriegGame applies it to the player
+## and restores the roguelite's on leaving. Live on F8.
+static var fov := 60.0
 static var ambient_sky := 0.0
 static var ambient_sky_gain := 2.0
 
