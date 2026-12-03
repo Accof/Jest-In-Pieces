@@ -196,6 +196,22 @@ What does shape the trench, then, is the direct light and its shadows: the sun's
 (angular size 14°), its energy, and the parapet's shadow on the walls. That would be the next
 thing to look at, if wanted.
 
+**The sun's shadows: trial built, visibly better, at Andrew's review.**
+`WitzkriegAtmosphere.sun_angular`, `sun_shadow_opacity`, `sun_shadow_blur` and `sun_specular` are
+set by `apply_sun()` and live on F8. The render script takes `sunang= sunop= sunblur= sunspec=`.
+
+- **The cause of the flatness: the approved shadows are only 45 % opaque.** More than half the
+  direct sun reaches every shaded side. With a 14° sun and a blur of 4, the parapets, sandbags and
+  boards barely shadow the walls.
+- **The trial:** sun 5°, shadows 80 %, blur 1.5, highlight 0.25, ambient lift 1.15 to hold the
+  brightness (`reference/sun_shadow_trial_2026-12-03.jpg`).
+  - The sandbags and parapet cast defined shadows down the walls, and shaded walls sit deeper.
+  - Mean brightness is unchanged (89.8 against 90.1, 83.9 against 83.7, 90.3 against 91.8).
+  - The top-to-bottom ratio is up in every view (1.58 → 1.63, 1.40 → 1.44, 1.60 → 1.68).
+  - Most of the bright specks on the mud floor go too: they were the half-transparent sun's
+    glints on the film in places that should be in shadow.
+- **Status:** the approved values stay the default until Andrew decides.
+
 ## 5. The controlled comparison
 
 `scripts/dev/compare_materials.gd` (`scenes/compare_materials.tscn`): the same 2K wall
