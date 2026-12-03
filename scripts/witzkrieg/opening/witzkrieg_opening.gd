@@ -8,7 +8,14 @@ extends Node3D
 ## reference camera (OpeningDev). Real assets replace them in Stages D to G.
 ##
 ## Layers (children, toggled by the dev tools): Ground, Structure, Parapets,
-## Duckboards, Props, Lights, Background.
+## Duckboards, Props, Lights, Background, and Blockout (Stage C's plain shapes
+## for the walls, parapets and walkway, hidden once the real ones are in).
+## Stage D (3 Dec, A20): the structure from the approved assets, to the
+## blockout's profiles: the timber wall model along each segment at its own
+## proportions, cut at its posts (WitzkriegKit.clipped); the sandbag course
+## model for the near left's bag wall, the parapets and the ends; the
+## duckboards in the approved plank material; the trench mud; wire on stakes.
+## Every random choice is seeded per element: the same place every time.
 
 const L := preload("res://scripts/witzkrieg/opening/opening_layout.gd")
 const STEP := 0.2                        ## the ground grid near the trench (m)
@@ -19,24 +26,42 @@ const CUT_PAD := 0.35                    ## the floor runs this far under the wa
 
 var layers := {}
 var collision_bodies := 0
+var counts := {}
+var _real := true
+var _batches := {}                        ## key -> {mesh, mat, xfs, cols, layer, shadow}
 var _mats := {}
 var _flat := {}                          ## layer -> its geometry-only material
 var _geom_only := false
 
 
-func build() -> void:
-	for n in ["Ground", "Structure", "Parapets", "Duckboards", "Props", "Lights", "Background"]:
+## real: the structure from the assets (Stage D); false: the blockout only.
+func build(real := true) -> void:
+	for n in ["Ground", "Structure", "Parapets", "Duckboards", "Props", "Lights", "Background", "Blockout", "Collision"]:
 		var nd := Node3D.new()
 		nd.name = n
 		add_child(nd)
 		layers[n] = nd
+	_real = real
 	_ground()
 	_walls(L.LEFT, -1.0)
 	_walls(L.RIGHT, 1.0)
 	_ends()
 	_duckboards()
+	if real:
+		_real_walls(L.LEFT, -1.0)
+		_real_walls(L.RIGHT, 1.0)
+		_real_ends()
+		_real_duckboards()
+		_real_wire()
+		_commit()
+		_wet_materials()
+		_puddles()
+	layers.Blockout.visible = not real
 	_props()
 	_lights()
+	if real:
+		_real_props()
+		_real_lights()
 	_beyond()
 	_background()
 
@@ -70,7 +95,8 @@ func _mat(key: String) -> Material:
 func set_geometry_only(on: bool) -> void:
 	_geom_only = on
 	var cols := {Ground = Color(0.35, 0.25, 0.15), Structure = Color(0.85, 0.75, 0.3), Parapets = Color(0.9, 0.45, 0.85),
-		Duckboards = Color(0.25, 0.8, 0.95), Props = Color(0.95, 0.95, 0.95), Lights = Color(1.0, 0.6, 0.1), Background = Color(0.45, 0.45, 0.75)}
+		Duckboards = Color(0.25, 0.8, 0.95), Props = Color(0.95, 0.95, 0.95), Lights = Color(1.0, 0.6, 0.1), Background = Color(0.45, 0.45, 0.75),
+		Blockout = Color(0.85, 0.75, 0.3), Collision = Color(1, 0, 0)}
 	for n: String in layers:
 		if not _flat.has(n):
 			var m := StandardMaterial3D.new()
@@ -122,7 +148,8 @@ func _out_normal(wall: Array, i: int, side: float) -> Vector2:
 ## nearest wall's ground level outside it.
 func _ground_h(p: Vector2, outline: PackedVector2Array) -> float:
 	if Geometry2D.is_point_in_polygon(p, outline):
-		return L.floor_y(p.y)
+		# (Stage D) the walkway sits in a shallow hollow, the puddles in deeper ones
+		return L.floor_y(p.y) - 0.06 * _walk_k(p) - 0.05 * _puddle_k(p)
 	var best := 1e9
 	var h := 2.0
 	for wall: Array in [L.LEFT, L.RIGHT]:
@@ -138,6 +165,25 @@ func _ground_h(p: Vector2, outline: PackedVector2Array) -> float:
 				var zb := L.floor_y(b.y) + float(wall[i + 1][3])
 				h = lerpf(za, zb, t)
 	return h
+
+
+## 0..1: how far inside the walkway's strip (with a 0.1 m margin).
+func _walk_k(p: Vector2) -> float:
+	var best := 1e9
+	for i in L.DUCK.size() - 1:
+		var a := Vector2(float(L.DUCK[i][0]), float(L.DUCK[i][1]))
+		var b := Vector2(float(L.DUCK[i + 1][0]), float(L.DUCK[i + 1][1]))
+		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)))
+	return 1.0 - smoothstep(L.DUCK_W * 0.5, L.DUCK_W * 0.5 + 0.15, best)
+
+
+## 0..1: inside one of the reference's puddles (ellipses [X, Z, rx, rz]).
+func _puddle_k(p: Vector2) -> float:
+	var k := 0.0
+	for pd: Array in L.PUDDLES:
+		var d := Vector2((p.x - float(pd[0])) / float(pd[2]), (p.y - float(pd[1])) / float(pd[3])).length()
+		k = maxf(k, 1.0 - smoothstep(0.6, 1.0, d))
+	return k
 
 
 func _ground() -> void:
@@ -158,8 +204,16 @@ func _ground() -> void:
 			var hd := hs[maxi(j - 1, 0) * nx + i]
 			var hu := hs[mini(j + 1, nz - 1) * nx + i]
 			# layout z grows ahead, world -z: the normal's z flips
+			var q := Vector2(AREA.position.x + i * STEP, AREA.position.y + j * STEP)
+			var inside := Geometry2D.is_point_in_polygon(q, outline)
+			# the mud shader's inputs: r wet, g on the trench floor, b distance
+			# from the trench (sd / 2), a damage; UV2 x sky visibility, y water
+			var sd := 0.0 if inside else _dist_out(q)
+			var sky := 1.0 if not inside else 0.78      # a little less sky down in the trench (A19: not overdone)
+			st.set_color(Color(1.0, 1.0 if inside else 0.0, clampf(sd * 0.5, 0.0, 1.0), 0.0))
+			st.set_uv2(Vector2(sky, _puddle_k(q) if inside else 0.0))
 			st.set_normal(Vector3(hl - hr, 2.0 * STEP, -(hd - hu)).normalized())
-			st.add_vertex(L.world(AREA.position.x + i * STEP, hs[j * nx + i], AREA.position.y + j * STEP))
+			st.add_vertex(L.world(q.x, hs[j * nx + i], q.y))
 	for j in nz - 1:
 		for i in nx - 1:
 			# clockwise seen from above (Godot's front face): the physics floor
@@ -172,7 +226,7 @@ func _ground() -> void:
 			st.add_index(a + nx)
 			st.add_index(a + nx + 1)
 	var mesh := st.commit()
-	_add(layers.Ground, mesh, _mat("ground"), true)
+	_add(layers.Ground, mesh, mud_material() if _real else _mat("ground"), true)
 	# the plain beyond the grid, at the ground's level, out to the background
 	var g := 2.0
 	for r: Rect2 in [Rect2(-400, -400, 400 + AREA.position.x, 430 + AREA.end.y), Rect2(AREA.end.x, -400, 400 - AREA.end.x, 430 + AREA.end.y),
@@ -181,7 +235,7 @@ func _ground() -> void:
 		pm.size = r.size
 		var mi := MeshInstance3D.new()
 		mi.mesh = pm
-		mi.material_override = _mat("ground")
+		mi.material_override = _mat("far") if not _real else _plain_far()
 		mi.position = L.world(r.get_center().x, g, r.get_center().y)
 		layers.Ground.add_child(mi)
 
@@ -233,9 +287,9 @@ func _walls(wall: Array, side: float) -> void:
 		_quad(par, _w(k1a, pa), _w(k1b, pb), _w(k2b, base_b), _w(k2a, base_a), -n3 + Vector3.UP)
 		# collision: the face to 0.4 m behind it, floor to parapet top
 		_wall_box(a, b, inward, minf(fa, fb) - 0.1, maxf(pa, pb))
-	_add(layers.Structure, timber.commit(), _mat("timber"), false)
-	_add(layers.Structure, bags.commit(), _mat("bags"), false)
-	_add(layers.Parapets, par.commit(), _mat("parapet"), false)
+	_add(layers.Blockout, timber.commit(), _mat("timber"), false)
+	_add(layers.Blockout, bags.commit(), _mat("bags"), false)
+	_add(layers.Blockout, par.commit(), _mat("parapet"), false)
 
 
 func _w(p: Vector2, h: float) -> Vector3:
@@ -263,7 +317,7 @@ func _wall_box(a: Vector2, b: Vector2, inward: Vector2, y0: float, y1: float) ->
 	var x_ax := Vector3(along.x, 0, -along.y).normalized()
 	var z_ax := Vector3(inward.x, 0, -inward.y).normalized()
 	body.transform = Transform3D(Basis(x_ax, Vector3.UP, z_ax).orthonormalized(), L.world(mid.x, (y0 + y1) * 0.5, mid.y))
-	layers.Structure.add_child(body)
+	layers.Collision.add_child(body)
 	collision_bodies += 1
 
 
@@ -282,7 +336,7 @@ func _ends() -> void:
 		mi.material_override = _mat("bags")
 		var x_ax := Vector3(along.x, 0, -along.y).normalized()
 		mi.transform = Transform3D(Basis(x_ax, Vector3.UP, x_ax.cross(Vector3.UP)).orthonormalized(), L.world(mid.x, L.floor_y(mid.y) + 1.3, mid.y))
-		layers.Structure.add_child(mi)
+		layers.Blockout.add_child(mi)
 		var body := StaticBody3D.new()
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
@@ -290,7 +344,7 @@ func _ends() -> void:
 		cs.shape = box
 		body.add_child(cs)
 		body.transform = mi.transform
-		layers.Structure.add_child(body)
+		layers.Collision.add_child(body)
 		collision_bodies += 1
 
 
@@ -324,7 +378,7 @@ func _duckboards() -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = _mat("duck")
-	layers.Duckboards.add_child(mmi)
+	layers.Blockout.add_child(mmi)
 	# the runners under them
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -335,7 +389,7 @@ func _duckboards() -> void:
 			var a := pts[i] + n * off
 			var b := pts[i + 1] + n * off
 			_quad(st, _w(a, L.floor_y(a.y) + 0.0), _w(b, L.floor_y(b.y) + 0.0), _w(b, L.floor_y(b.y) + 0.058), _w(a, L.floor_y(a.y) + 0.058), Vector3(n.x, 0, -n.y))
-	_add(layers.Duckboards, st.commit(), _mat("duck"), false)
+	_add(layers.Blockout, st.commit(), _mat("duck"), false)
 
 
 ## The point and direction s metres along a polyline.
@@ -377,17 +431,17 @@ func _props() -> void:
 		mi.material_override = _mat("prop")
 		mi.position = L.world(x, f + (y0 + top) * 0.5, z)
 		mi.rotation.y = -deg_to_rad(float(p[6]))
-		layers.Props.add_child(mi)
+		_bl("Props").add_child(mi)
 		_prop_body(mi)
 	# lantern 1's post, the mug, the shovel, the two canvases
 	var post: Array = L.LANTERN_POST
-	_box(layers.Props, "lantern_post", Vector3(0.2, float(post[2]), 0.2), L.world(float(post[0]), float(post[2]) * 0.5, float(post[1])), _mat("timber"), true)
-	_cyl(layers.Props, "mug", 0.045, 0.1, L.world(-0.75, 1.26 + 0.05, 1.72), _mat("prop"))
-	var shovel := _box(layers.Props, "shovel", Vector3(0.05, 1.1, 0.03), Vector3.ZERO, _mat("prop"), false)
+	_box(_bl("Props"), "lantern_post", Vector3(0.2, float(post[2]), 0.2), L.world(float(post[0]), float(post[2]) * 0.5, float(post[1])), _mat("timber"), true)
+	_cyl(_bl("Props"), "mug", 0.045, 0.1, L.world(-0.75, 1.26 + 0.05, 1.72), _mat("prop"))
+	var shovel := _box(_bl("Props"), "shovel", Vector3(0.05, 1.1, 0.03), Vector3.ZERO, _mat("prop"), false)
 	shovel.transform = Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(-18.0)), L.world(2.48, 0.52, 4.35))
-	_box(layers.Props, "draped_canvas", Vector3(0.6, 1.28, 0.04), L.world(-0.77, 0.64, 1.47), _mat("canvas"), false)
-	_box(layers.Props, "draped_canvas_top", Vector3(0.6, 0.03, 0.42), L.world(-0.77, 1.275, 1.7), _mat("canvas"), false)
-	_box(layers.Props, "hanging_canvas", Vector3(0.03, 1.6, 1.0), L.world(2.67, 1.45, 3.1), _mat("canvas"), false)
+	_box(_bl("Props"), "draped_canvas", Vector3(0.6, 1.28, 0.04), L.world(-0.77, 0.64, 1.47), _mat("canvas"), false)
+	_box(_bl("Props"), "draped_canvas_top", Vector3(0.6, 0.03, 0.42), L.world(-0.77, 1.275, 1.7), _mat("canvas"), false)
+	_box(_bl("Props"), "hanging_canvas", Vector3(0.03, 1.6, 1.0), L.world(2.67, 1.45, 3.1), _mat("canvas"), false)
 
 
 func _box(parent: Node, name_: String, size: Vector3, at: Vector3, mat: Material, solid: bool) -> MeshInstance3D:
@@ -444,7 +498,9 @@ func _lights() -> void:
 		s.mesh = sm
 		s.material_override = _mat("lamp")
 		s.position = at
-		layers.Lights.add_child(s)
+		_bl("Lights").add_child(s)
+		if _real:
+			continue                              # the real lanterns light it (_real_lights)
 		var o := OmniLight3D.new()
 		o.light_color = Color(1.0, 0.62, 0.3)
 		o.light_energy = 1.4 if i == 0 else 0.9
@@ -523,16 +579,23 @@ func _background() -> void:
 		tree.material_override = _mat("far")
 		tree.position = L.world(x, _bg_h(x, z, ridge) + h * 0.5, z)
 		tree.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		layers.Background.add_child(tree)
+		_bl("Background").add_child(tree)
 	var r: Array = L.RUIN
 	var rx := float(r[0])
 	var rz := float(r[1])
 	var rb := float(r[2])
 	var rs := float(r[3])
-	_box(layers.Background, "ruin_nave", Vector3(rs * 0.8, rs * 0.32, rs * 0.3), L.world(rx - rs * 0.08, rb + rs * 0.16, rz), _mat("far"), false)
-	_box(layers.Background, "ruin_tower", Vector3(rs * 0.18, rs * 0.6, rs * 0.18), L.world(rx - rs * 0.32, rb + rs * 0.3, rz), _mat("far"), false)
-	var fire := _cyl(layers.Background, "fire_marker", 1.6, 3.0, L.world(rx + rs * 0.45, rb + 1.5, rz), _mat("lamp"))
+	_box(_bl("Background"), "ruin_nave", Vector3(rs * 0.8, rs * 0.32, rs * 0.3), L.world(rx - rs * 0.08, rb + rs * 0.16, rz), _mat("far"), false)
+	_box(_bl("Background"), "ruin_tower", Vector3(rs * 0.18, rs * 0.6, rs * 0.18), L.world(rx - rs * 0.32, rb + rs * 0.3, rz), _mat("far"), false)
+	if _real:
+		# (Stage E) Andrew's ruined church, side on, on the rise (decimated, 1K textures)
+		var church := _model("ruined_church", Transform3D(Basis(Vector3.UP, PI * 0.5), L.world(rx - rs * 0.05, rb - 0.5, rz)))
+		if church:
+			church.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fire := _cyl(_bl("Background"), "fire_marker", 1.6, 3.0, L.world(rx + rs * 0.45, rb + 1.5, rz), _mat("lamp"))
 	fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _real:
+		_real_far(rx, rz, rb, rs)
 
 
 ## The background's height: the ground level near the trench, rising to the
@@ -567,3 +630,819 @@ func _add(parent: Node, mesh: Mesh, mat: Material, collide: bool) -> MeshInstanc
 		parent.add_child(body)
 		collision_bodies += 1
 	return mi
+
+
+# --- Stage D: the structure from the approved assets -----------------------------------------
+var _mud: ShaderMaterial
+var _farm: StandardMaterial3D
+
+
+## Distance from a point outside the trench to its nearest wall face.
+func _dist_out(p: Vector2) -> float:
+	var best := 1e9
+	for wall: Array in [L.LEFT, L.RIGHT]:
+		for i in wall.size() - 1:
+			best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, _pt(wall, i), _pt(wall, i + 1))))
+	return best
+
+
+## The trench mud: the Front's terrain shader (TrenchArt.ground_material's
+## scans) soaked as the experiment soaks it, with the layered wetness (A17).
+func mud_material() -> ShaderMaterial:
+	if _mud:
+		return _mud
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/mud_terrain.gdshader")
+	for pair: Array in [["wall", "brown_mud_wall"], ["rocks", "rocks_ground_08"]]:
+		mat.set_shader_parameter(pair[0] + "_a", TrenchArt.pbr(pair[1], "diff"))
+		mat.set_shader_parameter(pair[0] + "_n", TrenchArt.pbr(pair[1], "nor_gl"))
+		mat.set_shader_parameter(pair[0] + "_ard", TrenchArt.pbr(pair[1], "ard"))
+	mat.set_shader_parameter("firm_a", TrenchArt.tex("ground_firm"))
+	mat.set_shader_parameter("firm_n", TrenchArt.tex("ground_firm_n"))
+	mat.set_shader_parameter("firm_r", TrenchArt.tex("ground_firm_r"))
+	mat.set_shader_parameter("noise_tex", TrenchArt.tex("noise"))
+	mat.set_shader_parameter("floor_a", load("res://art/trench/polyhaven/brown_mud_03_diff_2k.png"))
+	mat.set_shader_parameter("floor_n", load("res://art/trench/polyhaven/brown_mud_03_nor_gl_2k.png"))
+	mat.set_shader_parameter("floor_ard", load("res://art/trench/polyhaven/brown_mud_03_ard_2k.png"))
+	# soaked, as WitzkriegAtmosphere._wet soaks the region's ground
+	mat.set_shader_parameter("dry_ground", 0.0)
+	mat.set_shader_parameter("puddles", 1.0)
+	mat.set_shader_parameter("puddle_rough", 0.2)
+	mat.set_shader_parameter("floor_water_rough", 0.18)
+	mat.set_shader_parameter("water_rough_min", 0.16)
+	mat.set_shader_parameter("water_specular", 0.07)
+	mat.set_shader_parameter("churn_gloss", 0.24)
+	mat.set_shader_parameter("wet_ground_y", 0.0)
+	mat.set_shader_parameter("wet_noise", TrenchArt.tex("noise"))
+	if WitzkriegMaterials.enabled:
+		WitzkriegMaterials.ground(mat)
+	else:
+		mat.set_shader_parameter("wetness", 1.0)
+	_mud = mat
+	return mat
+
+
+func _plain_far() -> StandardMaterial3D:
+	if _farm == null:
+		_farm = StandardMaterial3D.new()
+		_farm.albedo_color = Color(0.22, 0.2, 0.17)
+		_farm.roughness = 0.95
+	return _farm
+
+
+## A seeded generator for one element (the same draws every build).
+func _rng_for(tag: String) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash("witzkrieg-opening/" + tag)
+	return r
+
+
+## Batched as MultiMeshes per mesh and material (instance colour: rgb tint, a amount).
+func _put(key: String, mesh: Mesh, mat: Material, xf: Transform3D, col: Color, layer := "Structure", shadow := true) -> void:
+	if not _batches.has(key):
+		_batches[key] = {mesh = mesh, mat = mat, xfs = [], cols = [], layer = layer, shadow = shadow}
+	_batches[key].xfs.append(xf)
+	_batches[key].cols.append(col)
+
+
+func _commit() -> void:
+	var keys := _batches.keys()
+	keys.sort()
+	for k: String in keys:
+		var e: Dictionary = _batches[k]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = e.mesh
+		mm.instance_count = e.xfs.size()
+		for i in e.xfs.size():
+			mm.set_instance_transform(i, e.xfs[i])
+			mm.set_instance_color(i, e.cols[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = k.replace("@", "_").replace(",", "_").replace(".", "")
+		mmi.multimesh = mm
+		mmi.material_override = e.mat
+		if not e.shadow:
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		(layers[e.layer] as Node).add_child(mmi)
+		counts[e.layer] = int(counts.get(e.layer, 0)) + e.xfs.size()
+	_batches.clear()
+
+
+## The weathering tint, mostly none, some mud-stained (never bleached: A17).
+func _tint(r: RandomNumberGenerator) -> Color:
+	if r.randf() < 0.3:
+		return Color(0.7, 0.62, 0.5, r.randf_range(0.18, 0.36))
+	return Color(1, 1, 1, 0)
+
+
+## The timber along one wall: each segment whose boarding stands above the
+## revetment, at the model's own proportions, the full height of its timber,
+## cut at a post at each end (the art pass's way, WitzkriegDressing._run).
+## The boards' front face is on the layout's face line; the posts stand proud.
+func _real_walls(wall: Array, side: float) -> void:
+	var key := "timber_wall_intact"
+	var info := WitzkriegKit.model(key)
+	if info.mesh == null:
+		return
+	var spec: Dictionary = WitzkriegDressing.WALL_MODELS[key]
+	var posts: Array = spec.posts
+	var period: float = spec.period
+	var box: AABB = info.aabb
+	var sz: float = spec.depth
+	var mat: Material = WitzkriegMaterials.timber(key) if WitzkriegMaterials.enabled else info.material
+	for i in wall.size() - 1:
+		var a := _pt(wall, i)
+		var b := _pt(wall, i + 1)
+		var ta := float(wall[i][2])
+		var tb := float(wall[i + 1][2])
+		var ga := float(wall[i][3])
+		var gb := float(wall[i + 1][3])
+		if ga > ta + 0.2 and gb > tb + 0.2:
+			_bag_wall(wall, i, side)              # the revetment: bags from the floor
+			continue
+		ta = maxf(ta, ga - 0.05)                  # where boarding meets the revetment: boards to the ground
+		tb = maxf(tb, gb - 0.05)
+		var r := _rng_for("%s%d" % ["L" if side < 0.0 else "R", i])
+		var d := b - a
+		var length := d.length()
+		if length < 0.3:
+			continue
+		var inw := -((_out_normal(wall, i, side) + _out_normal(wall, i + 1, side)) * 0.5).normalized()
+		var inn := Vector3(inw.x, 0, -inw.y)
+		var base := minf(L.floor_y(a.y), L.floor_y(b.y)) - 0.08
+		var top := maxf(L.floor_y(a.y) + ta, L.floor_y(b.y) + tb)
+		var h := top - base
+		var up := Vector3.UP
+		var z := inn
+		var bas := Basis(up.cross(z), up, z)
+		var bx := Vector3(bas.x.x, 0, bas.x.z).normalized()
+		var pa := L.world(a.x, base, a.y)
+		var pb := L.world(b.x, base, b.y)
+		var along := (pb - pa).normalized()
+		pa -= along * 0.05
+		pb += along * 0.05
+		var start := pa if (pb - pa).dot(bx) > 0.0 else pb
+		var run := Vector2(pb.x - pa.x, pb.z - pa.z).length()
+		var ys := h / (float(spec.top) - box.position.y)
+		var i0 := r.randi_range(0, posts.size() - 1)
+		var ws: float = posts[i0][0]
+		var best_q := i0 + 1
+		var best := INF
+		var q := i0 + 1
+		while true:
+			var we: float = float(posts[q % posts.size()][1]) + floori(float(q) / posts.size()) * period
+			var xs_q := run / (we - ws)
+			var score := absf(log(xs_q / ys))
+			if score < best:
+				best = score
+				best_q = q
+			if xs_q < ys * 0.5:
+				break
+			q += 1
+		var jn := floori(float(best_q) / posts.size())
+		var w_end: float = float(posts[best_q % posts.size()][1]) + jn * period
+		var xs := run / (w_end - ws)
+		var rb := bas.rotated(bas.x, r.randf_range(-0.015, 0.015))
+		var off := inn * (-float(spec.front) * sz) + Vector3(0, -box.position.y * ys, 0)
+		for j in jn + 1:
+			var lo := ws if j == 0 else -0.5
+			var hi: float = spec.seam if j < jn else w_end - j * period
+			var at := start + bx * ((j * period - ws) * xs) + off
+			_put("%s@%.4f,%.4f" % [key, lo, hi], WitzkriegKit.clipped(key, info.mesh, lo, hi), mat,
+				Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), _tint(r))
+		counts.panels = int(counts.get("panels", 0)) + jn + 1
+		_parapet(wall, i, side, maxf(ga, ta), maxf(gb, tb), false)
+
+
+## A course of the sandbag model along a segment, from `from` up to the
+## parapet's top, tiled along it, its bottom sunk into the ground so the top
+## lands on the measured height. full: a wall of bags from the floor (the
+## revetment and the ends).
+func _parapet(wall: Array, i: int, side: float, sa: float, sb: float, full: bool) -> void:
+	var info := WitzkriegKit.model("sandbag_course")
+	if info.mesh == null:
+		return
+	var r := _rng_for("P%s%d%s" % ["L" if side < 0.0 else "R", i, "f" if full else ""])
+	var a := _pt(wall, i)
+	var b := _pt(wall, i + 1)
+	var na := _out_normal(wall, i, side)
+	var nb := _out_normal(wall, i + 1, side)
+	var pa := float(wall[i][4])
+	var pb := float(wall[i + 1][4])
+	var unit := WitzkriegKit.unit("sandbag_course")
+	var box: AABB = info.aabb
+	var course_h := box.size.y * unit * 0.64          # two courses of bags, ~0.42 m
+	var depth := box.size.z * unit * 0.64
+	var length := a.distance_to(b)
+	var n_along := maxi(1, roundi(length / 1.5))
+	for k in n_along:
+		var t0 := float(k) / n_along
+		var t1 := float(k + 1) / n_along
+		var tm := (t0 + t1) * 0.5
+		var p := a.lerp(b, tm)
+		var n := na.lerp(nb, tm).normalized()
+		var fl := L.floor_y(p.y)
+		var seat := fl + (0.0 if full else lerpf(sa, sb, tm))
+		var top := fl + lerpf(pa, pb, tm)
+		# at least one course shows above the boarding (the reference's thin
+		# course along the right wall), sunk into the ground below it
+		var span := maxf(top - seat, 0.0 if full else 0.16)
+		top = seat + span
+		var layers_n := maxi(1, roundi(span / course_h))
+		var lh := span / layers_n
+		var ysc := clampf(lh / course_h, 0.8, 1.25)
+		var d3 := Vector3(b.x - a.x, 0, -(b.y - a.y)).normalized()
+		var bas := Basis(d3, Vector3.UP, d3.cross(Vector3.UP))
+		var xs := (length / n_along + 0.18) / (box.size.x * unit)
+		for m in layers_n:
+			var y0 := top - (layers_n - m) * course_h * ysc       # the top course lands on `top`
+			var back := depth * 0.5 + (0.0 if full else 0.03) + r.randf_range(-0.03, 0.03) - (0.06 if full else 0.0)
+			var at2 := p + n * back
+			var bb := bas.rotated(Vector3.UP, r.randf_range(-0.035, 0.035) + (PI if r.randf() < 0.5 else 0.0))
+			_put("sandbag_course", info.mesh, info.material, Transform3D(bb.scaled_local(Vector3(xs, ysc * unit * 0.64, unit * 0.64)), L.world(at2.x, y0, at2.y)), _tint(r), "Parapets")
+			counts.courses = int(counts.get("courses", 0)) + 1
+
+
+## The near left's revetment: a wall of bags from the floor to the parapet.
+func _bag_wall(wall: Array, i: int, side: float) -> void:
+	_parapet(wall, i, side, 0.0, 0.0, true)
+
+
+## The two ends: collapsed, bags piled across from the floor.
+func _real_ends() -> void:
+	for pair: Array in [[L.LEFT[0], L.RIGHT[0]], [L.LEFT[-1], L.RIGHT[-1]]]:
+		var w := [[float(pair[0][0]), float(pair[0][1]), 0.0, 0.0, 2.2], [float(pair[1][0]), float(pair[1][1]), 0.0, 0.0, 2.2]]
+		_parapet(w, 0, 1.0, 0.0, 0.0, true)
+
+
+## The duckboards: the approved plank material, a slat every SLAT on two
+## runners, slightly irregular, the odd one missing or mud-trodden.
+func _real_duckboards() -> void:
+	var plank := BoxMesh.new()
+	plank.size = Vector3(0.62, 0.035, 0.12)
+	var mat: Material = WitzkriegMaterials.duckboard(plank.size) if WitzkriegMaterials.enabled else _mat("duck")
+	var pts: Array[Vector2] = []
+	for p: Array in L.DUCK:
+		pts.append(Vector2(float(p[0]), float(p[1])))
+	var total := 0.0
+	for i in pts.size() - 1:
+		total += pts[i].distance_to(pts[i + 1])
+	var r := _rng_for("duck")
+	var s := 0.1
+	while s < total:
+		var at: Array = _along(pts, s)
+		var p: Vector2 = at[0]
+		var d: Vector2 = at[1]
+		var x_ax := Vector3(-d.y, 0, -d.x).normalized()
+		var bas := Basis(x_ax, Vector3.UP, x_ax.cross(Vector3.UP)).orthonormalized()
+		s += L.SLAT
+		if r.randf() < 0.04 + 0.1 * _puddle_k(p):
+			continue                              # a missing slat
+		bas = bas.rotated(Vector3.UP, r.randf_range(-0.035, 0.035))
+		var drop := r.randf_range(0.0, 0.012) + _puddle_k(p) * 0.05
+		if r.randf() < 0.08:
+			bas = bas.rotated(bas.x, r.randf_range(-0.12, 0.12))
+			drop += r.randf_range(0.005, 0.025)
+		var col := _tint(r)
+		if r.randf() < 0.25:
+			col = Color(0.42, 0.33, 0.24, r.randf_range(0.35, 0.7))
+		var w := L.DUCK_W * r.randf_range(0.95, 1.02)
+		_put("slat", plank, mat, Transform3D(bas.scaled_local(Vector3(w / 0.62, 1.0, r.randf_range(0.85, 1.05))), L.world(p.x, L.floor_y(p.y) + 0.06 - drop, p.y)), col, "Duckboards")
+		counts.slats = int(counts.get("slats", 0)) + 1
+	for off: float in [-L.DUCK_W * 0.36, L.DUCK_W * 0.36]:
+		for i in pts.size() - 1:
+			var a := pts[i]
+			var b := pts[i + 1]
+			var dd := (b - a).normalized()
+			var nrm := Vector2(dd.y, -dd.x)
+			var m := (a + b) * 0.5 + nrm * off
+			var len := a.distance_to(b)
+			var along := Vector3(dd.x, 0, -dd.y)
+			var side3 := along.cross(Vector3.UP).normalized()
+			var bas := Basis(side3, Vector3.UP, -along).orthonormalized()
+			var y := (L.floor_y(a.y) + L.floor_y(b.y)) * 0.5 + 0.005
+			_put("runner", plank, mat, Transform3D(bas.scaled_local(Vector3(0.06 / 0.62, 0.065 / 0.035, len / 0.12)), L.world(m.x, y, m.y)), _tint(r), "Duckboards")
+
+
+## Wire behind the parapets on low stakes, and the tall crooked pickets of the
+## reference (the blockout's stakes, now in wood).
+func _real_wire() -> void:
+	var wmat := WitzkriegKit.material("wire")
+	var smat := _stake_mat()
+	var r := _rng_for("wire")
+	var runs := [[Vector2(-2.6, -7.5), Vector2(-2.6, 3.6), Vector2(-1.6, 6.0), Vector2(-0.6, 8.8)], [Vector2(4.0, 5.0), Vector2(4.4, 8.0), Vector2(5.6, 10.5)]]
+	for k in runs.size():
+		var pts: Array = runs[k]
+		for i in pts.size() - 1:
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var n_pieces := maxi(1, roundi(a.distance_to(b) / 2.8))
+			for j in n_pieces:
+				var p0 := a.lerp(b, float(j) / n_pieces)
+				var p1 := a.lerp(b, float(j + 1) / n_pieces)
+				var g0 := _ground_at(p0)
+				var g1 := _ground_at(p1)
+				var w0 := L.world(p0.x, g0, p0.y)
+				var w1 := L.world(p1.x, g1, p1.y)
+				var along := w1 - w0
+				along.y = 0.0
+				var span := along.length()
+				along = along.normalized()
+				var side := along.cross(Vector3.UP).normalized()
+				var variant: String = ["coil", "coil", "crushed", "strands"][r.randi_range(0, 3)]
+				var bas := Basis(along, Vector3.UP, -side).rotated(along, r.randf_range(-0.06, 0.06))
+				_put("wire_" + variant, WitzkriegKit.wire(variant), wmat, Transform3D(bas.scaled_local(Vector3(span / 3.0, r.randf_range(0.85, 1.1), 1.0)), Vector3(w0.x, minf(w0.y, w1.y) - 0.04, w0.z)), Color(1, 1, 1, 0), "Parapets", false)
+				var sb := Basis(Vector3.UP, r.randf() * TAU) * Basis(Vector3.RIGHT, r.randf_range(-0.1, 0.1))
+				_put("stake", WitzkriegKit.stake(), smat, Transform3D(sb, w0 + Vector3.UP * 0.22), Color(1, 1, 1, 0), "Parapets", false)
+	_commit()
+
+
+func _ground_at(p: Vector2) -> float:
+	return _ground_h(p, _outline_cache())
+
+
+var _outline_c := PackedVector2Array()
+
+
+func _outline_cache() -> PackedVector2Array:
+	if _outline_c.is_empty():
+		_outline_c = _outline()
+	return _outline_c
+
+
+var _stake_m: StandardMaterial3D
+
+
+func _stake_mat() -> StandardMaterial3D:
+	if _stake_m == null:
+		_stake_m = StandardMaterial3D.new()
+		_stake_m.albedo_texture = WitzkriegMaterials.wood("diff")
+		_stake_m.normal_enabled = true
+		_stake_m.normal_texture = WitzkriegMaterials.wood("nor_gl")
+		_stake_m.albedo_color = Color(0.5, 0.45, 0.4)
+		_stake_m.roughness = 0.85
+		_stake_m.uv1_triplanar = true
+		_stake_m.uv1_scale = Vector3(1.5, 1.5, 1.5)
+	return _stake_m
+
+
+## The milestone's wetness on the opening's materials (as the dressing does).
+func _wet_materials() -> void:
+	var mats: Array = []
+	for m: Variant in WitzkriegMaterials.materials():
+		if is_instance_valid(m) and not m in mats:
+			mats.append(m)
+	for n in ["sandbag_course"]:
+		var mm: Variant = WitzkriegKit.model(n).material
+		if mm and not mm in mats:
+			mats.append(mm)
+	for m: Variant in mats:
+		var sm := m as ShaderMaterial
+		if WitzkriegMaterials.materials().has(sm):
+			sm.set_shader_parameter("wl_wetness", WitzkriegMaterials.value("wetness"))
+		else:
+			sm.set_shader_parameter("wetness", 1.0)
+	WitzkriegAtmosphere.apply_depth(mats)
+
+
+# --- Stage E: the reference's props, from Andrew's models --------------------------------------
+## The blockout's own layer for a part once the real one replaces it.
+func _bl(n: String) -> Node:
+	return layers.Blockout if _real else layers[n]
+
+
+var _canvas_m: StandardMaterial3D
+
+
+## A supplied model at real size (WitzkriegKit.SIZE), its wet material (LOOK),
+## placed at xf (its base centre), into Props unless told otherwise.
+func _model(name_: String, xf: Transform3D, layer := "Props", mat: Material = null) -> MeshInstance3D:
+	var info := WitzkriegKit.model(name_)
+	if info.mesh == null:
+		push_warning("opening: no model %s" % name_)
+		return null
+	var u := WitzkriegKit.unit(name_)
+	var box: AABB = info.aabb
+	var mi := MeshInstance3D.new()
+	mi.name = name_
+	mi.mesh = info.mesh
+	mi.material_override = mat if mat else info.material
+	var c := box.get_center()
+	# the model's base centre on xf's origin
+	mi.transform = xf * Transform3D(Basis().scaled(Vector3.ONE * u), -Vector3(c.x, box.position.y, c.z) * u)
+	(layers[layer] as Node).add_child(mi)
+	counts.models = int(counts.get("models", 0)) + 1
+	return mi
+
+
+## Heavy, damp canvas: the hessian scan, triplanar at ~0.45 m a repeat so its
+## weave is the right size whatever the cloth's UVs, greyed and darkened.
+func _canvas_mat() -> StandardMaterial3D:
+	if _canvas_m == null:
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = TrenchArt.pbr("hessian_230", "diff")
+		m.normal_enabled = true
+		m.normal_texture = TrenchArt.pbr("hessian_230", "nor_gl")
+		m.normal_scale = 0.35
+		m.albedo_color = Color(0.66, 0.62, 0.55)          # weathered, greyed
+		m.roughness = 0.86
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3(3.4, 3.4, 3.4)
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.vertex_color_use_as_albedo = true            # the drape's baked fold shading (white elsewhere)
+		_canvas_m = m
+	return _canvas_m
+
+
+func _obj(path: String, xf: Transform3D, mat: Material, layer := "Props") -> MeshInstance3D:
+	var mesh := load(path) as Mesh
+	if mesh == null:
+		push_warning("opening: no mesh %s" % path)
+		return null
+	var mi := MeshInstance3D.new()
+	mi.name = path.get_file().get_basename()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.transform = xf
+	(layers[layer] as Node).add_child(mi)
+	return mi
+
+
+## Where each of the reference's props stands (OpeningLayout.PROPS, real size):
+## three supply crates stacked under the draped canvas with the mug on top,
+## the barrel and the small box beyond, the shovel against the right wall, the
+## torn canvas hung beside it, a small crate and two barrels at its foot, the
+## stump post, lantern 1's post. Collision stays the blockout's volumes.
+func _real_props() -> void:
+	var stack := Vector2(-0.94, 1.70)
+	var fs := L.floor_y(stack.y)
+	var tweak := [[0.0, 0.0, 0.0], [0.025, -0.01, 2.5], [-0.02, 0.015, -3.0]]
+	for k in 3:
+		var t: Array = tweak[k]
+		_model("supply_crate", Transform3D(Basis(Vector3.UP, deg_to_rad(float(t[2]))), L.world(stack.x + float(t[0]), fs + 0.418 * k, stack.y + float(t[1]))))
+	_obj("res://art/witzkrieg/env/canvas_drape.obj", Transform3D(Basis(), L.world(stack.x, fs, stack.y)), _canvas_mat())
+	var mug := MeshInstance3D.new()
+	mug.name = "mug"
+	mug.mesh = WitzkriegKit.mug()
+	var enamel := StandardMaterial3D.new()
+	enamel.albedo_color = Color(0.36, 0.37, 0.36)          # the reference's: grey enamel, dulled
+	enamel.metallic = 0.3
+	enamel.roughness = 0.38
+	mug.material_override = enamel
+	mug.transform = Transform3D(Basis(Vector3.UP, 0.9), L.world(stack.x + 0.3, fs + 1.272, stack.y - 0.02))
+	layers.Props.add_child(mug)
+	for p: Array in L.PROPS:
+		var name_ := String(p[0])
+		var x := float(p[1])
+		var z := float(p[2])
+		var f := L.floor_y(z)
+		match name_:
+			"barrel":
+				_model("barrel", Transform3D(Basis(Vector3.UP, 0.7), L.world(x, f - 0.02, z)))
+			"barrel R1":
+				_model("barrel", Transform3D(Basis(Vector3.UP, 2.1), L.world(x, f - 0.02, z)))
+			"barrel R2":
+				_model("barrel", Transform3D(Basis(Vector3.UP, -1.2) * Basis(Vector3.RIGHT, 0.03), L.world(x, f - 0.03, z)))
+			"small box":
+				_model("supply_crate", Transform3D(Basis(Vector3.UP, PI * 0.5 + 0.12), L.world(x, f - 0.02, z)))
+			"small crate R":
+				_model("ammo_crate", Transform3D(Basis(Vector3.UP, PI * 0.5 - 0.08), L.world(x, f - 0.03, z)))
+			"stump post":
+				var post := _box(layers.Props, "stump_post", Vector3(0.22, float(p[5]), 0.22), L.world(x, f + float(p[5]) * 0.5, z), _stake_mat(), false)
+				post.rotation.y = 0.3
+	var lp: Array = L.LANTERN_POST
+	var post2 := _box(layers.Props, "lantern_post_wood", Vector3(0.2, float(lp[2]), 0.2), L.world(float(lp[0]), L.floor_y(float(lp[1])) + float(lp[2]) * 0.5, float(lp[1])), _stake_mat(), false)
+	post2.rotation.y = -0.15
+	# the shovel, leaning on the right wall, blade down in the mud, D-grip on the boards
+	_model("shovel", Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(-19.0)) * Basis(Vector3.UP, 0.25), L.world(2.36, L.floor_y(4.35) - 0.04, 4.35)))
+	# the torn canvas hung from three nails at the top of the right wall's boarding
+	var hz := 3.1
+	_obj("res://art/witzkrieg/env/canvas_hanging.obj", Transform3D(Basis(Vector3.UP, -PI * 0.5), L.world(2.70, L.floor_y(hz) + 2.24, hz)), _canvas_mat())
+
+
+var _lantern_m: ShaderMaterial
+
+
+func _lantern_mat() -> ShaderMaterial:
+	if _lantern_m:
+		return _lantern_m
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/witzkrieg_lantern.gdshader")
+	var ps := load(WitzkriegKit.ENV % "hurricane_lantern") as PackedScene
+	if ps:
+		var root := ps.instantiate()
+		var mi: MeshInstance3D = root.find_children("*", "MeshInstance3D", true, false).front() as MeshInstance3D
+		var src := mi.get_active_material(0) as BaseMaterial3D if mi else null
+		if src:
+			m.set_shader_parameter("albedo_tex", src.albedo_texture)
+			m.set_shader_parameter("mr_tex", src.roughness_texture if src.roughness_texture else src.metallic_texture)
+			m.set_shader_parameter("normal_tex", src.normal_texture)
+		root.free()
+	_lantern_m = m
+	return m
+
+
+## The three lanterns: Andrew's hurricane lantern hung at each measured place,
+## its globe lit, an OmniLight in it. Only the nearest casts shadows (A18,
+## WitzkriegDressing's rule, here in _process).
+var lanterns: Array[OmniLight3D] = []
+
+
+func _real_lights() -> void:
+	for i in L.LANTERNS.size():
+		var l: Array = L.LANTERNS[i]
+		var z := float(l[1])
+		var centre := L.world(float(l[0]), L.floor_y(z) + float(l[2]), z)
+		_model("hurricane_lantern", Transform3D(Basis(Vector3.UP, 0.4 * i), centre - Vector3(0, 0.17, 0)), "Lights", _lantern_mat())
+		# its iron hook: from the post or the wall's face to the bail
+		var anchor := _hook_anchor(i, centre)
+		var arm := anchor - (centre + Vector3(0, 0.2, 0))
+		var hook := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.018, 0.018, arm.length())
+		hook.mesh = bm
+		hook.material_override = WitzkriegKit.material("wire")
+		hook.transform = Transform3D(Basis.looking_at(arm.normalized(), Vector3.UP), centre + Vector3(0, 0.2, 0) + arm * 0.5)
+		layers.Lights.add_child(hook)
+		var o := OmniLight3D.new()
+		o.light_color = Color(1.0, 0.6, 0.28)
+		o.light_energy = 2.6 if i == 0 else 1.6
+		o.omni_range = 4.2
+		o.omni_attenuation = 1.4
+		o.light_specular = 0.9
+		o.light_volumetric_fog_energy = 1.6           # a warm halo in the damp air
+		o.shadow_enabled = i == 0
+		o.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+		o.shadow_bias = 0.06
+		o.shadow_blur = 1.5
+		o.position = centre - Vector3(0, 0.02, 0)
+		layers.Lights.add_child(o)
+		lanterns.append(o)
+	counts.lanterns = lanterns.size()
+
+
+## Where a lantern's hook is fixed: lantern 1 on its post, the others on the
+## nearest wall face (the left wall).
+func _hook_anchor(i: int, centre: Vector3) -> Vector3:
+	if i == 0:
+		var lp: Array = L.LANTERN_POST
+		return L.world(float(lp[0]) + 0.1, centre.y + 0.2, float(lp[1]))
+	var p := Vector2(centre.x, -centre.z)
+	var best := Vector2.ZERO
+	var bd := 1e9
+	for j in L.LEFT.size() - 1:
+		var q := Geometry2D.get_closest_point_to_segment(p, _pt(L.LEFT, j), _pt(L.LEFT, j + 1))
+		if q.distance_to(p) < bd:
+			bd = q.distance_to(p)
+			best = q
+	return L.world(best.x, centre.y + 0.2, best.y)
+
+
+var _t_near := 0.0
+var _shadowed := 0
+
+
+## Only the nearest lantern casts shadows (A18), handed over when another is a
+## metre nearer.
+func _process(delta: float) -> void:
+	if lanterns.is_empty():
+		return
+	_t_near -= delta
+	if _t_near > 0.0:
+		return
+	_t_near = 0.2
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or GraphicsSettings.shadows == 0:
+		return
+	var at := cam.global_position
+	var best := 0
+	for i in lanterns.size():
+		if lanterns[i].global_position.distance_to(at) < lanterns[best].global_position.distance_to(at):
+			best = i
+	if best != _shadowed and lanterns[best].global_position.distance_to(at) + 1.0 > lanterns[_shadowed].global_position.distance_to(at):
+		best = _shadowed
+	_shadowed = best
+	for i in lanterns.size():
+		if lanterns[i].shadow_enabled != (i == best):
+			lanterns[i].shadow_enabled = i == best
+
+
+# --- Stages F and G: the weather, the sound, the far war ----------------------------------------
+var weather: WitzkriegAtmosphere
+var ambience: OpeningAmbience
+var mist: FogVolume
+
+
+## The opening's air: the experiment's rain, drips and rain sounds from the
+## opening's own spots, the ground mist settling in the trench, and the far
+## war's sound. Called once the player exists.
+func atmosphere(p: Node3D) -> void:
+	var drip: Array[Vector3] = []
+	var creak: Array[Vector3] = []
+	for pair: Array in [[L.LEFT, -1.0], [L.RIGHT, 1.0]]:
+		var wall: Array = pair[0]
+		for i in wall.size() - 1:
+			var a := _pt(wall, i)
+			var b := _pt(wall, i + 1)
+			var inw := -_out_normal(wall, i, float(pair[1]))
+			var n := maxi(1, int(a.distance_to(b) / 2.0))
+			for k in n:
+				var q := a.lerp(b, (k + 0.5) / n) + inw * 0.12
+				var t := L.floor_y(q.y) + lerpf(float(wall[i][2]), float(wall[i + 1][2]), (k + 0.5) / n)
+				drip.append(L.world(q.x, t - 0.05, q.y))
+				creak.append(L.world(q.x, t * 0.5, q.y))
+	var water: Array[Vector3] = []
+	for pd: Array in L.PUDDLES:
+		water.append(L.world(float(pd[0]), L.floor_y(float(pd[1])), float(pd[1])))
+	weather = WitzkriegAtmosphere.new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup_authored({drip = drip, creak = creak, water = water}, p)
+	ambience = OpeningAmbience.new()
+	ambience.name = "Ambience"
+	add_child(ambience)
+	ambience.setup(p)
+	# the ground mist: low and drifting, thickest down in the trench
+	mist = FogVolume.new()
+	mist.name = "GroundMist"
+	mist.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
+	mist.size = Vector3(90.0, 8.0, 110.0)
+	mist.position = L.world(2.0, 2.0, 20.0)
+	var fm := ShaderMaterial.new()
+	fm.shader = load("res://shaders/ground_mist.gdshader")
+	fm.set_shader_parameter("noise_tex", TrenchArt.tex("noise"))
+	fm.set_shader_parameter("ground_y", 2.0)
+	fm.set_shader_parameter("nml_z", -1.0e5)
+	fm.set_shader_parameter("tint", WitzkriegAtmosphere.MIST_TINT)
+	fm.set_shader_parameter("bank_tint", WitzkriegAtmosphere.MIST_TINT.lightened(0.12))
+	for k: String in WitzkriegAtmosphere.GROUND_MIST:
+		fm.set_shader_parameter(k, WitzkriegAtmosphere.GROUND_MIST[k])
+	mist.material = fm
+	add_child(mist)
+
+
+## The far war in the background: smoke drifting left from behind the ruin,
+## the fire at its right with a little warm light, and shattered trees on the
+## rise (Stage G; the reference's airship is left out, A19).
+func _real_far(rx: float, rz: float, rb: float, rs: float) -> void:
+	var smoke := StandardMaterial3D.new()
+	smoke.albedo_texture = load("res://art/level/fx_billow.png")
+	smoke.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	smoke.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smoke.vertex_color_use_as_albedo = true
+	smoke.disable_receive_shadows = true
+	var fire_at := L.world(rx + rs * 0.42, rb + 1.0, rz)
+	var col := TrenchArt.make_column(smoke, fire_at + Vector3(0, 2.0, 0), 1.25, 0.07, 0.3)
+	col.direction = Vector3(0.15, 1.0, 0.0)             # the wind takes it off to the right, as in the reference
+	layers.Background.add_child(col)
+	var flame := StandardMaterial3D.new()
+	flame.albedo_texture = load("res://art/level/fx_fire.png")
+	flame.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flame.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	flame.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame.vertex_color_use_as_albedo = true
+	flame.disable_fog = true                            # the haze would wash it to pink; dimmed by hand
+	flame.albedo_color = Color(0.75, 0.5, 0.32)
+	var f := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE * 9.0
+	q.material = flame
+	f.mesh = q
+	f.amount = 26
+	f.lifetime = 1.1
+	f.preprocess = 2.0
+	f.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	f.emission_sphere_radius = 3.0
+	f.direction = Vector3.UP
+	f.spread = 15.0
+	f.initial_velocity_min = 2.0
+	f.initial_velocity_max = 4.0
+	f.gravity = Vector3(0, 2.0, 0)
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.6, 0.25, 0.0))
+	g.add_point(0.15, Color(1.0, 0.55, 0.2, 0.85))
+	g.add_point(0.6, Color(0.9, 0.3, 0.08, 0.5))
+	g.set_color(g.get_point_count() - 1, Color(0.3, 0.1, 0.05, 0.0))
+	f.color_ramp = g
+	f.position = fire_at + Vector3(0, 2.0, 0)
+	layers.Background.add_child(f)
+	var halo := MeshInstance3D.new()
+	var hq := QuadMesh.new()
+	hq.size = Vector2(46.0, 30.0)
+	halo.mesh = hq
+	var hm := StandardMaterial3D.new()
+	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	hm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	hm.disable_fog = true
+	hm.albedo_texture = _soft_disc()
+	hm.albedo_color = Color(0.55, 0.26, 0.1, 0.55)
+	halo.material_override = hm
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halo.position = fire_at + Vector3(0, 4.0, 0)
+	layers.Background.add_child(halo)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.5, 0.2)
+	glow.light_energy = 6.0
+	glow.omni_range = 40.0
+	glow.shadow_enabled = false
+	glow.light_volumetric_fog_energy = 2.0
+	glow.position = fire_at + Vector3(0, 6.0, 0)
+	layers.Background.add_child(glow)
+	_trees()
+
+
+## Shattered trees: a broken trunk with a jagged top and a few snapped limbs,
+## near black against the haze. Placed where the reference has them (TREES),
+## their shapes seeded.
+func _trees() -> void:
+	var bark := StandardMaterial3D.new()
+	bark.albedo_color = Color(0.12, 0.11, 0.1)
+	bark.roughness = 0.95
+	for t: Array in L.TREES:
+		var x := float(t[0])
+		var z := float(t[1])
+		var h := float(t[2])
+		var r := _rng_for("tree%d_%d" % [int(x), int(z)])
+		var base := L.world(x, _bg_h(x, z, L.RIDGE) - 0.3, z)
+		var root := Node3D.new()
+		root.position = base
+		root.rotation = Vector3(r.randf_range(-0.06, 0.06), r.randf() * TAU, r.randf_range(-0.08, 0.08))
+		layers.Background.add_child(root)
+		var trunk := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.07
+		cm.bottom_radius = 0.3 + h * 0.015
+		cm.height = h
+		cm.radial_segments = 7
+		trunk.mesh = cm
+		trunk.material_override = bark
+		trunk.position = Vector3(0, h * 0.5, 0)
+		trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(trunk)
+		for k in r.randi_range(1, 3):
+			var lh := h * r.randf_range(0.18, 0.35)
+			var limb := MeshInstance3D.new()
+			var lm := CylinderMesh.new()
+			lm.top_radius = 0.03
+			lm.bottom_radius = 0.09
+			lm.height = lh
+			lm.radial_segments = 5
+			limb.mesh = lm
+			limb.material_override = bark
+			var y := h * r.randf_range(0.45, 0.85)
+			limb.transform = Transform3D(Basis(Vector3.UP, r.randf() * TAU) * Basis(Vector3.FORWARD, r.randf_range(0.5, 1.0)), Vector3(0, y, 0)) * Transform3D(Basis(), Vector3(0, lh * 0.5, 0))
+			limb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(limb)
+
+
+
+## A soft round falloff (the fire's glow on the smoke and air).
+static func _soft_disc() -> ImageTexture:
+	var n := 64
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var d := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5).length() / (n * 0.5)
+			var a := pow(clampf(1.0 - d, 0.0, 1.0), 2.2)
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	return ImageTexture.create_from_image(img)
+
+
+## (Stage F) The puddles: still brown water lying in the hollows (PUDDLES),
+## a glossy surface just under the floor, catching the sky and the lanterns.
+func _puddles() -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.13, 0.1, 0.07, 0.9)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.04
+	m.metallic_specular = 0.6
+	for pd: Array in L.PUDDLES:
+		var x := float(pd[0])
+		var z := float(pd[1])
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var seg := 28
+		var r := _rng_for("puddle%d" % int(z * 10))
+		var rim: Array[Vector3] = []
+		for k in seg:
+			var a := TAU * k / seg
+			var w := 0.86 + 0.12 * sin(a * 3.0 + r.randf() * 6.0)
+			rim.append(Vector3(cos(a) * float(pd[2]) * w, 0, -sin(a) * float(pd[3]) * w))
+		for k in seg:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(Vector3.ZERO)
+			st.add_vertex(rim[(k + 1) % seg])
+			st.add_vertex(rim[k])
+		var mi := MeshInstance3D.new()
+		mi.name = "puddle"
+		mi.mesh = st.commit()
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = L.world(x, L.floor_y(z) - 0.022, z)
+		layers.Ground.add_child(mi)

@@ -332,7 +332,7 @@ func _run() -> void:
 	entry.queue_free()
 	await _frames(2)
 	_check(is_equal_approx(FpsPlayer.base_fov, 80.0), "leaving the experiment gives the roguelite back its field of view (%.0f)" % FpsPlayer.base_fov)
-	# (A19) the authored opening, in development (Stage C: the blockout)
+	# (A19) the authored opening, in development (Stages B-G: built from the real assets)
 	var wk3: Node = Node3D.new()
 	wk3.set_script(WK)
 	add_child(wk3)
@@ -343,9 +343,19 @@ func _run() -> void:
 		await get_tree().physics_frame
 	var op: WitzkriegOpening = wk3.opening
 	var wake: Vector3 = op.wake_transform().origin
-	_check(op != null and op.layers.size() == 7 and op.collision_bodies >= 20 and wk3.player.is_on_floor()
+	_check(op != null and op.layers.size() == 9 and op.collision_bodies >= 20 and wk3.player.is_on_floor()
 		and wk3.player.global_position.distance_to(wake) < 0.3 and wk3.state == wk3.State.PLAYING and not is_instance_valid(wk3.maze),
 		"the opening: built from its layout (%d layers, %d collision bodies), the player standing where he wakes, no maze" % [op.layers.size(), op.collision_bodies])
+	var props: Array = op.layers.Props.find_children("*", "MeshInstance3D", true, false)
+	var names := {}
+	for m: MeshInstance3D in props:
+		names[String(m.name).get_slice("@", 0)] = true
+	_check(not op.layers.Blockout.visible and op.lanterns.size() == 3 and names.has("mug") and names.has("canvas_drape")
+		and op.layers.Lights.find_children("*", "OmniLight3D", true, false).size() >= 3,
+		"the opening's dressing: the real models in place (%d prop meshes), three lanterns lit, the blockout hidden" % props.size())
+	_check(is_instance_valid(op.weather) and op.weather.rain != null and is_instance_valid(op.ambience) and is_instance_valid(op.mist)
+		and op.weather.bed != null and op.weather.drips.size() > 0,
+		"the opening's air: the rain, drips, rain sounds, ground mist and the far war, without a maze")
 	var tools: OpeningDev = wk3._opening_tools
 	tools.set_reference(true)
 	await _frames(1)

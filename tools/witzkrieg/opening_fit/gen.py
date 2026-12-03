@@ -47,6 +47,8 @@ const SLAT := %(SLAT)g
 const PROPS := [
 %(PROPS)s
 ]
+## The reference's puddles beside the walkway [X, Z, rx, rz].
+const PUDDLES := [%(PUD)s]
 ## Lanterns [X, Z, height]; lantern 1's post [X, Z, height].
 const LANTERNS := [%(LANT)s]
 const LANTERN_POST := %(POST)s
@@ -81,7 +83,7 @@ static func camera_transform() -> Transform3D:
     LEFT=",\n".join("\t"+v(t) for t in L.LEFT), RIGHT=",\n".join("\t"+v(t) for t in L.RIGHT),
     DUCK=", ".join(v(t) for t in L.DUCK), DW=L.DUCK_W, SLAT=L.SLAT,
     PROPS=",\n".join("\t"+v(t) for t in L.PROPS), LANT=", ".join(v(t) for t in L.LANTERNS),
-    POST=v(L.LANTERN_POST), CROSS=v(L.CROSS), SIGN=v(L.SIGN), RIDGE=", ".join(v(t) for t in L.RIDGE),
+    POST=v(L.LANTERN_POST), PUD=", ".join(v(t) for t in L.PUDDLES), CROSS=v(L.CROSS), SIGN=v(L.SIGN), RIDGE=", ".join(v(t) for t in L.RIDGE),
     RUIN=v(L.RUIN), TREES=", ".join(v(t) for t in L.TREES))
 open('scripts/witzkrieg/opening/opening_layout.gd','w').write(out)
 print('ok')

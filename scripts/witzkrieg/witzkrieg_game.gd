@@ -181,17 +181,28 @@ func enter_opening() -> void:
 	_world.add_to_group(&"world_root")
 	_world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_world)
+	WitzkriegMaterials.reset()                    # this level's materials, registered afresh
 	opening = WitzkriegOpening.new()
 	opening.name = "Opening"
 	_world.add_child(opening)
 	opening.build()
-	if _wk_env == null:
-		_wk_env = WitzkriegAtmosphere.make_environment()
-	_world_env.environment = _wk_env
+	# (Stage F) the experiment's air, its haze held back further: the reference
+	# is crisp to ~8-10 m, softened to the bend, the ridge pale in the distance
+	var env := WitzkriegAtmosphere.make_environment()
+	env.fog_depth_begin = 7.0
+	env.fog_depth_end = 55.0
+	# the reference's sky: heavier cloud, with the bright break low behind the
+	# ruin (the ruin lies ahead, a little right). Overall no darker (A19).
+	var sky_mat := env.sky.sky_material as ShaderMaterial
+	sky_mat.set_shader_parameter("glow_dir", Vector3(0.24, 0.16, -0.96).normalized())
+	sky_mat.set_shader_parameter("glow", 0.2)
+	sky_mat.set_shader_parameter("cloud_dark", Color(0.13, 0.14, 0.15))
+	_world_env.environment = env
 	_world_env.camera_attributes = WitzkriegAtmosphere.make_camera_attributes()
 	WitzkriegAtmosphere.setup_sun(_sun)
 	GraphicsSettings.apply(get_viewport(), _world_env.environment, _world)
 	player.global_transform = opening.wake_transform()
+	opening.atmosphere(player)
 	player.velocity = Vector3.ZERO
 	if player.lamp:
 		player.lamp.visible = false
@@ -202,7 +213,7 @@ func enter_opening() -> void:
 	opening.add_child(_opening_tools)
 	opening_dev = true
 	_set_state(State.PLAYING)
-	_flash("THE OPENING  (blockout)")
+	_flash("THE OPENING  (in development)")
 	_refresh_hud()
 
 
@@ -527,7 +538,7 @@ func _refresh_hud() -> void:
 		_hud.text = "ATMOSPHERE TEST - nobody here     Esc: menu     F: oil lamp"
 		return
 	if opening_dev:
-		_hud.text = "THE OPENING (development, blockout)     Esc: menu     F8: tuning     F9: benchmark"
+		_hud.text = "THE OPENING (development)     Esc: menu     F8: tuning     F9: benchmark"
 		return
 	if in_refuge:
 		_hud.text = "SHELTER     [E] use     Kills (all time): %d%s" % [Records.stat(save, "kills"), "     GOD MODE" if FpsPlayer.god_mode else ""]

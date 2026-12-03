@@ -10,7 +10,7 @@ extends CanvasLayer
 ##       1920x1080, the reference's interface and pistol masked) to
 ##       .bench/opening/ in the project
 ##   F5  layers: all / structure (ground, walls, parapets, walkway) / props
-##       and lights / background
+##       and lights / background / the Stage C blockout
 ##   F6  geometry only: each layer one flat colour
 ## The overlay covers the centre 16:9 of the window at the window's height: the
 ## field of view is vertical, so it lines up whatever the window's shape.
@@ -33,12 +33,13 @@ const LANDMARKS := {
 	"horizon": [[0, 225], [959, 225]],
 }
 const LAYER_SETS := [
-	["Ground", "Structure", "Parapets", "Duckboards", "Props", "Lights", "Background"],
-	["Ground", "Structure", "Parapets", "Duckboards"],
-	["Ground", "Props", "Lights"],
-	["Ground", "Background"],
+	["Ground", "Structure", "Parapets", "Duckboards", "Props", "Lights", "Background", "Collision"],
+	["Ground", "Structure", "Parapets", "Duckboards", "Collision"],
+	["Ground", "Props", "Lights", "Collision"],
+	["Ground", "Background", "Collision"],
+	["Ground", "Blockout", "Props", "Lights", "Background", "Collision"],
 ]
-const LAYER_NAMES := ["all", "structure", "props and lights", "background"]
+const LAYER_NAMES := ["all", "structure", "props and lights", "background", "the blockout (Stage C)"]
 
 var opening: WitzkriegOpening
 var player: FpsPlayer

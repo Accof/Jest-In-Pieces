@@ -21,6 +21,8 @@ const ENV := "res://art/witzkrieg/env/%s.glb"
 const SIZE := {
 	timber_wall = 2.6, timber_wall_intact = 2.6, sandbag_course = 2.5, sandbag_burlap = 0.62, sandbag_canvas = 0.58,
 	ammo_crate = 0.72, stahlhelm = 0.31,
+	# (A19, the opening) Andrew's models, at real size
+	supply_crate = 1.0, shovel = 1.1, hurricane_lantern = 0.36, barrel = 1.0, ruined_church = 32.0,
 }
 ## How each model's material sits in the trench's palette, and how water takes it.
 const LOOK := {
@@ -31,6 +33,11 @@ const LOOK := {
 	sandbag_canvas = {saturation = 0.55, darken = 0.72, porosity = 0.7, sheen = 0.3, stain = 0.5, streaks = 0.2},
 	ammo_crate = {saturation = 0.8, darken = 0.85, porosity = 0.55, sheen = 0.6, stain = 0.45, streaks = 0.5},
 	stahlhelm = {saturation = 0.8, darken = 0.9, porosity = 0.15, sheen = 0.8, stain = 0.35, streaks = 0.0},
+	supply_crate = {saturation = 0.72, darken = 0.8, porosity = 0.6, sheen = 0.5, stain = 0.55, streaks = 0.6},
+	shovel = {saturation = 0.8, darken = 1.0, porosity = 0.3, sheen = 0.9, stain = 0.4, streaks = 0.3},
+	hurricane_lantern = {saturation = 0.7, darken = 0.85, porosity = 0.1, sheen = 0.7, stain = 0.2, streaks = 0.0},
+	barrel = {saturation = 0.72, darken = 0.8, porosity = 0.6, sheen = 0.55, stain = 0.5, streaks = 0.6},
+	ruined_church = {saturation = 0.55, darken = 0.72, porosity = 0.5, sheen = 0.15, stain = 0.3, streaks = 0.4},
 }
 
 static var _models := {}           # name -> {mesh, material, aabb, tris}

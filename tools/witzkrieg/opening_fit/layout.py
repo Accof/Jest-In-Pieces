@@ -39,12 +39,14 @@ PROPS = [
  ("crate 3 (top)", -0.94, 1.70, 1.00, 0.40, 1.26, 0),
  ("barrel",      -0.47, 5.10, 0.70, 0.70, 1.02, 0),
  ("small box",    0.25, 5.55, 0.40, 0.70, 0.42, 0),
- ("small crate R",2.15, 3.30, 0.45, 0.70, 0.30, 0),
+ ("small crate R",2.08, 2.95, 0.45, 0.70, 0.30, 0),
  ("barrel R1",    1.45, 1.55, 0.62, 0.62, 1.00, 0),
  ("barrel R2",    2.10, 1.05, 0.60, 0.60, 0.95, 0),
  ("stump post",  -1.15, 1.05, 0.22, 0.22, 1.45, 0),
 ]
-LANTERNS = [(-1.25, 2.50, 1.57), (0.12, 6.9, 1.20), (1.62, 9.8, 1.37)]
+# the reference's puddles beside the walkway: [X, Z, rx, rz] (Stage D)
+PUDDLES = [(-0.15, 3.1, 0.42, 0.30), (1.25, 4.4, 0.25, 0.18), (-0.30, 6.6, 0.30, 0.20)]
+LANTERNS = [(-1.08, 2.47, 1.57), (0.14, 6.9, 1.20), (1.78, 9.8, 1.37)]   # lantern 1 hangs on the trench side of its post
 
 def cam_basis():
     p = math.radians(PITCH); y = math.radians(YAW)
@@ -67,7 +69,7 @@ def project(X, Y, Z, W=959, H=540):
 # beyond the trench (X, Z, height above the trench floor's datum)
 CROSS = (5.3, 7.0, 2.4)           # X, Z, height: a tall wooden cross on the ground beyond the right parapet
 SIGN = (-3.0, 9.0, 1.6)
-LANTERN_POST = (-1.30, 2.45, 2.10)  # X, Z, height
+LANTERN_POST = (-1.32, 2.45, 2.10)  # X, Z, height
 # background: ridge crest (X, Z, height) points, the ruin (X, Z, base height, scale m), trees (X, Z, height)
 RIDGE = [(-260, 120, 8), (-120, 150, 10), (-20, 170, 14), (40, 200, 26), (90, 220, 33), (150, 210, 28), (260, 180, 16), (400, 160, 10)]
 RUIN = (55.0, 215.0, 35.0, 32.0)

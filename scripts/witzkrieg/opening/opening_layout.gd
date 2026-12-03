@@ -62,14 +62,16 @@ const PROPS := [
 	["crate 3 (top)", -0.94, 1.7, 1, 0.4, 1.26, 0],
 	["barrel", -0.47, 5.1, 0.7, 0.7, 1.02, 0],
 	["small box", 0.25, 5.55, 0.4, 0.7, 0.42, 0],
-	["small crate R", 2.15, 3.3, 0.45, 0.7, 0.3, 0],
+	["small crate R", 2.08, 2.95, 0.45, 0.7, 0.3, 0],
 	["barrel R1", 1.45, 1.55, 0.62, 0.62, 1, 0],
 	["barrel R2", 2.1, 1.05, 0.6, 0.6, 0.95, 0],
 	["stump post", -1.15, 1.05, 0.22, 0.22, 1.45, 0]
 ]
+## The reference's puddles beside the walkway [X, Z, rx, rz].
+const PUDDLES := [[-0.15, 3.1, 0.42, 0.3], [1.25, 4.4, 0.25, 0.18], [-0.3, 6.6, 0.3, 0.2]]
 ## Lanterns [X, Z, height]; lantern 1's post [X, Z, height].
-const LANTERNS := [[-1.25, 2.5, 1.57], [0.12, 6.9, 1.2], [1.62, 9.8, 1.37]]
-const LANTERN_POST := [-1.3, 2.45, 2.1]
+const LANTERNS := [[-1.08, 2.47, 1.57], [0.14, 6.9, 1.2], [1.78, 9.8, 1.37]]
+const LANTERN_POST := [-1.32, 2.45, 2.1]
 ## Beyond the trench: the cross [X, Z, height] on the ground behind the right
 ## parapet, the signboard [X, Z, height] behind the left.
 const CROSS := [5.3, 7, 2.4]

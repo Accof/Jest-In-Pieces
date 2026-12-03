@@ -346,6 +346,21 @@ func setup(m: TrenchMaze, a: TrenchArt, p: Node3D) -> void:
 	_sounds()
 
 
+## (A19) The authored opening's weather: the same rain, drips and rain sounds,
+## from the opening's own spots ({drip, creak, water}: Array[Vector3]), with no
+## maze or level art. The opening makes its own ground mist and ambience.
+var _spots := {}
+
+
+func setup_authored(spots: Dictionary, p: Node3D) -> void:
+	player = p
+	_spots = spots
+	_rng.seed = 1916
+	_rain()
+	_drips_make()
+	_sounds()
+
+
 func _mist() -> void:
 	if art.mist == null or not (art.mist.material is ShaderMaterial):
 		return
@@ -629,7 +644,7 @@ func _process(delta: float) -> void:
 ## The drips: from the nearest timber edges (the level's drip spots: dugout
 ## doors, revetments), a few at a time.
 func _place_drips(at: Vector3) -> void:
-	var spots: Array = art.drip_spots.duplicate()
+	var spots: Array = (art.drip_spots if art else _spots.get("drip", [])).duplicate()
 	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(at) < b.distance_squared_to(at))
 	for i in drips.size():
 		var d := drips[i]
@@ -642,7 +657,7 @@ func _place_drips(at: Vector3) -> void:
 
 ## The patter on the nearest timber, and the drops on the nearest water.
 func _place_sounds(at: Vector3) -> void:
-	var spots: Array = art.creak_spots.duplicate()
+	var spots: Array = (art.creak_spots if art else _spots.get("creak", [])).duplicate()
 	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(at) < b.distance_squared_to(at))
 	for i in wood.size():
 		if i < spots.size() and (spots[i] as Vector3).distance_to(at) < 14.0:
@@ -652,7 +667,12 @@ func _place_sounds(at: Vector3) -> void:
 			wood[i].remove_meta(&"on")
 	var best := Vector3.INF
 	var bd := INF
-	for k in 12:
+	if art == null:
+		for q: Vector3 in _spots.get("water", []):
+			if q.distance_to(at) < 8.0 and q.distance_to(at) < bd:
+				bd = q.distance_to(at)
+				best = q
+	for k in (12 if art else 0):
 		var a := TAU * k / 12.0
 		for r: float in [1.0, 3.0, 6.0]:
 			var q := at + Vector3(cos(a), 0, sin(a)) * r
