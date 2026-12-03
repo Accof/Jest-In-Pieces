@@ -304,7 +304,9 @@ func _run(es: Array, t: String) -> void:
 		var lo := ws if j == 0 else -0.5
 		var hi: float = spec.seam if j < jn else w_end - j * period
 		var at := start + bx * ((j * period - ws) * xs) + off
-		_put(key, info.mesh, info.material, Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), _weather(), Color(lo, hi, 1.0, 0.0))
+		var wmat: Material = WitzkriegMaterials.timber(key) if WitzkriegMaterials.enabled else info.material
+		var wcol := _weather_wet(_weather())
+		_put(key, info.mesh, wmat, Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), wcol, Color(lo, hi, 1.0, 0.0))
 		counts.panels = int(counts.get("panels", 0)) + 1
 	counts.walls = int(counts.get("walls", 0)) + es.size()
 	# collision: the boarding itself, from the wall line to the boards' face
@@ -480,7 +482,7 @@ func _duckboards() -> void:
 		var n := int(length / 0.19)
 		for s in [-0.24, 0.24]:
 			var rm := (a + b) * 0.5 + side * float(s) + Vector3.DOWN * 0.07
-			_put("runner", mesh, mat, Transform3D(basis.scaled_local(Vector3(0.06 / 0.62, 0.07 / 0.035, length / 0.12)), rm), _weather())
+			_put("runner", mesh, mat, Transform3D(basis.scaled_local(Vector3(0.06 / 0.62, 0.07 / 0.035, length / 0.12)), rm), _weather_wet(_weather()))
 		for i in n:
 			var t := (i + 0.5) / n
 			var p := a.lerp(b, t)
@@ -494,7 +496,7 @@ func _duckboards() -> void:
 				drop += _rng.randf_range(0.01, 0.04)
 			drop += wet * _rng.randf_range(0.05, 0.09)    # sunk where the water stands
 			var w := _rng.randf_range(0.58, 0.68)
-			var col := _weather()
+			var col := _weather_wet(_weather())
 			if _rng.randf() < 0.25:
 				col = Color(0.42, 0.33, 0.24, _rng.randf_range(0.4, 0.75))     # mud trodden into it
 			_put("slat", mesh, mat, Transform3D(bb.scaled_local(Vector3(w / 0.62, 1.0, _rng.randf_range(0.85, 1.1))), p + Vector3.DOWN * (0.015 + drop) + side * _rng.randf_range(-0.03, 0.03)), col)
@@ -512,6 +514,8 @@ func _plank_mesh() -> Mesh:
 
 
 func _plank_mat() -> Material:
+	if WitzkriegMaterials.enabled:
+		return WitzkriegMaterials.duckboard((_plank_mesh() as BoxMesh).size)
 	if _mm.has("_plank_mat"):
 		return _mm["_plank_mat"]
 	var m := ShaderMaterial.new()
@@ -797,6 +801,17 @@ func _put(key: String, mesh: Mesh, mat: Material, xf: Transform3D, col: Color, c
 	_mm[k].customs.append(custom)
 
 
+## (the material milestone) Drenched wood is never bleached: the bleached,
+## greyed tint becomes none, the mud stain lighter. It maps _weather()'s
+## result (the same random draws, so the layout does not change).
+func _weather_wet(c: Color) -> Color:
+	if not WitzkriegMaterials.enabled or c.a <= 0.0:
+		return c
+	if c.r > 0.8:
+		return Color(1, 1, 1, 0)
+	return Color(c.r, c.g, c.b, c.a * 0.6)
+
+
 func _weather() -> Color:
 	var r := _rng.randf()
 	if r < 0.3:
@@ -850,9 +865,16 @@ func _commit(wet: float) -> void:
 		var mm: Variant = WitzkriegKit.model(n).material
 		if mm:
 			mats.append(mm)
+	if WitzkriegMaterials.enabled:
+		for m: Variant in WitzkriegMaterials.materials():
+			if not m in mats:
+				mats.append(m)
 	for m: Variant in mats:
 		var sm := m as ShaderMaterial
-		sm.set_shader_parameter("wetness", wet)
+		if WitzkriegMaterials.materials().has(sm):
+			sm.set_shader_parameter("wl_wetness", wet * WitzkriegMaterials.value("wetness"))
+		else:
+			sm.set_shader_parameter("wetness", wet)
 		if sky_src:
 			for p in ["sky_tex", "sky_origin", "sky_size", "sky_floor"]:
 				sm.set_shader_parameter(p, sky_src.get_shader_parameter(p))

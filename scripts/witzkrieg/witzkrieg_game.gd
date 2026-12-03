@@ -60,6 +60,7 @@ var atmosphere_test := false
 ## Witzkrieg's own weather on the region's floor (WitzkriegAtmosphere).
 var weather: WitzkriegAtmosphere
 var _wk_env: Environment
+var _tuning: WitzkriegTuning
 ## (the art pass) The benchmark section's cells (WitzkriegDressing) and its dressing.
 var section := {}
 var dressing: WitzkriegDressing
@@ -181,6 +182,8 @@ func _apply_floor_look(outdoor: bool) -> void:
 	_world_env.camera_attributes = WitzkriegAtmosphere.make_camera_attributes()
 	WitzkriegAtmosphere.setup_sun(_sun)
 	var art := maze.get_node_or_null("Art") as TrenchArt
+	# (the material milestone) this level's materials, registered afresh
+	WitzkriegMaterials.reset()
 	if art:
 		weather = WitzkriegAtmosphere.new()
 		weather.name = "Weather"
@@ -234,7 +237,8 @@ func _process(delta: float) -> void:
 	if _t_diag > 0.0:
 		return
 	_t_diag = 0.5
-	_hud.text = "ATMOSPHERE TEST     Esc: menu     F: oil lamp          %d fps   %d draws   %.1fk tris" % [Engine.get_frames_per_second(),
+	_hud.text = "ATMOSPHERE TEST     Esc: menu     F: oil lamp     F7: %s materials     F8: tuning          %d fps   %d draws   %.1fk tris" % [
+		"new" if WitzkriegMaterials.enabled else "art pass", Engine.get_frames_per_second(),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0]
 
@@ -408,8 +412,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if state == State.PLAYING and event.keycode == KEY_ESCAPE:
+			if _tuning and _tuning.visible:
+				_tuning.toggle()
 			_save()
 			_show_menu()
+			get_viewport().set_input_as_handled()
+			return
+		# (the material milestone) in the atmosphere test: F7 the old or the new
+		# materials (the area is rebuilt), F8 the material tuning panel
+		if state == State.PLAYING and atmosphere_test and event.keycode == KEY_F7:
+			WitzkriegMaterials.enabled = not WitzkriegMaterials.enabled
+			enter_atmosphere_test()
+			_flash("NEW MATERIALS" if WitzkriegMaterials.enabled else "ART PASS MATERIALS")
+			get_viewport().set_input_as_handled()
+			return
+		if state == State.PLAYING and atmosphere_test and event.keycode == KEY_F8:
+			if _tuning == null:
+				_tuning = WitzkriegTuning.new()
+				add_child(_tuning)
+			_tuning.toggle()
 			get_viewport().set_input_as_handled()
 			return
 	super._unhandled_input(event)

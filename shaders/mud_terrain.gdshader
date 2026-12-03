@@ -97,6 +97,10 @@ uniform float rain = 0.0;            // (Witzkrieg) rain on the standing water: 
 // (Witzkrieg, the art pass) the reusable wetness (shaders/include/wetness.gdshaderinc):
 // `wetness` 0 (the default, the Drowned Front) changes nothing
 #include "res://shaders/include/wetness.gdshaderinc"
+// (Witzkrieg material milestone) the layered wetness: absorbed, film
+// (clearcoat), pooled, runoff. Inert at wl_wetness 0 (the default: the
+// Drowned Front and the art pass are unchanged).
+#include "res://shaders/include/wet_layers.gdshaderinc"
 uniform float wet_ground_y = -2.2;   // the trench floor's height: soaked up to wet_ground_band above it
 
 // (Witzkrieg, 2 Dec) Rain falling on standing water: rings spreading from
@@ -304,6 +308,8 @@ void fragment() {
 	float f_rough = 1.0;
 	vec3 f_n = n;
 	float f_ao = 1.0;
+	float f_h = 0.6;
+	float f_film = 0.0;
 	if (fw > 0.001) {
 		vec3 to_eye = CAMERA_POSITION_WORLD - wpos;
 		float dist = length(to_eye);
@@ -315,6 +321,7 @@ void fragment() {
 		}
 		vec4 ard = texture(floor_ard, fuv);
 		float h = ard.b;
+		f_h = h;
 		f_ao = ard.r;
 		// albedo: the scan, darker, warmer and more saturated (soaked clay mud),
 		// with a slow variation across the floor so the tiling does not show
@@ -331,6 +338,7 @@ void fragment() {
 		float r = ard.g * 1.05 + 0.18;
 		float film = soak * (0.55 + 0.45 * smoothstep(0.3, 0.7, nz2.r));
 		r = mix(r, 0.16 + ard.g * 0.25, film);
+		f_film = film;
 		// normal: OpenGL convention (green = toward the top of the image, which
 		// is -Z in this world-top projection); z rebuilt in case it was
 		// compressed to two channels
@@ -369,6 +377,18 @@ void fragment() {
 		wet_surface(wpos, n, max(wpos.y - wet_ground_y, 0.0) * (1.0 - on_floor), TIME, alb, rough, ns);
 		wn_world = normalize(mix(n, wn_world, ns));
 	}
+	float wl_cc = 0.0;
+	float wl_ccr = 0.2;
+	if (wl_wetness > 0.0) {
+		// cavities: the hollows of whichever scan is showing (earth, wall, floor)
+		float hgt = mix(mix(eard.b, ward.b, wall), f_h, fw);
+		float cav = 1.0 - smoothstep(0.3, 0.75, hgt);
+		float flat_k;
+		wet_layers(wpos, n, max(wpos.y - wet_ground_y, 0.0) * (1.0 - on_floor), max(skyv, 0.35), cav, 0.0, TIME, alb, rough, flat_k, wl_cc, wl_ccr);
+		wn_world = normalize(mix(wn_world, n, flat_k));
+		// the floor's own film of water below the crests: a film too
+		wl_cc = max(wl_cc, f_film * fw * wl_clearcoat * 0.8);
+	}
 	// --- shallow puddles in the floor's low places: dark muddy water, a soaked
 	// rim round it; an irregular edge; flat, with the faintest stir
 	float wmask = max(pm * (1.0 - fw), f_wet * fw);
@@ -379,6 +399,7 @@ void fragment() {
 		float rim = smoothstep(0.05, 0.3, pv + edge_n) * (1.0 - water);
 		alb = mix(alb, alb * 0.62, rim);
 		rough = mix(rough, rough * 0.5, rim);
+		wl_cc = max(wl_cc, rim * wl_clearcoat * step(0.001, wl_wetness));
 		vec3 pc = puddle_col * mix(0.85, 1.15, nz.b);
 		alb = mix(alb, pc, water * 0.94);
 		rough = mix(rough, max(floor_water_rough, water_rough_min), water);
@@ -397,6 +418,8 @@ void fragment() {
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = mix(0.3, water_specular * mix(0.45, 1.0, skyv), wmask);
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn_world, 0.0)).xyz);
+	CLEARCOAT = wl_cc;
+	CLEARCOAT_ROUGHNESS = wl_ccr;
 	if (debug_view == 1) {
 		ALBEDO = vec3(0.0);
 		ROUGHNESS = 1.0;

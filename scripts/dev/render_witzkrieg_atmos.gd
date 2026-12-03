@@ -33,6 +33,8 @@ func _ready() -> void:
 	if FileAccess.file_exists(WK.TEST_SAVE):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(WK.TEST_SAVE))
 	FpsPlayer.god_mode = true
+	# (the material milestone) "new": the milestone's materials switched on
+	WitzkriegMaterials.enabled = "new" in OS.get_cmdline_user_args()
 	wk = Node3D.new()
 	wk.set_script(WK)
 	add_child(wk)
@@ -44,6 +46,10 @@ func _ready() -> void:
 	await get_tree().create_timer(1.0).timeout
 	var route: Array = wk.maze.route
 	print("route ", route.size(), " clowns ", wk.clowns.size(), " light ", wk.maze.light, " variant ", wk.maze.variant)
+	if "trench" in OS.get_cmdline_user_args():
+		await _trench_views(route)
+		get_tree().quit()
+		return
 	# 1: the way in, looking along the trench
 	_stand(route[0], route[2])
 	await _shot("1_way_in", 30)
@@ -70,6 +76,34 @@ func _ready() -> void:
 	_stand(route[2], route[3], 0.55)
 	await _shot("7_sky")
 	get_tree().quit()
+
+
+## (the material milestone) The representative trench views, the same
+## cameras for the art pass's materials and the milestone's ("-- trench" and
+## "-- trench new"): the way in, along the section, a lantern on the timber,
+## the duckboards and the water at the feet, and the far end of the section.
+func _trench_views(route: Array) -> void:
+	var tag := "new" if WitzkriegMaterials.enabled else "old"
+	_stand(route[0], route[2])
+	await _shot("t1_way_in_" + tag, 30)
+	_stand(route[6], route[8])
+	await _shot("t2_along_" + tag)
+	var d: Node = wk.dressing
+	if d and not d.lights.is_empty():
+		var l: OmniLight3D = d.lights[0]
+		var c: Vector2i = wk.maze.cell_of(l.global_position)
+		var p: Node3D = wk.player
+		var away := Vector3(l.global_position.x, 0, l.global_position.z) - Vector3(wk.maze.cell_center(c).x, 0, wk.maze.cell_center(c).z)
+		var along := away.normalized().cross(Vector3.UP)
+		p.global_position = Vector3(l.global_position.x, wk.maze.cell_center(c).y, l.global_position.z) - away.normalized() * 0.9 + along * 1.7 + Vector3.UP * 0.1
+		var look := (l.global_position - Vector3.UP * 0.5) - (p.global_position + Vector3.UP * 1.6)
+		p.rotation.y = atan2(-look.x, -look.z)
+		p.camera.rotation.x = -0.12
+		await _shot("t3_lantern_" + tag)
+	_stand(route[1], route[2], -0.62)
+	await _shot("t4_feet_" + tag)
+	_stand(route[11], route[13])
+	await _shot("t5_further_" + tag)
 
 
 ## (the art pass) Close views of the section's timber walls, the way to see

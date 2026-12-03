@@ -257,6 +257,9 @@ func _wet() -> void:
 		g.set_shader_parameter("wet_ground_band", 0.9)
 		g.set_shader_parameter("wet_ground_y", -2.25)
 		g.set_shader_parameter("churn_gloss", 0.24)
+		# (the material milestone) the layered wetness instead, when switched on
+		if WitzkriegMaterials.enabled:
+			WitzkriegMaterials.ground(g)
 		rain_materials += 1
 	# the timber, bags and iron: the scanned sets, wetter
 	for mat: Variant in art._mats.values():

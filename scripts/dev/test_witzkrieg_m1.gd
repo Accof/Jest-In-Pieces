@@ -101,6 +101,9 @@ func _run() -> void:
 	_check(not (rg.maze as TrenchMaze).wall_override.is_valid() and not (rg.maze as TrenchMaze).art_skip.is_valid() and (rwet == null or float(rwet) == 0.0)
 		and rg._world.find_child("Dressing", true, false) == null,
 		"the Front: none of the art pass (no section, no override, no wetness, no dressing)")
+	var rwl: Variant = rart.ground_material().get_shader_parameter("wl_wetness")
+	_check((rwl == null or float(rwl) == 0.0) and not WitzkriegMaterials.enabled,
+		"the Front: none of the material milestone (no layered wetness; the switch off by default)")
 	rg.player.take_damage(99999.0)
 	await _frames(3)
 	_check(rg.state == rg.State.DEAD, "death: the DEAD screen")
@@ -162,6 +165,28 @@ func _run() -> void:
 	var maze2: FrontMaze = wk.maze as FrontMaze
 	var sig2 := [maze2.route.size(), maze2.start_cell, maze2.crater_list.size()]
 	_check(sig1 == sig2, "the same layout from the fixed seed, twice (%s)" % str(sig2))
+	# (the material milestone) off by default: the art pass's materials; on:
+	# the drenched timber, duckboards and mud, the same layout; tunable live
+	var counts_off: Dictionary = (wk.dressing as WitzkriegDressing).counts.duplicate()
+	_check(_wall_shader(wk).ends_with("witzkrieg_wet_pbr.gdshader"), "materials off by default: the timber walls on the art pass's material")
+	WitzkriegMaterials.enabled = true
+	wk.enter_region()
+	await _frames(3)
+	var gm: ShaderMaterial = (wk.maze.get_node("Art") as FrontArt).ground_material()
+	var tm := WitzkriegMaterials.timber("timber_wall_intact")
+	_check(_wall_shader(wk).ends_with("witzkrieg_wet_timber.gdshader") and float(gm.get_shader_parameter("wl_wetness")) == 1.0
+		and float(gm.get_shader_parameter("wetness")) == 0.0 and WitzkriegMaterials.materials().size() >= 3 and WitzkriegMaterials.materials().has(gm),
+		"materials on: drenched timber, duckboards and mud (%d materials), the old wetness off" % WitzkriegMaterials.materials().size())
+	_check((wk.dressing as WitzkriegDressing).counts == counts_off, "materials on: the same section, piece for piece")
+	WitzkriegMaterials.set_param("clearcoat", 0.5)
+	_check(is_equal_approx(float(tm.get_shader_parameter("wl_clearcoat")), float(WitzkriegMaterials.TIMBER.wl_clearcoat) * 0.5)
+		and is_equal_approx(float(gm.get_shader_parameter("wl_clearcoat")), float(WitzkriegMaterials.MUD.wl_clearcoat) * 0.5),
+		"tuning: one control reaches the timber and the mud, each from its own preset")
+	WitzkriegMaterials.set_param("clearcoat", 1.0)
+	WitzkriegMaterials._values.clear()
+	WitzkriegMaterials.enabled = false
+	wk.enter_region()
+	await _frames(3)
 
 	print("-- refuge")
 	var killed := _kill_one(wk)
@@ -296,6 +321,14 @@ func _after_key(n: int) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await _frames(n)
+
+
+## The material on the section's intact timber walls.
+func _wall_shader(wk: Node) -> String:
+	for n in (wk.dressing as Node).get_children():
+		if n is MultiMeshInstance3D and String(n.name).begins_with("timber_wall_intact") and n.material_override is ShaderMaterial:
+			return (n.material_override as ShaderMaterial).shader.resource_path
+	return ""
 
 
 func _key(k: Key) -> void:
