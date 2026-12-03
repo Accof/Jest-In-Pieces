@@ -49,6 +49,7 @@ still proposals.
 
 | # | Proposal | Source |
 |---|---|---|
+| P16 | **The authored opening, reconstructed from the reference** (owner's master brief, 3 Dec 2026): a dedicated deterministic scene (`WitzkriegOpening`), not the maze; the dimensions, wall profiles and reference camera measured from the reference; development overlay and capture tools; the staged plan A–I with gates at the proposal, the blockout (C), the final look (H) and making it the new-game start (I). | `OPENING_ENVIRONMENT.md` |
 | P1 | The working title "Witzkrieg" as the public name. Branding and trademark clearance are pending. | RPG header, §9, §12 |
 | P2 | The protagonist: an unidentified soldier with blank tags and free will. "The Unmarked" as a name for rare lucid people. | RPG §3, LORE §8 |
 | P3 | The refuge: a forgotten headquarters beneath an old pumping station, reached by a key from the wounded soldier. | RPG §3, OPEN §3H, LORE §8 |
@@ -84,3 +85,8 @@ still proposals.
 | U14 | Region seeds: fixed constants per region and per bunker entrance (recommended by the assessment, because today's layouts shift with earlier dice). | Milestone 0 assessment §6 |
 | U15 | Rain: none exists. It is new atmosphere work for the opening (Milestone 4). | Milestone 0 assessment §10 |
 | U16 | The wounded soldier needs a friendly NPC presentation and a human-faced soldier model; neither exists. | Milestone 0 assessment §10 |
+| U17 | **Field of view for the opening.** The reference measures about 60° vertical; the player camera is 80° vertical (112° horizontal). Match at a 60° reference camera (recommended), change the game's FOV, or distort the geometry (not recommended). | `OPENING_ENVIRONMENT.md` §19 |
+| U18 | Prop scale at the player's 1.65 m eye: the reference's props measure about 10 % large. Real-sized props (recommended) or scaled to match. | `OPENING_ENVIRONMENT.md` §19 |
+| U19 | Darkness low in the trench: matching the reference (darkest 5 % at 0.05, lower half 0.14) means less ambient light and fog low down, against A17's "do not darken". Proposed: locally, never by global exposure. | `OPENING_ENVIRONMENT.md` §14, §19 |
+| U20 | The unarmed start: a minimal unarmed state for the opening, or the revolver until the wounded-soldier beat exists. | `OPENING_ENVIRONMENT.md` §17 |
+| U21 | The airship in the reference: a distant silhouette (no narrative weight) or left out. | `OPENING_ENVIRONMENT.md` §16 |
