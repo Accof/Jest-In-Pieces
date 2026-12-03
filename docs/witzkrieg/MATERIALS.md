@@ -4,9 +4,11 @@ Andrew's brief, 2 Dec 2026: "Timber Fidelity and Environmental Wetness Overhaul"
 looked blurry close up, and the wetness read as slightly damp weathered wood, not timber drenched
 by persistent rain as in the approved reference (`reference/witzkrieg_trench_reference.png`).
 
-**Status: built, at Andrew's visual review. Switched OFF in game until approved**
-(`WitzkriegMaterials.enabled`). In the atmosphere test, **F7** switches between the art pass's
-materials and these (the area is rebuilt), **F8** opens the tuning panel.
+**Status: approved by Andrew (3 Dec 2026, "a good improvement… approve that for now"). On by
+default** (`WitzkriegMaterials.enabled`) in the benchmark section. In the atmosphere test, **F7**
+switches back to the art pass's materials for comparison (the area is rebuilt), **F8** opens the
+tuning panel. Extending it to the level's own timber outside the section (`pbr_object`) is not yet
+done.
 
 Checkpoint before the milestone: tag `witzkrieg-before-material-milestone`.
 
