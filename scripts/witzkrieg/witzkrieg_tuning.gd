@@ -8,6 +8,12 @@ extends CanvasLayer
 ## Opened with F8 in the atmosphere test (WitzkriegGame). While it is open the
 ## mouse is free; click outside it to look around again.
 
+## The environment's controls (not materials): the ambient trial.
+const AMBIENT := {
+	"ambient_sky": ["Ambient from sky (share)", 0.0, 1.0],
+	"ambient_gain": ["Sky ambient gain", 0.5, 4.0],
+}
+
 var _panel: PanelContainer
 var _labels := {}
 var _sliders := {}
@@ -44,6 +50,23 @@ func _ready() -> void:
 		_labels[k] = l
 		_sliders[k] = s
 		_label(k)
+	# (the ambient trial) the environment's share of ambient from the sky
+	for k: String in AMBIENT:
+		var t: Array = AMBIENT[k]
+		var l := Label.new()
+		l.add_theme_font_size_override("font_size", 13)
+		box.add_child(l)
+		var s := HSlider.new()
+		s.min_value = t[1]
+		s.max_value = t[2]
+		s.step = 0.01
+		s.custom_minimum_size = Vector2(300, 16)
+		s.value = WitzkriegAtmosphere.ambient_sky if k == "ambient_sky" else WitzkriegAtmosphere.ambient_sky_gain
+		s.value_changed.connect(_ambient.bind(k))
+		box.add_child(s)
+		_labels[k] = l
+		_sliders[k] = s
+		_label(k)
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	var copy := Button.new()
@@ -68,7 +91,18 @@ func _changed(v: float, k: String) -> void:
 
 
 func _label(k: String) -> void:
-	(_labels[k] as Label).text = "%s: %.2f" % [WitzkriegMaterials.TUNING[k][0], (_sliders[k] as HSlider).value]
+	var name_: String = AMBIENT[k][0] if AMBIENT.has(k) else WitzkriegMaterials.TUNING[k][0]
+	(_labels[k] as Label).text = "%s: %.2f" % [name_, (_sliders[k] as HSlider).value]
+
+
+func _ambient(v: float, k: String) -> void:
+	if k == "ambient_sky":
+		WitzkriegAtmosphere.ambient_sky = v
+	else:
+		WitzkriegAtmosphere.ambient_sky_gain = v
+	for we in get_tree().root.find_children("*", "WorldEnvironment", true, false):
+		WitzkriegAtmosphere.apply_ambient((we as WorldEnvironment).environment)
+	_label(k)
 
 
 func _copy() -> void:
@@ -80,4 +114,7 @@ func _copy() -> void:
 
 func _reset() -> void:
 	for k: String in _sliders:
-		(_sliders[k] as HSlider).value = WitzkriegMaterials.default_value(k)
+		if AMBIENT.has(k):
+			(_sliders[k] as HSlider).value = 0.0 if k == "ambient_sky" else 2.0
+		else:
+			(_sliders[k] as HSlider).value = WitzkriegMaterials.default_value(k)

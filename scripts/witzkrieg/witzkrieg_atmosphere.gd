@@ -95,6 +95,33 @@ var _rng := RandomNumberGenerator.new()
 
 
 # --- the look (static: the game's WorldEnvironment and sun) ------------------------
+## (trial, 3 Dec 2026, Andrew) Part of the ambient light from the sky, for
+## shape: a constant ambient lights every face alike, so walls in shade read
+## flat. With `ambient_sky` > 0, that share comes from the sky's radiance
+## instead (tops and upward faces from the overcast, undersides from the dark
+## lower sky), boosted by `ambient_sky_gain` because the overcast sky is dimmer
+## than the constant (0.33-0.6 against 0.64); the constant share stays exactly
+## as it was (its colour is divided by the gain the energy is multiplied by).
+## 0: as approved. Tunable live (F8, "Ambient from sky").
+static var ambient_sky := 0.0
+static var ambient_sky_gain := 2.0
+
+
+static func apply_ambient(env: Environment) -> void:
+	if env == null:
+		return
+	if ambient_sky <= 0.0:
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = AMBIENT
+		env.ambient_light_energy = AMBIENT_ENERGY
+		env.ambient_light_sky_contribution = 0.0
+		return
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = clampf(ambient_sky, 0.0, 1.0)
+	env.ambient_light_energy = AMBIENT_ENERGY * ambient_sky_gain
+	env.ambient_light_color = AMBIENT / ambient_sky_gain
+
+
 static func make_environment() -> Environment:
 	var sky_mat := ShaderMaterial.new()
 	# (the art pass) Witzkrieg's own layered rain sky, not the Front's plate
@@ -109,9 +136,7 @@ static func make_environment() -> Environment:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = AMBIENT
-	env.ambient_light_energy = AMBIENT_ENERGY
+	apply_ambient(env)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = EXPOSURE

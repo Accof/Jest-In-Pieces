@@ -14,6 +14,7 @@ extends Node3D
 ## Exposure fixed at the game's auto-exposed brightness for these walls (×3.5,
 ## measured); full resolution, no upscaler. Writes /tmp/mat_<light>_<view>_<variant>.png.
 ##   godot --path . res://scenes/compare_materials.tscn [-- probe] [-- only=5_both] [-- resume]
+##       [-- view=b_first_person] [-- light=overcast] [-- ambient=0.5 gain=2.0]
 
 const MODEL := "timber_wall_intact"
 const WALL_H := 2.05
@@ -30,6 +31,15 @@ var pivot := Node3D.new()
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	# (the ambient trial) ambient=<share of the ambient from the sky>, gain=<its boost>
+	var amb_tag := ""
+	for a: String in args:
+		if a.begins_with("ambient="):
+			WitzkriegAtmosphere.ambient_sky = float(a.substr(8))
+			amb_tag += "amb%s_" % a.substr(8)
+		elif a.begins_with("gain="):
+			WitzkriegAtmosphere.ambient_sky_gain = float(a.substr(5))
+			amb_tag += "g%s_" % a.substr(5)
 	var env := WorldEnvironment.new()
 	env.environment = WitzkriegAtmosphere.make_environment()
 	var ca := WitzkriegAtmosphere.make_camera_attributes()
@@ -82,8 +92,10 @@ func _ready() -> void:
 			for k: String in variants.keys():
 				if not k in keep:
 					variants.erase(k)
-	var tag := "probe_" if "probe" in args else ""
+	var tag := ("probe_" if "probe" in args else "") + amb_tag
 	for light: String in ["overcast", "lantern"]:
+		if _filtered(args, "light=") and not ("light=" + light) in args:
+			continue
 		lantern.visible = light == "lantern"
 		for v: String in VIEWS:
 			if _filtered(args, "view=") and not ("view=" + v) in args:
