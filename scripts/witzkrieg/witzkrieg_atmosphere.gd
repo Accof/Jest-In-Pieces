@@ -104,6 +104,11 @@ var _rng := RandomNumberGenerator.new()
 ## than the constant (0.33-0.6 against 0.64); the constant share stays exactly
 ## as it was (its colour is divided by the gain the energy is multiplied by).
 ## 0: as approved. Tunable live (F8, "Ambient from sky").
+## (3 Dec, Andrew: "is there a way to try volumetric fog off in game?") The
+## volumetric air and, with it, the ground mist (a FogVolume, which needs it).
+## The depth haze stays either way. Live on F8; on is the approved look. It
+## cost 0.7-1.9 ms on the M2 (PERFORMANCE.md).
+static var volumetric := true
 static var ambient_sky := 0.0
 static var ambient_sky_gain := 2.0
 
@@ -235,7 +240,7 @@ static func make_environment() -> Environment:
 	env.fog_aerial_perspective = 0.35
 	env.fog_sky_affect = 0.3
 	# the air itself: volumetric, lit by the overcast (ambient), grey-green
-	env.volumetric_fog_enabled = true
+	env.volumetric_fog_enabled = volumetric
 	env.volumetric_fog_density = AIR_DENSITY
 	env.volumetric_fog_albedo = MIST_TINT
 	env.volumetric_fog_emission = Color(0, 0, 0)

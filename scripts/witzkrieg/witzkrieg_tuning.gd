@@ -27,6 +27,7 @@ const AMBIENT := {
 var _panel: PanelContainer
 var _labels := {}
 var _sliders := {}
+var _fog: CheckButton
 
 
 func _ready() -> void:
@@ -65,6 +66,13 @@ func _ready() -> void:
 		_labels[k] = l
 		_sliders[k] = s
 		_label(k)
+	# (3 Dec) the volumetric air and ground mist, on or off (the depth haze stays)
+	_fog = CheckButton.new()
+	_fog.text = "Volumetric fog and ground mist"
+	_fog.add_theme_font_size_override("font_size", 13)
+	_fog.button_pressed = WitzkriegAtmosphere.volumetric
+	_fog.toggled.connect(_fog_toggled)
+	box.add_child(_fog)
 	# (the ambient trial) the environment's share of ambient from the sky
 	for k: String in AMBIENT:
 		var t: Array = AMBIENT[k]
@@ -125,14 +133,24 @@ func _ambient(v: float, k: String) -> void:
 	_label(k)
 
 
+func _fog_toggled(on: bool) -> void:
+	WitzkriegAtmosphere.volumetric = on
+	for we in get_tree().root.find_children("*", "WorldEnvironment", true, false):
+		var env := (we as WorldEnvironment).environment
+		if env:
+			env.volumetric_fog_enabled = on
+
+
 func _copy() -> void:
 	var lines := []
 	for k: String in _sliders:
 		lines.append("%s = %.2f" % [k, (_sliders[k] as HSlider).value])
+	lines.append("volumetric = %s" % str(WitzkriegAtmosphere.volumetric))
 	DisplayServer.clipboard_set("\n".join(lines))
 
 
 func _reset() -> void:
+	_fog.button_pressed = true
 	for k: String in _sliders:
 		if AMBIENT.has(k):
 			(_sliders[k] as HSlider).value = AMBIENT[k][4]
