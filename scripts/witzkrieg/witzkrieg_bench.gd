@@ -30,6 +30,10 @@ const STEPS := [
 	["other lights' shadows off", ["lightshadow"]],
 	["lantern shadow: the nearest only", ["nearlight"]],
 	["timber/duckboards: art-pass materials", ["artpass"]],
+	["timber shaders: no post clip (discard)", ["v_noclip"]],
+	["timber shaders: no clear coat", ["v_nocc"]],
+	["timber shaders: no wet layers", ["v_nowet"]],
+	["timber shaders: no wood detail", ["v_nodetail"]],
 	["timber/duckboard materials flat", ["milestone"]],
 	["mud wetness layers off", ["mudwet"]],
 	["every material flat", ["flat"]],
@@ -101,6 +105,7 @@ func run() -> void:
 		_results.append(await _measure(rid, step[0]))
 	_apply([])
 	_restore_flat()
+	_restore_shader()
 	if is_instance_valid(player):
 		player.process_mode = pmode
 	DisplayServer.window_set_vsync_mode(vsync)
@@ -231,6 +236,10 @@ func _apply(off: Array) -> void:
 		if is_instance_valid(m):
 			(m as ShaderMaterial).set_shader_parameter("wl_wetness", 0.0 if "mudwet" in off else _base.mudwet[m])
 	_restore_flat()
+	_restore_shader()
+	for k: String in off:
+		if k.begins_with("v_"):
+			_variant(k)
 	if "flat" in off or "milestone" in off:
 		_make_flat("flat" in off)
 	elif "artpass" in off:
@@ -275,6 +284,55 @@ func _make_flat(everything: bool) -> void:
 			return
 		_overrides[g] = mo
 		g.material_override = _flat)
+
+
+## The milestone's timber shader with one part taken out (its code edited), on
+## the same materials, to see what each part costs. Never kept.
+const VARIANTS := {
+	v_noclip = [["discard;", ""]],
+	v_nocc = [["CLEARCOAT = cc;", ""], ["CLEARCOAT_ROUGHNESS = ccr;", ""]],
+	v_nowet = [["wet_layers(wpos, normalize(wnrm), max(wpos.y - g0, 0.0), open_sky, cavity, seed, TIME, alb, rough, flat_k, cc, ccr);",
+		"flat_k = 0.0; cc = 0.0; ccr = 0.5;"]],
+	v_nodetail = [["wood_detail(mpos, mnrm, mscale, dist, dk, tilt, rd, cavity, dao, fade);",
+		"dk = 1.0; tilt = vec3(0.0); rd = 0.0; cavity = 0.5; dao = 1.0; fade = 0.0;"]],
+}
+var _shaders := {}            # variant key -> Shader
+var _swapped := {}            # ShaderMaterial -> its own Shader
+
+
+func _variant(key: String) -> void:
+	for m: Variant in WitzkriegMaterials.materials():
+		if not is_instance_valid(m) or WitzkriegMaterials._kinds.get(m) == "mud":
+			continue
+		var sm := m as ShaderMaterial
+		var src: Shader = sm.shader
+		if not _shaders.has(key):
+			var code := src.code
+			for r: Array in VARIANTS[key]:
+				if code.find(r[0]) < 0:
+					push_warning("bench: %s did not find %s" % [key, r[0]])
+				code = code.replace(r[0], r[1])
+			var sh := Shader.new()
+			sh.code = code
+			_shaders[key] = sh
+		_swap_shader(sm, _shaders[key])
+		_swapped[sm] = src
+
+
+func _swap_shader(sm: ShaderMaterial, to: Shader) -> void:
+	var params := {}
+	for u: Dictionary in sm.shader.get_shader_uniform_list():
+		params[u.name] = sm.get_shader_parameter(u.name)
+	sm.shader = to
+	for n: String in params:
+		sm.set_shader_parameter(n, params[n])
+
+
+func _restore_shader() -> void:
+	for sm: Variant in _swapped:
+		if is_instance_valid(sm):
+			_swap_shader(sm, _swapped[sm])
+	_swapped.clear()
 
 
 func _restore_flat() -> void:
