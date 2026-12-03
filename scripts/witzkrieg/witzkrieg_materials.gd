@@ -11,15 +11,15 @@ extends RefCounted
 ##   ground(mat)     the layered wetness added to the trench's terrain
 ##                   (mud_terrain: walls, earth, floor), its old wetness off
 ##
-## `enabled` is the switch: off, the level is exactly as it was (the art
-## pass's materials); on, these replace them. Off by default until Andrew
-## approves the look (decision gate of the material milestone).
+## `enabled` is the switch: on, these materials; off, the level exactly as
+## it was (the art pass's materials; F7 in the atmosphere test). On by
+## default since Andrew approved the look (3 Dec 2026, decision A17).
 ##
 ## The tuning (`set_param`) changes a parameter on every material that has
 ## it, live: see TUNING for what each does. Defaults are tuned against the
 ## approved reference image.
 
-static var enabled := false
+static var enabled := true
 
 const WOOD := "res://art/trench/pbr/rough_wood/rough_wood_%s_2k.png"
 
