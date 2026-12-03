@@ -38,7 +38,8 @@ func _ready() -> void:
 	# (the depth trial) depth=, mud=, curve=, lift= set WitzkriegAtmosphere's
 	# depth occlusion before the build; "trial" names the shots so
 	for a: String in OS.get_cmdline_user_args():
-		for k: Array in [["depth=", "depth_occlusion"], ["mud=", "depth_occlusion_mud"], ["curve=", "depth_curve"], ["lift=", "ambient_lift"]]:
+		for k: Array in [["depth=", "depth_occlusion"], ["mud=", "depth_occlusion_mud"], ["curve=", "depth_curve"], ["lift=", "ambient_lift"],
+				["sunang=", "sun_angular"], ["sunop=", "sun_shadow_opacity"], ["sunblur=", "sun_shadow_blur"], ["sunspec=", "sun_specular"]]:
 			if a.begins_with(k[0]):
 				WitzkriegAtmosphere.set_setting(k[1], float(a.substr(String(k[0]).length())))
 	wk = Node3D.new()

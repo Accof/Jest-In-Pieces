@@ -137,6 +137,10 @@ static func setting(name_: String) -> float:
 		"depth_occlusion_mud": return depth_occlusion_mud
 		"depth_curve": return depth_curve
 		"ambient_lift": return ambient_lift
+		"sun_angular": return sun_angular
+		"sun_shadow_opacity": return sun_shadow_opacity
+		"sun_shadow_blur": return sun_shadow_blur
+		"sun_specular": return sun_specular
 	return 0.0
 
 
@@ -148,6 +152,10 @@ static func set_setting(name_: String, v: float) -> void:
 		"depth_occlusion_mud": depth_occlusion_mud = v
 		"depth_curve": depth_curve = v
 		"ambient_lift": ambient_lift = v
+		"sun_angular": sun_angular = v
+		"sun_shadow_opacity": sun_shadow_opacity = v
+		"sun_shadow_blur": sun_shadow_blur = v
+		"sun_specular": sun_specular = v
 
 
 ## The depth occlusion onto the given materials (the dressing's and the
@@ -262,15 +270,32 @@ static func make_camera_attributes() -> CameraAttributesPractical:
 
 ## No sun: a soft light from high behind the cloud, for relief and faint,
 ## very soft shadows; no glint on the water.
+## (trial, 3 Dec 2026, Andrew) The direct light's shape: how big the sun is
+## (its angular size softens its shadows), how dark its shadows are (opacity
+## 0.45 left more than half the sun in the shade, so the parapets and boards
+## barely shadowed the walls), their blur, and its highlight. Approved look:
+## 14, 0.45, 4, 0.1. Live on F8.
+static var sun_angular := 14.0
+static var sun_shadow_opacity := 0.45
+static var sun_shadow_blur := 4.0
+static var sun_specular := 0.1
+
+
+static func apply_sun(sun: DirectionalLight3D) -> void:
+	if sun == null:
+		return
+	sun.light_specular = sun_specular
+	sun.light_angular_distance = sun_angular
+	sun.shadow_opacity = sun_shadow_opacity
+	sun.shadow_blur = sun_shadow_blur
+
+
 static func setup_sun(sun: DirectionalLight3D) -> void:
 	sun.light_color = SUN_COLOR
 	sun.light_energy = SUN_ENERGY
-	sun.light_specular = 0.1
-	sun.light_angular_distance = 14.0
 	sun.light_volumetric_fog_energy = 0.4
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.45
-	sun.shadow_blur = 4.0
+	apply_sun(sun)
 	sun.directional_shadow_max_distance = 36.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.look_at_from_position(Vector3.ZERO, -LIGHT_DIR.normalized(), Vector3.UP)
