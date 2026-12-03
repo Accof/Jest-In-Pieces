@@ -875,8 +875,10 @@ func _commit(wet: float) -> void:
 			sm.set_shader_parameter("wl_wetness", wet * WitzkriegMaterials.value("wetness"))
 		else:
 			sm.set_shader_parameter("wetness", wet)
-		if sky_src:
+		# (the mud's own sky visibility is baked per vertex: it takes no sky
+		# texture, only its occlusion; see WitzkriegAtmosphere.apply_depth)
+		if sky_src and not (sm.shader and sm.shader.resource_path.ends_with("mud_terrain.gdshader")):
 			for p in ["sky_tex", "sky_origin", "sky_size", "sky_floor"]:
 				sm.set_shader_parameter(p, sky_src.get_shader_parameter(p))
 			sm.set_shader_parameter("sky_on", true)
-			sm.set_shader_parameter("sky_occlusion", 0.6)
+	WitzkriegAtmosphere.apply_depth(mats)

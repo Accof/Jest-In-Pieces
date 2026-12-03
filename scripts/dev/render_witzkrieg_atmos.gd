@@ -34,7 +34,13 @@ func _ready() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(WK.TEST_SAVE))
 	FpsPlayer.god_mode = true
 	# (the material milestone) "new": the milestone's materials switched on
-	WitzkriegMaterials.enabled = "new" in OS.get_cmdline_user_args()
+	WitzkriegMaterials.enabled = "new" in OS.get_cmdline_user_args() or "trial" in OS.get_cmdline_user_args()
+	# (the depth trial) depth=, mud=, curve=, lift= set WitzkriegAtmosphere's
+	# depth occlusion before the build; "trial" names the shots so
+	for a: String in OS.get_cmdline_user_args():
+		for k: Array in [["depth=", "depth_occlusion"], ["mud=", "depth_occlusion_mud"], ["curve=", "depth_curve"], ["lift=", "ambient_lift"]]:
+			if a.begins_with(k[0]):
+				WitzkriegAtmosphere.set_setting(k[1], float(a.substr(String(k[0]).length())))
 	wk = Node3D.new()
 	wk.set_script(WK)
 	add_child(wk)
@@ -83,11 +89,14 @@ func _ready() -> void:
 ## "-- trench new"): the way in, along the section, a lantern on the timber,
 ## the duckboards and the water at the feet, and the far end of the section.
 func _trench_views(route: Array) -> void:
-	var tag := "new" if WitzkriegMaterials.enabled else "old"
-	_stand(route[0], route[2])
-	await _shot("t1_way_in_" + tag, 30)
+	var args := OS.get_cmdline_user_args()
+	var tag := "trial" if "trial" in args else ("new" if WitzkriegMaterials.enabled else "old")
+	var quick := "tquick" in args     # the three views that show the walls' depth
+	if not quick:
+		_stand(route[0], route[2])
+		await _shot("t1_way_in_" + tag, 30)
 	_stand(route[6], route[8])
-	await _shot("t2_along_" + tag)
+	await _shot("t2_along_" + tag, 30 if quick else 18)
 	var d: Node = wk.dressing
 	if d and not d.lights.is_empty():
 		var l: OmniLight3D = d.lights[0]
@@ -100,8 +109,9 @@ func _trench_views(route: Array) -> void:
 		p.rotation.y = atan2(-look.x, -look.z)
 		p.camera.rotation.x = -0.12
 		await _shot("t3_lantern_" + tag)
-	_stand(route[1], route[2], -0.62)
-	await _shot("t4_feet_" + tag)
+	if not quick:
+		_stand(route[1], route[2], -0.62)
+		await _shot("t4_feet_" + tag)
 	_stand(route[11], route[13])
 	await _shot("t5_further_" + tag)
 

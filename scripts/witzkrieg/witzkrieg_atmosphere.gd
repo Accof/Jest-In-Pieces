@@ -36,6 +36,7 @@ const SKY_HORIZON := Color(0.56, 0.59, 0.56)
 const SKY_ENERGY := 0.46
 const AMBIENT := Color(0.64, 0.67, 0.66)
 const AMBIENT_ENERGY := 1.0
+const FOG_AMBIENT_INJECT := 1.0
 const SUN_COLOR := Color(0.82, 0.85, 0.84)
 const SUN_ENERGY := 0.65
 const EXPOSURE := 0.95
@@ -106,19 +107,77 @@ var _rng := RandomNumberGenerator.new()
 static var ambient_sky := 0.0
 static var ambient_sky_gain := 2.0
 
+## (trial, 3 Dec 2026, Andrew) Depth occlusion of the ambient: down in the
+## trench less of the sky's light reaches a surface. The trench bakes how
+## open each spot of its floor is to the sky (TrenchMaze.sky_texture); a
+## surface takes `depth_occlusion` of that darkening (the mud
+## `depth_occlusion_mud`, from its own per-vertex bake), opening up toward
+## the top of the wall along `depth_curve` (1 linear; >1 dark low down and
+## light near the top, closer to a real trench's view of the sky).
+## `ambient_lift` raises the ambient so the tops of the walls stay as bright
+## while the depths darken. Approved look: 0.6, 1.0, 1, 1. (The mud's 1.0
+## is the art pass's: the material milestone had set it to 0.6 by mistake,
+## through the dressing's loop; the depth trial measured that as
+## negligible on screen, and it is restored.) Trial (3 Dec): 1.0, 1.0, 1.8,
+## 1.2 changed the trench by only a few percent, evenly: the walls are lit
+## mostly by the sun, the bounce and the haze, not the ambient. Left as
+## approved; live on F8.
+static var depth_occlusion := 0.6
+static var depth_occlusion_mud := 1.0
+static var depth_curve := 1.0
+static var ambient_lift := 1.0
+
+
+## The trials' settings by name (for the tuning panel and the renders).
+static func setting(name_: String) -> float:
+	match name_:
+		"ambient_sky": return ambient_sky
+		"ambient_sky_gain": return ambient_sky_gain
+		"depth_occlusion": return depth_occlusion
+		"depth_occlusion_mud": return depth_occlusion_mud
+		"depth_curve": return depth_curve
+		"ambient_lift": return ambient_lift
+	return 0.0
+
+
+static func set_setting(name_: String, v: float) -> void:
+	match name_:
+		"ambient_sky": ambient_sky = v
+		"ambient_sky_gain": ambient_sky_gain = v
+		"depth_occlusion": depth_occlusion = v
+		"depth_occlusion_mud": depth_occlusion_mud = v
+		"depth_curve": depth_curve = v
+		"ambient_lift": ambient_lift = v
+
+
+## The depth occlusion onto the given materials (the dressing's and the
+## milestone's; the mud by its kind).
+static func apply_depth(mats: Array) -> void:
+	for m: Variant in mats:
+		var sm := m as ShaderMaterial
+		if sm == null:
+			continue
+		if sm.shader and sm.shader.resource_path.ends_with("mud_terrain.gdshader"):
+			sm.set_shader_parameter("sky_occlusion", depth_occlusion_mud)
+		else:
+			sm.set_shader_parameter("sky_occlusion", depth_occlusion)
+			sm.set_shader_parameter("sky_curve", depth_curve)
+
 
 static func apply_ambient(env: Environment) -> void:
 	if env == null:
 		return
+	# the mist is lit by the ambient too: a lift is not to brighten the air
+	env.volumetric_fog_ambient_inject = FOG_AMBIENT_INJECT / maxf(ambient_lift, 0.1)
 	if ambient_sky <= 0.0:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = AMBIENT
-		env.ambient_light_energy = AMBIENT_ENERGY
+		env.ambient_light_energy = AMBIENT_ENERGY * ambient_lift
 		env.ambient_light_sky_contribution = 0.0
 		return
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = clampf(ambient_sky, 0.0, 1.0)
-	env.ambient_light_energy = AMBIENT_ENERGY * ambient_sky_gain
+	env.ambient_light_energy = AMBIENT_ENERGY * ambient_sky_gain * ambient_lift
 	env.ambient_light_color = AMBIENT / ambient_sky_gain
 
 
@@ -172,7 +231,7 @@ static func make_environment() -> Environment:
 	env.volumetric_fog_density = AIR_DENSITY
 	env.volumetric_fog_albedo = MIST_TINT
 	env.volumetric_fog_emission = Color(0, 0, 0)
-	env.volumetric_fog_ambient_inject = 1.0
+	env.volumetric_fog_ambient_inject = FOG_AMBIENT_INJECT / maxf(ambient_lift, 0.1)
 	env.volumetric_fog_anisotropy = 0.2
 	env.volumetric_fog_length = AIR_LENGTH
 	env.volumetric_fog_detail_spread = 1.6

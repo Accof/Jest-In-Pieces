@@ -39,6 +39,7 @@ uniform vec2 sky_size = vec2(1.0);
 uniform float ground_y = -2.2;
 uniform float sky_floor = 0.35;
 uniform float sky_occlusion = 0.0;
+uniform float sky_curve = 1.0;          // how the sky opens up the wall: 1 linear, >1 dark low down, light near the top
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -126,7 +127,7 @@ void fragment() {
 		vec2 gs = texture(sky_tex, (wpos.xz - sky_origin) / sky_size).rg;
 		g0 = gs.g;
 		float up = clamp((wpos.y - g0) / max(-g0 + 0.2, 0.3), 0.0, 1.0);
-		open_sky = mix(max(gs.r, sky_floor), 1.0, up);
+		open_sky = mix(max(gs.r, sky_floor), 1.0, pow(up, sky_curve));
 		vis = mix(1.0, open_sky, sky_occlusion);
 	}
 	float flat_k;

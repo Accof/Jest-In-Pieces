@@ -28,6 +28,7 @@ uniform vec2 sky_size = vec2(1.0);
 uniform float ground_y = -2.2;          // used where there is no sky_tex
 uniform float sky_floor = 0.35;
 uniform float sky_occlusion = 0.0;      // >0: down in the trench, less of the sky's light
+uniform float sky_curve = 1.0;          // how the sky opens up the wall: 1 linear, >1 dark low down, light near the top
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -61,7 +62,7 @@ void fragment() {
 		vec2 gs = texture(sky_tex, (wpos.xz - sky_origin) / sky_size).rg;
 		g = gs.g;
 		float up = clamp((wpos.y - g) / max(-g + 0.2, 0.3), 0.0, 1.0);
-		vis = mix(1.0, mix(max(gs.r, sky_floor), 1.0, up), sky_occlusion);
+		vis = mix(1.0, mix(max(gs.r, sky_floor), 1.0, pow(up, sky_curve)), sky_occlusion);
 	}
 	wet_surface(wpos, normalize(wnrm), max(wpos.y - g, 0.0), TIME, alb, rough, ns);
 	ALBEDO = alb;

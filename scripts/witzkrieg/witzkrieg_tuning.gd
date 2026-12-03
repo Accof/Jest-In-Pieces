@@ -8,10 +8,16 @@ extends CanvasLayer
 ## Opened with F8 in the atmosphere test (WitzkriegGame). While it is open the
 ## mouse is free; click outside it to look around again.
 
-## The environment's controls (not materials): the ambient trial.
+## The environment's controls (not materials): the ambient and depth
+## trials (WitzkriegAtmosphere): name -> [label, min, max, its static var,
+## the approved value].
 const AMBIENT := {
-	"ambient_sky": ["Ambient from sky (share)", 0.0, 1.0],
-	"ambient_gain": ["Sky ambient gain", 0.5, 4.0],
+	"ambient_sky": ["Ambient from sky (share)", 0.0, 1.0, "ambient_sky", 0.0],
+	"ambient_gain": ["Sky ambient gain", 0.5, 4.0, "ambient_sky_gain", 2.0],
+	"depth_occlusion": ["Depth occlusion: timber, props", 0.0, 1.0, "depth_occlusion", 0.6],
+	"depth_occlusion_mud": ["Depth occlusion: mud", 0.0, 1.0, "depth_occlusion_mud", 1.0],
+	"depth_curve": ["Depth curve (1 linear)", 0.5, 3.0, "depth_curve", 1.0],
+	"ambient_lift": ["Ambient lift", 0.6, 1.8, "ambient_lift", 1.0],
 }
 
 var _panel: PanelContainer
@@ -61,7 +67,7 @@ func _ready() -> void:
 		s.max_value = t[2]
 		s.step = 0.01
 		s.custom_minimum_size = Vector2(300, 16)
-		s.value = WitzkriegAtmosphere.ambient_sky if k == "ambient_sky" else WitzkriegAtmosphere.ambient_sky_gain
+		s.value = WitzkriegAtmosphere.setting(t[3])
 		s.value_changed.connect(_ambient.bind(k))
 		box.add_child(s)
 		_labels[k] = l
@@ -96,12 +102,15 @@ func _label(k: String) -> void:
 
 
 func _ambient(v: float, k: String) -> void:
-	if k == "ambient_sky":
-		WitzkriegAtmosphere.ambient_sky = v
-	else:
-		WitzkriegAtmosphere.ambient_sky_gain = v
+	WitzkriegAtmosphere.set_setting(AMBIENT[k][3], v)
 	for we in get_tree().root.find_children("*", "WorldEnvironment", true, false):
 		WitzkriegAtmosphere.apply_ambient((we as WorldEnvironment).environment)
+	var mats: Array = WitzkriegMaterials.materials()
+	for n: String in WitzkriegKit.SIZE:
+		var mm: Variant = WitzkriegKit.model(n).material
+		if mm and not mm in mats:
+			mats.append(mm)
+	WitzkriegAtmosphere.apply_depth(mats)
 	_label(k)
 
 
@@ -115,6 +124,6 @@ func _copy() -> void:
 func _reset() -> void:
 	for k: String in _sliders:
 		if AMBIENT.has(k):
-			(_sliders[k] as HSlider).value = 0.0 if k == "ambient_sky" else 2.0
+			(_sliders[k] as HSlider).value = AMBIENT[k][4]
 		else:
 			(_sliders[k] as HSlider).value = WitzkriegMaterials.default_value(k)

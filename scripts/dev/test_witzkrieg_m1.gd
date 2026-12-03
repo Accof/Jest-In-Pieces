@@ -177,6 +177,11 @@ func _run() -> void:
 		and float(gm.get_shader_parameter("wl_wetness")) == 1.0 and float(gm.get_shader_parameter("wetness")) == 0.0
 		and WitzkriegMaterials.materials().size() >= 3 and WitzkriegMaterials.materials().has(gm),
 		"materials on by default: drenched timber, duckboards and mud (%d materials), the old wetness off" % WitzkriegMaterials.materials().size())
+	_check(is_equal_approx(float(gm.get_shader_parameter("sky_occlusion")), WitzkriegAtmosphere.depth_occlusion_mud)
+		and is_equal_approx(float(tm.get_shader_parameter("sky_occlusion")), WitzkriegAtmosphere.depth_occlusion)
+		and is_equal_approx(float(tm.get_shader_parameter("sky_curve")), WitzkriegAtmosphere.depth_curve)
+		and tm.get_shader_parameter("sky_on") == true,
+		"depth occlusion: the mud %.2f, the timber %.2f along curve %.2f, under the trench's sky" % [WitzkriegAtmosphere.depth_occlusion_mud, WitzkriegAtmosphere.depth_occlusion, WitzkriegAtmosphere.depth_curve])
 	WitzkriegMaterials.set_param("clearcoat", 0.5)
 	_check(is_equal_approx(float(tm.get_shader_parameter("wl_clearcoat")), float(WitzkriegMaterials.TIMBER.wl_clearcoat) * 0.5)
 		and is_equal_approx(float(gm.get_shader_parameter("wl_clearcoat")), float(WitzkriegMaterials.MUD.wl_clearcoat) * 0.5),
