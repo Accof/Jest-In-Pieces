@@ -169,6 +169,33 @@ Two routes to shape that would work:
 
 Both are offered for review, not made.
 
+**Depth occlusion: trial built, left as approved.** `WitzkriegAtmosphere.depth_occlusion` (timber,
+duckboards, props), `depth_occlusion_mud`, `depth_curve` (how the sky opens up a wall: 1 linear,
+>1 darker low down) and `ambient_lift` (the ambient raised to keep the tops as bright; the mist's
+ambient is divided by it, so the air does not brighten) are set by `apply_depth()`. They are live
+on F8, and `render_witzkrieg_atmos -- trench trial tquick depth= mud= curve= lift=` renders them.
+
+- **Measured in the section:** the trench floor sees 38–76 % of the sky (mean 0.56), so with the
+  approved 0.6 a wall's foot gets ~0.74 of the ambient at its top. A real 2 m trench gets about a
+  third.
+- **The trial** (1.0, 1.0, 1.8, 1.2; `reference/depth_occlusion_trial_2026-12-03.jpg`, three views)
+  changed the trench by **only a few percent, evenly**:
+  - top-to-bottom ratio 1.58 → 1.60, 1.40 → 1.41 and 1.60 → 1.63;
+  - mean −1 to +4 %.
+
+  The parameters were verified applied. The walls are lit mostly by the sun (most walls in the
+  section get some), the bounce light (SSIL) and the haze. On the dark wood the direct light is
+  roughly ten times the ambient, so scaling the ambient with depth only moves the fully shaded
+  parts.
+- **A bug found and fixed:** the material milestone had set the mud's occlusion to 0.6 (from the
+  art pass's 1.0) through the dressing's sky-parameter loop. The mud is now excluded from that
+  loop and takes `depth_occlusion_mud`, restored to 1.0. The same measurement shows this is
+  negligible on screen.
+
+What does shape the trench, then, is the direct light and its shadows: the sun's softness
+(angular size 14°), its energy, and the parapet's shadow on the walls. That would be the next
+thing to look at, if wanted.
+
 ## 5. The controlled comparison
 
 `scripts/dev/compare_materials.gd` (`scenes/compare_materials.tscn`): the same 2K wall
