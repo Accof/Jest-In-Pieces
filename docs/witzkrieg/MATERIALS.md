@@ -137,6 +137,38 @@ The other uniforms in `wet_layers` and `wood_detail` are documented in the inclu
 
 Nothing was darkened. The environment is as it was.
 
+### Follow-ups after approval (3 Dec): BC7, and a sky ambient trial
+
+**BC7 for the wall albedos: tried, not kept.** Both walls' albedos were imported as BC7 and the same
+views rendered. At 2× magnification the two are indistinguishable. The mean difference was
+1.7/255, part of it the moving water runs, and the colour variation (chroma std) was 6.1 against
+6.1. The wood is dark, low-chroma brown, which BC1 holds well. BC7 would cost +2.8 MB per wall for
+nothing visible, so the imports are unchanged (BC1).
+
+**Sky ambient: trial built, left at 0.** `WitzkriegAtmosphere.ambient_sky` (a share of the ambient
+from the sky) and `ambient_sky_gain` (its boost; the constant share is kept exactly by dividing
+its colour) are set in `apply_ambient()`, and are live on F8 ("Ambient from sky", "Sky ambient
+gain"). The comparison (`reference/ambient_sky_trial_2026-12-03.jpg`, first person and oblique)
+found:
+
+| Share, gain | Mean | Floor ÷ wall | Wall contrast (fp / oblique) |
+|---|---|---|---|
+| 0 (approved) | 74 / 94 | 0.94 / 0.76 | 22.9 / 56.9 |
+| 0.5, 2.0 | 81 / 100 | 0.92 / 0.78 | — |
+| 1.0, 1.55 | 89 / 106 | 0.89 / 0.80 | 25.2 / 52.0 |
+
+The sky share mainly **brightens**, which the game's auto exposure would largely cancel. It adds
+**little and mixed shape**. Witzkrieg's sky is brightest at the hazy horizon (0.6) and dim
+overhead (0.33), so its light lands on vertical walls rather than on upward faces. A real overcast
+is the reverse, about 3:1 brighter at the zenith.
+
+Two routes to shape that would work:
+- **A brighter zenith in the sky:** changes how the sky looks.
+- **Stronger depth occlusion of the ambient:** walls darker low in the trench and lighter near the
+  top. The materials already have this from the trench's sky texture (`sky_occlusion`).
+
+Both are offered for review, not made.
+
 ## 5. The controlled comparison
 
 `scripts/dev/compare_materials.gd` (`scenes/compare_materials.tscn`): the same 2K wall
