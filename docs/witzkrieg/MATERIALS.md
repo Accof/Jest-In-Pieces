@@ -125,7 +125,7 @@ The other uniforms in `wet_layers` and `wood_detail` are documented in the inclu
 | What | Finding |
 |---|---|
 | Ambient | `AMBIENT_SOURCE_COLOR`, constant (0.64, 0.67, 0.66). It is non-directional, so walls in shade are lit evenly from everywhere: **the main reason the material views look flat.** An ambient from the sky (partly) would give tops and faces different light. This is an environment change, so it was **not made**; it is offered for review. |
-| Sun | Energy 0.65, specular 0.1 (deliberately no glint), angular size 14°, high (~59°). In a 2 m wide, 2 m deep trench it shades the walls completely, so they are lit by ambient and SSIL only. |
+| Sun | Energy 0.65, specular 0.1 (deliberately no glint), angular size 14° (0 since 3 Dec, `PERFORMANCE.md`), high (~59°). In a 2 m wide, 2 m deep trench it shades the walls completely, so they are lit by ambient and SSIL only. |
 | Sky radiance and reflections | Reflections come from the layered rain sky (radiance 128, quality mode). The water film reflects the sky. That is right on upward faces and edges. On vertical faces the real reflection would be the opposite wall, which Godot's sky reflection does not know. The game's sky-visibility AO (`sky_occlusion` 0.6) and the film's breaking-up keep this down. |
 | Screen-space reflections | On: 48 steps, fade 0.1/2.5, depth tolerance 0.3. SSR uses the base surface's roughness, which stays ≥ ~0.32 under water, so it rarely applies to the timber. The film's reflections are the sky's. The standing water (low roughness) does get SSR. |
 | Reflection probes | Tested in the comparison: a box-projected probe over the trench. **Negligible difference** to the film (its highlights come from faces seeing the sky strip), so none are used. That saves a capture per probe and its atlas. |
@@ -287,8 +287,7 @@ still bothers you, supply one 4K `timber_wall_intact` for a direct comparison.
 
 - **The tightest curve of a board's top edge** still shows a thin band of stretched grain at
   very close range: a single planar projection cannot follow it.
-- **Mud floor glints:** some bright specks on the mud floor beside the duckboards can read as
-  glitter. Tune with F8 "Clearcoat / film intensity" in game; a mud-only control can follow.
+- **Mud floor glints:** gone since 3 Dec. They were the 14° sun's widened highlight on wet patches; the sun's size is now 0 (`PERFORMANCE.md`).
 - **The trench views were rendered before the bevel fix.** The fix only changes the thin top-edge
   bands, so the comparison sheets (rendered after it) are the reference for close range. The
   trench signs' names differ between the two sets: the level's own signs pick their names

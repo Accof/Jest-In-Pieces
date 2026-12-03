@@ -46,7 +46,7 @@ Witzkrieg's own weather. Every tunable is a constant at the top of the file.
 
 - **Light:**
   - a flat grey overcast sky with no sun disc and no warm glow;
-  - a soft directional light from high behind the cloud: energy 0.65, a 14° angular size, shadow
+  - a soft directional light from high behind the cloud: energy 0.65, a 14° angular size (0 since 3 Dec, for frame time: `PERFORMANCE.md`), shadow
     opacity 0.45, so the shadows are faint and soft;
   - a fixed grey-green ambient;
   - filmic tonemapping at exposure 0.95, with narrow auto-exposure;

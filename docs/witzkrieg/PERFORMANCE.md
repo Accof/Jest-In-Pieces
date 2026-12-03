@@ -138,7 +138,25 @@ Checked:
 - `test_witzkrieg_m1`: 0 failed, run headless. The cloud server now has 7 GB, and the
   software-rendered run is killed for memory with or without this change.
 
-**Still to decide, as these change the look:**
+## The sun and the lanterns (approved by Andrew, 3 Dec: "go with the extra savings too")
 
-- the sun's soft-shadow size 0, with blur for soft edges (3.5–4.5 ms);
-- shadows on the nearest lantern only (1.6–2.3 ms).
+- **The sun's size is 0** (was 14°; `WitzkriegAtmosphere.sun_angular`). Any size above 0 makes
+  Godot search for the penumbra (PCSS): 3.5–4.5 ms. The blur (4) keeps the edges soft. The
+  F8 slider still goes up to 20, and its label gives the cost.
+- **Only the nearest lantern casts shadows** (`WitzkriegDressing._nearest_shadow`, checked
+  five times a second). A lantern must be 1 m nearer to take the shadow over, so it does not
+  flick between two. Graphics "Shadows: Off" is respected. The others still light the boards.
+  Each lantern's dual-paraboloid shadow redraws the trench twice a frame: 1.6–2.3 ms for the
+  three.
+
+The look (`reference/sun_lantern_savings_2026-12-03.jpg`; before from today's code with the old
+sun and every lantern shadowed):
+
+- Mean brightness: 89.8→90.5, 84.5→83.8 and 92.3→92.1.
+- Top-to-bottom ratio: 1.62→1.66, 1.47→1.53 and 1.64→1.70.
+- **The wet floor's white flecks are gone.** Godot widens the sun's highlight with its size,
+  so the 14° sun glittered on every wet patch. That was the "mud floor glints" in
+  `MATERIALS.md` §8.
+
+`test_witzkrieg_m1` now checks both changes and the walls' missing `discard` (0 failed). The
+benchmark's steps now time the old 14° sun and the 5° trial against the new default.
