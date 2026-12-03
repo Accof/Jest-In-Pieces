@@ -35,7 +35,7 @@ point out the conflict and ask; do not quietly change the direction.
 | [MATERIALS.md](MATERIALS.md) | Timber fidelity and environmental wetness: the blur investigation, the detail and layered wetness system, its controls, the comparisons, the 4K assessment | Approved 3 Dec 2026, on by default (A17) |
 | [ATMOSPHERE.md](ATMOSPHERE.md) | The quiet exploration atmosphere: overcast day, mist, rain, sound | Built (A15) |
 | [PERFORMANCE.md](PERFORMANCE.md) | Frame time on the M2: the F9 benchmark, its runs and the savings | Built (A18) |
-| [OPENING_ENVIRONMENT.md](OPENING_ENVIRONMENT.md) | The authored opening: a faithful reconstruction of the approved reference. Reference analysis, dimensions, camera, scene architecture, the supplied models, stages | **Proposed, 3 Dec 2026. Awaiting owner approval** |
+| [OPENING_ENVIRONMENT.md](OPENING_ENVIRONMENT.md) | The authored opening: a faithful reconstruction of the approved reference. Reference analysis, dimensions, camera, scene architecture, the supplied models, stages | Approved (A19). Stages B–C built; **the blockout awaits approval** |
 
 The three supplied documents are kept **verbatim** as delivered (1 December 2026). Change them only
 with the owner's explicit creative approval. Record approvals in the decision log rather than

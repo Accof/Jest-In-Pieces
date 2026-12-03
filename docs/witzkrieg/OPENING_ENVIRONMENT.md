@@ -3,7 +3,7 @@
 Milestone 4's first part: the location where the player wakes, built as a faithful reconstruction of
 the approved reference (`reference/witzkrieg_trench_reference.png`, A16).
 
-**Status: proposal approved 3 Dec 2026 (A19), with the decisions in §19 answered. Stages B and C in progress; the blockout stops for approval.** Once the
+**Status (3 Dec 2026): the proposal was approved (A19), with the §19 decisions answered. Stages B and C (the reference camera, the tools and the architectural blockout) are built (§20). Stopped for approval of the blockout's proportions before any dressing.** Once the
 proposal is approved, the architectural blockout (Stage C) gets its own visual approval before any
 dressing.
 
@@ -532,3 +532,152 @@ when verified.
 9. **Performance.** About 30 m of trench, around ten close props at 2K, three lanterns and a
    background. The budget is the section's current 28 ms (35 fps) on the M2 at 75 %, checked with
    F9.
+
+---
+
+## 20. Stages B and C: as built (3 Dec 2026)
+
+**Decisions (A19).** The answers to §19:
+
+- **FOV: try the change.** The experiment's camera is now the reference's **60° vertical**:
+  - `WitzkriegAtmosphere.fov` sets it; it is live on F8.
+  - The roguelite keeps 80°; it comes back when the experiment closes.
+  - The view model is scaled across the view (`FpsPlayer.apply_fov`, `_fov_rig`), so the hands
+    and gun cover the same part of the screen as at 80°.
+  - Aiming narrows the view in the same proportion as before.
+- **Props:** real-sized.
+- **Darkness:** a little, locally, later (Stage F). "Don't overdo it."
+- **The revolver** for now.
+- **No airship.**
+
+Andrew supplied the shovel, a supply chest (the crates), a hurricane lantern and a ruined stone
+church (§20.5).
+
+### 20.1 What was built
+
+| File | What it is |
+|---|---|
+| `scripts/witzkrieg/opening/opening_layout.gd` (`OpeningLayout`) | Every number: the camera, the floor's rise, both walls' vertices `[X, Z, timber top, ground, parapet top]`, the walkway, the props, the lanterns, the cross, the sign, the background. Generated from the fitting script that projected them onto the reference. No dice. |
+| `scripts/witzkrieg/opening/witzkrieg_opening.gd` (`WitzkriegOpening`) | Builds the blockout from the layout (below). |
+| `scripts/witzkrieg/opening/opening_dev.gd` (`OpeningDev`) | The comparison tools (§20.3). |
+| `WitzkriegGame.enter_opening()` | "Opening (development)" in the experiment's menu. The experiment's new game is unchanged. |
+| `scripts/dev/render_witzkrieg_opening.gd` | Captures through the reference camera, for my checks. |
+
+`WitzkriegOpening` builds seven layers:
+
+- **Ground:** a 0.2 m height grid, the floor inside the trench and the ground level outside, with
+  its collision.
+- **Structure:** board faces, revetment, end walls, one collision box per segment.
+- **Parapets.**
+- **Duckboards:** slats every 0.16 m on runners.
+- **Props:** volumes at real size, with simple collision.
+- **Lights:** three lanterns.
+- **Background:** the ridge, the ruin, the trees, stakes, the cross, the signboard.
+
+It has 31 collision bodies, and the player walks the trench and is stopped by the props.
+
+### 20.2 The reference camera (fitted)
+
+| Setting | Value |
+|---|---|
+| Position | layout (0, 0), the eye 1.65 m above the walkway |
+| Yaw | 0 (along the right wall's near run) |
+| Pitch | −5.5° |
+| FOV | 60° vertical, keep height (about 92° across at 16:9) |
+| Captures | the window's centre 16:9, at 1920×1080 |
+| Where the player wakes | (0.35, −5.0), facing along the trench |
+
+### 20.3 The tools (in the opening, development only)
+
+| Key | What it does |
+|---|---|
+| F2 | The reference camera: its fixed place, the player frozen, the view model hidden. |
+| F3 | The reference overlaid on the view, with its landmark lines. `[` and `]` change the opacity. |
+| F4 | Capture to `.bench/opening/`: the view, a 50 % overlay with the reference's interface and pistol masked, and a side by side. |
+| F5 | Layers: all / structure / props and lights / background. |
+| F6 | Geometry only: flat colours per layer. |
+
+F8 (tuning, now with the FOV slider) and F9 (the benchmark) also work here.
+
+### 20.4 The blockout against the reference
+
+The images are in `reference/opening/blockout/`:
+
+| File | What it shows |
+|---|---|
+| `reference_camera_blockout.jpg` | The blockout through the reference camera. |
+| `side_by_side.jpg` | The blockout beside the reference. |
+| `overlay50_shaded.jpg`, `overlay50_geometry.jpg` | 50 % overlays. |
+| `landmarks_on_blockout.jpg` | The reference's §3.4 landmarks in red over the geometry-only blockout. |
+| `plan_and_elevations.jpg` | The dimensioned plan and both wall elevations, as built. |
+| `top_down.jpg` | The engine's own top-down view. |
+| `player_view_60deg.jpg` | The player's own view at 60° from the reference place, with the revolver. |
+
+**Fitting changed some of §4's first estimates:**
+
+- **The crate stack is near the camera.** The mug (about 0.1 m tall) puts the crate tops about
+  1.5 m away, not 3 m. At that distance the reference's crates are the real chest: 1.0 m wide,
+  three high (1.26 m). So the left wall near the camera is at −1.4 m, not −1.75 m.
+- **The trench curves right gradually from about 5 m.** It is not a sharp bend at 12–16 m. Solving
+  the walkway and the wall feet back to the floor shows the walkway drifting towards the right
+  wall, and the left wall's far run coming round to face the camera, where lantern 3 hangs.
+- **The near left wall is a sandbag revetment** over about 1 m of timber, up to the ground (1.85 m).
+  The boarding starts at the lantern post.
+- **The floor rises 0.3 m** between Z 5 and 16. The slats alone asked for 0.8 m in 5 m, but the
+  far props' sizes and the bend's position fit a nearly flat floor much better: the generated
+  image draws its far slats too wide.
+- **The cross** is a 2.4 m wooden cross on the ground about 5 m to the right and 7 m ahead, behind
+  the right parapet.
+
+**Dimensions as built** (heights above the walkway's datum at that point):
+
+| | Value |
+|---|---|
+| Wall to wall | 4.1 m at the crate stack (Z 1.7), 3.6 m at the barrel (Z 5.1), 2.9–3.0 m at Z 7.1 |
+| Walkway | 0.8 m wide, slats every 0.16 m; its centre 0.4 m right of the camera, curving right to the end |
+| Left wall | revetment to 1.85 m over 1.0 m of timber, behind the camera to Z 2.2 (parapet 2.15–2.22); timber 1.82–1.85 with parapet 2.25–2.30 to Z 4.4; 0.54 m step in at Z 3.2–4.4; timber 1.80 → 1.70 with parapet 2.20 → 2.0 beyond |
+| Right wall | timber 2.30 with parapet 2.85 behind and beside the camera; 2.21/2.38 at Z 3.6; 2.05/2.10 from Z 6.3; 2.0/2.1 round the curve |
+| Lanterns | 1.57 m (on a 2.10 m post at Z 2.45), 1.20 m at Z 6.9, 1.37 m at Z 9.8 |
+| Props (real size) | crates 1.0 × 0.4, three high; barrel 1.02 m; small box 0.42 m; small crate 0.30 m; two barrels near the camera on the right; shovel 1.1 m leaning |
+| Length | about 8 m behind the reference camera (where the player wakes, then a collapsed end) and about 13 m ahead to the closed far end, which Stage I opens |
+
+**How close it is** (landmarks, at the reference's 959×540):
+
+- Within roughly 10–25 px: the barrel, the small box, all three lanterns, the crate stack's
+  right edge and top, both parapets' rise and fall, the walkway's edges, the cross and the ruin.
+- **Known differences:**
+  - The shovel is shorter: real-sized, by choice. The reference's comes out at 1.37 m.
+  - The near-left parapet sits about 15 px lower at the frame's left edge.
+  - The crate stack's top is about 20 px higher than the reference's.
+  - The background's trees and ridge are placeholders until Stage G.
+  - The reference's perspective is inconsistent (§3.1), so no geometry matches every line.
+
+### 20.5 The supplied models, round two (3 Dec)
+
+| Model | Triangles | Bounds (units) | Real size | Use |
+|---|---|---|---|---|
+| `old_shovel` | 19.3k | 0.24 × 1.0 × 0.08 | ~1.1 m, D-grip | **the reference's shovel** |
+| `wooden_treasure_chest` | 17.8k | 1.0 × 0.40 × 0.42 | 1.0 × 0.4 × 0.42 m: a supply crate with battens and rope handles | **the crate stack (×3)**, the small box |
+| `vintage_lantern` | 19.7k | 0.54 × 1.0 × 0.42 | ~0.35 m hurricane lantern | **all three lanterns** (its globe needs a glass/emission treatment) |
+| `ruined_stone_church` | 54.3k | 0.43 × 0.61 × 1.0 | ~32 m long ruin | **the background ruin** (decimate; seen only far off) |
+
+All have 3 × 2K textures and one material. They will be imported in Stages D and E.
+
+### 20.6 Checks
+
+- **`test_witzkrieg_m1`** (0 failed) now also checks:
+  - the experiment's field of view (60°, the view model scaled 0.688 across) and the roguelite's
+    80° restored on leaving;
+  - the menu entry;
+  - the opening built from its layout, with the player standing where he wakes and no maze;
+  - the reference camera's place and FOV, and F2 giving the player back;
+  - that two builds of the opening are identical.
+- **`test_rifle`:** 0 failed (aiming still narrows to 58° at the roguelite's 80°).
+
+### 20.7 Next, after approval
+
+- **Stage D:** the structure, from the approved real timber, sandbags and duckboards, to these
+  profiles.
+- **Stage E:** the dressing, with the supplied models.
+
+The blockout's numbers stay the reference; real assets fit to them, not the other way round.
