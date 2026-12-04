@@ -1543,6 +1543,11 @@ static func grade(env: Environment) -> void:
 	# their own mirror, and they were only a sheen on the wet surfaces for
 	# 2.4 ms on the M2 (the reflection probe keeps the boards and mud glossy)
 	env.ssr_enabled = false
+	# (4 Dec, the F9 numbers again) no screen-space indirect light either: 3.1 ms
+	# on the M2, for mostly the lanterns' warm bounce onto the boards (which
+	# Andrew found a little too much). GraphicsSettings leaves it off (no_ssil).
+	env.ssil_enabled = false
+	env.set_meta(&"no_ssil", true)
 	env.tonemap_exposure = LOOK.exposure
 	var sky_mat := env.sky.sky_material as ShaderMaterial
 	for k: String in ["zenith", "horizon", "cloud_light", "cloud_dark", "crisp", "cloud_contrast", "glow"]:
@@ -1880,9 +1885,10 @@ func _probe() -> void:
 ## the parapet, posts, lanterns and the sky beyond them as the reference's
 ## does. It renders only while a puddle is in view and near; the lightest
 ## settings (no volumetric air, screen-space effects, glow or omni shadows),
-## a quarter of the screen's size, nothing past 45 m. (The ground stays in it,
-## though it is never seen from below: on its own layer it would lose the
-## blood and impact decals, which project onto layer 1 only.)
+## a quarter of the screen's size, nothing past 45 m, every other frame.
+## (The ground stays in it, though it is never seen from below: on its own
+## layer it would lose the blood and impact decals, which project onto layer
+## 1 only.)
 ## The water itself, the rain and drips are left out of it.
 const MIRROR_SCALE := 0.25                ## of the screen's size (4 Dec: 0.4 cost 3.9 ms on the M2 with the rest)
 const MIRROR_FAR := 45.0                  ## the mirror draws nothing farther (the ridge, ruin, trees, smoke): the sky still shows
@@ -1892,6 +1898,7 @@ var mirror_vp: SubViewport
 var mirror_cam: Camera3D
 var mirror_y := 0.0
 var mirror_active := false
+var _mirror_frame := 0
 
 
 func _mirror(mats: Array) -> void:
@@ -1942,9 +1949,17 @@ func _mirror_update() -> void:
 	var on := mirror_on and cam != null and _puddles_seen(cam)
 	if on != mirror_active:
 		mirror_active = on
-		mirror_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+		_mirror_frame = 0
+		if not on:
+			mirror_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if not on:
 		return
+	# (4 Dec, the F9 numbers: 3.1 ms) every other frame: each image serves two
+	# frames, a frame behind when the view moves (hard to see in a puddle)
+	_mirror_frame += 1
+	if _mirror_frame % 2 == 0:
+		return
+	mirror_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if mirror_cam.environment == null:
 		_mirror_env()
 	var vs := get_viewport().get_visible_rect().size
