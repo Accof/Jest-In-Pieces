@@ -1169,3 +1169,35 @@ first (then a dressing round: bags, debris, near-left boards, drape).
   the haze**, as the reference's does, where the curve starts in the game. Finish this area
   first; the lessons apply as we expand.
 - **Checks:** `test_witzkrieg_m1` 0 failed (headless).
+
+## 28. Review round six: puddles, lantern paths, sky, church, smoke (4 Dec 2026)
+
+Andrew: the puddle sits in an obvious hollow; a few more around the trench near the
+duckboards; the sky's reflection duller; the reference's wet duckboards carry a path of lantern
+light; the clouds slightly darker; the church's smoke blocky and the church floating.
+
+![Reference, before, now](reference/opening/review6/puddles_glints_sky_church.jpg)
+
+- **Puddles** (`puddle_closeup.jpg`): the hollow 3 cm (was 5), the water at floor −8 mm (was
+  −22), the rim clods 2.8 cm (were 7.5; they read as a bank round a hole), the dark wet margin
+  out to 1.15 radii (was 1.4). `MORE_PUDDLES`: four more beside and under the walk, each kept
+  only clear of the walls and props, all where the floor is flat (they share the planar
+  mirror's plane); `_puds` replaces `L.PUDDLES` in every use. Reflection gain 0.38 (was 0.6),
+  reflectance neutral (0.56, 0.55, 0.53): the reference's reflected sky reads a cool mid grey
+  (~0.46; ours was ~0.59 and warm).
+- **Lantern paths:** a second light at each flame (`LanternGlint`, `glints`): energy 0.06,
+  specular 14, range 6 m, cull mask layer 6 (`GLINT`), which the duckboards and the floor's mud
+  carry. Almost no diffuse light, so the boards stay unwarmed; the duckboards' water film
+  (roughness 0.11) draws it into a path toward the eye. Flickers with its lantern; F10 too.
+- **Sky:** zenith (0.12, 0.13, 0.14), horizon (0.36, 0.37, 0.38), cover 0.08, mass_dark 0.76,
+  glow 0.16, the air over it 0.1. The sky is the trench's light: darkening it dropped the frame
+  to 0.24, so the ambient went from 0.55 to 0.74. Sky 0.537 (reference 0.562); frame 0.270
+  (0.279).
+- **Church** (`church_smoke.jpg`): placed on `_bg_h` at its middle, sunk 1.2 m, the ground
+  levelled round it (blending out 18–34 m); `_bg_h` split into `_crest`, `_bg_base` and the
+  scars. It had stood at RUIN's 35 m, about 6 m above the ground.
+- **Smoke:** 320 puffs (was 90), 20 m quads, slower (0.9–1.4 m/s), drifting gently right,
+  alpha 0.6 low to 0.24 high: a soft plume instead of a chain of separate blobs.
+- **Still different:** the sky is flatter than the reference's (std 0.09 against 0.15) and the
+  frame's contrast lower (0.18 against 0.21) since the ambient went up; the far fire is faint.
+- **Checks:** `test_witzkrieg_m1` 0 failed (headless).
