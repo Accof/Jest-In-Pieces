@@ -19,7 +19,7 @@ extends Node3D
 
 const L := preload("res://scripts/witzkrieg/opening/opening_layout.gd")
 const STEP := 0.15                       ## the ground grid near the trench (m): fine enough for the lumps
-const AREA := Rect2(-14.0, -12.0, 34.0, 38.0)   ## X, Z of that grid
+const AREA := Rect2(-14.0, -12.0, 38.0, 38.0)   ## X, Z of that grid (4 Dec: wider, for the T-junction's right arm)
 const WALL_T := 0.3                      ## the boarding's thickness behind its face
 const LEAN := 0.12                       ## (Andrew, 3 Dec) the revetment leans back into the earth (rad, ~7 degrees)
 const CUT_PAD := 0.35                    ## the floor runs this far under the walls (more than STEP, so the
@@ -74,6 +74,7 @@ func build(real := true) -> void:
 		_real_props()
 		_real_lights()
 		_debris()
+		_blockage()
 	_beyond()
 	_background()
 
@@ -164,7 +165,7 @@ func _ground_h(p: Vector2, outline: PackedVector2Array) -> float:
 		# (Andrew, 4 Dec eve: the near puddle sat in an obvious hollow) a shallow
 		# dip only, the water lying nearly level with the mud round it
 		var fl := L.floor_y(p.y) - 0.06 * _walk_k(p) - 0.03 * _puddle_k(p)
-		return fl + (_floor_lumps(p) if _real else 0.0)
+		return fl + (_floor_lumps(p) if _real else 0.0) + _blockage_h(p)
 	var best := 1e9
 	var h := 2.0
 	for wall: Array in [L.LEFT, L.RIGHT]:
@@ -239,6 +240,81 @@ func _spoil(p: Vector2) -> float:
 	var clods := _noise("spoil_clods", 2.6).get_noise_2dv(p) * 0.07
 	var berm := 0.12 * exp(-pow((d - 1.0) / 0.45, 2.0))
 	return ((maxf(mounds, -0.12) + clods + 0.06) * near + berm) * fade
+
+
+## (Andrew, 4 Dec: the T-junction's short left arm leads to a blockage) the
+## arm's far end caved in: a lumpy slope of earth rising to about 1.2 m
+## against its end, spilling 2.5 m back toward the junction.
+const BLOCK_END := -4.5                     ## the arm's blocked end (layout X)
+const BLOCK_ARM := Vector2(10.6, 13.8)      ## the arm's span in Z
+
+
+func _blockage_h(p: Vector2) -> float:
+	if p.x > BLOCK_END + 3.0 or p.y < BLOCK_ARM.x - 0.5 or p.y > BLOCK_ARM.y + 0.5:
+		return 0.0
+	var t := clampf((p.x - BLOCK_END) / 2.7, 0.0, 1.0)
+	var h := 1.2 * (1.0 - smoothstep(0.1, 1.0, t))
+	h *= 0.8 + 0.4 * (_noise("block", 1.3).get_noise_2dv(p) * 0.5 + 0.5)
+	h += _noise("block_clods", 5.0).get_noise_2dv(p) * 0.06 * (1.0 - t)
+	return maxf(h, 0.0)
+
+
+## The collapse dressed: the boarding torn out and lying in the spill, bags
+## tumbled down it, a coil of wire dragged across the arm in front of it.
+func _blockage() -> void:
+	var r := _rng_for("blockage")
+	var outline := _outline_cache()
+	var info := WitzkriegKit.model("sandbag_burlap")
+	if info.mesh:
+		var bag_m := _bag_mat(info.material)
+		var box: AABB = info.aabb
+		var sc := Vector3(BAG_L / box.size.x, BAG_T / box.size.y, BAG_D / box.size.z)
+		for i in 16:
+			var p := Vector2(BLOCK_END + r.randf_range(0.2, 2.6), r.randf_range(BLOCK_ARM.x + 0.35, BLOCK_ARM.y - 0.35))
+			var bas := Basis(Vector3.UP, r.randf() * TAU) * Basis(Vector3.RIGHT, r.randf_range(-0.6, 0.6)) * Basis(Vector3.FORWARD, r.randf_range(-0.4, 0.4))
+			var y := _ground_h(p, outline) + BAG_T * 0.3
+			_put("block_bag", info.mesh, bag_m, Transform3D(bas.scaled_local(sc * r.randf_range(0.9, 1.1)), L.world(p.x, y, p.y)),
+				Color(1, 1, 1, 1), "Props")
+	if _plank_m and not _plank_meshes.is_empty():
+		for i in 11:
+			var p := Vector2(BLOCK_END + r.randf_range(0.1, 2.4), r.randf_range(BLOCK_ARM.x + 0.2, BLOCK_ARM.y - 0.2))
+			var ln := r.randf_range(0.9, 2.1)
+			# torn boards: lying in the spill or jutting out of it at an angle
+			var b := Basis(Vector3.UP, r.randf() * TAU) * Basis(Vector3.RIGHT, PI * 0.5 + r.randf_range(-0.2, 0.2))
+			if r.randf() < 0.45:
+				b = Basis(Vector3.UP, r.randf() * TAU) * Basis(Vector3.FORWARD, r.randf_range(0.5, 1.1))
+			var y := _ground_h(p, outline) + 0.03
+			var v := r.randi_range(0, _plank_meshes.size() - 1)
+			_put("plank%d" % v, _plank_meshes[v], _plank_m, Transform3D(b.scaled_local(Vector3(ln, r.randf_range(0.18, 0.26), r.randf_range(0.03, 0.05))), L.world(p.x, y, p.y)),
+				_weathering(r, 0.0), "Props")
+		# a post or two snapped and leaning
+		for i in 2:
+			var p := Vector2(BLOCK_END + r.randf_range(0.6, 1.8), BLOCK_ARM.x + 0.3 if i == 0 else BLOCK_ARM.y - 0.3)
+			var b := Basis(Vector3.FORWARD, r.randf_range(-0.7, -0.35) if i == 0 else r.randf_range(0.35, 0.7)) * Basis(Vector3.UP, r.randf() * TAU)
+			var h := r.randf_range(1.3, 1.8)
+			_put("block_post%d" % i, _post_meshes[i % _post_meshes.size()], _post_m, Transform3D(b.scaled_local(Vector3(0.18, h, 0.16)),
+				L.world(p.x, _ground_h(p, outline), p.y) + b.y * h * 0.4), _weathering(r, 0.0), "Props")
+	# the wire: a coil dragged across the arm at the foot of the spill
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wire := PackedVector3Array()
+	var x0 := BLOCK_END + 2.75
+	var rad := 0.38
+	var turns := int((BLOCK_ARM.y - BLOCK_ARM.x - 0.4) / 0.3)
+	for i in turns * 14 + 1:
+		var a := TAU * float(i) / 14.0
+		var z := BLOCK_ARM.x + 0.2 + (BLOCK_ARM.y - BLOCK_ARM.x - 0.4) * float(i) / (turns * 14)
+		var g := _ground_h(Vector2(x0, z), outline)
+		var y := maxf(g + rad + cos(a) * rad * 0.9 - 0.08 * sin(z * 2.3), g + 0.02)
+		wire.append(L.world(x0 + sin(a) * rad * (1.0 + r.randf_range(-0.08, 0.08)), y, z))
+	_wire_strand(st, wire, r)
+	var mi := MeshInstance3D.new()
+	mi.name = "block_wire"
+	mi.mesh = st.commit()
+	mi.material_override = _wire_mat()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	layers.Props.add_child(mi)
+	_commit()
 
 
 ## 0..1: how far inside the walkway's strip (with a 0.1 m margin).
@@ -710,7 +786,8 @@ func _background() -> void:
 		# (Stage E) Andrew's ruined church, side on, on the rise (decimated, 1K textures)
 		# (Andrew, 4 Dec eve: it floated) on the ground's own height under it,
 		# sunk a little into the levelled pad (_bg_h)
-		var church := _model("ruined_church", Transform3D(Basis(Vector3.UP, PI * 0.5), L.world(rx - rs * 0.05, _bg_h(rx, rz, ridge) - 1.2, rz)))
+		# (4 Dec: the imposing hill) larger, crowning it: RUIN's scale over the model's 32 m
+		var church := _model("ruined_church", Transform3D(Basis(Vector3.UP, PI * 0.5).scaled(Vector3.ONE * rs / 32.0), L.world(rx - rs * 0.05, _bg_h(rx, rz, ridge) - 1.6, rz)))
 		if church:
 			church.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var fire := _cyl(_bl("Background"), "fire_marker", 1.6, 3.0, L.world(rx + rs * 0.45, rb + 1.5, rz), _mat("lamp"))
@@ -773,14 +850,23 @@ func _ground_scars(x: float, z: float, crest_z: float) -> float:
 	d -= smoothstep(0.25, 0.6, c) * 1.6
 	# the crest: torn and uneven
 	d += _noise("far_crest", 0.06).get_noise_2d(x * 1.7, 0.0) * 3.0 * exp(-pow((z - crest_z) / 25.0, 2.0))
-	# the trench lines (FAR_TRENCHES): a cut 1.4 m deep along each
+	# the trench lines (FAR_TRENCHES): a cut 1.4 m deep along each, and a bank
+	# of thrown-up spoil along its near lip (the side facing us), so each tier
+	# reads as a dark line up the hill
 	for line: Array in FAR_TRENCHES:
 		var best := 1e9
+		var near_side := false
 		for i in line.size() - 1:
 			var a := Vector2(float(line[i][0]), float(line[i][1]))
 			var b := Vector2(float(line[i + 1][0]), float(line[i + 1][1]))
-			best = minf(best, Vector2(x, z).distance_to(Geometry2D.get_closest_point_to_segment(Vector2(x, z), a, b)))
+			var q := Geometry2D.get_closest_point_to_segment(Vector2(x, z), a, b)
+			var dd := Vector2(x, z).distance_to(q)
+			if dd < best:
+				best = dd
+				near_side = z < q.y
 		d -= (1.0 - smoothstep(0.8, 3.0, best)) * 1.4
+		if near_side:
+			d += exp(-pow((best - 3.2) / 1.2, 2.0)) * 1.1
 	# the ruin stands on its own ground (RUIN's base): left as it was round it
 	var ruin: Array = L.RUIN
 	k *= smoothstep(22.0, 40.0, Vector2(x, z).distance_to(Vector2(float(ruin[0]), float(ruin[1]))))
@@ -789,10 +875,12 @@ func _ground_scars(x: float, z: float, crest_z: float) -> float:
 
 ## Old trench lines on the slope ahead [X, Z] (zig-zag, as the reference's
 ## distance has them), their pickets along the near lip.
+## (4 Dec: the imposing hill) tiers up its face toward the ruin, as the
+## reference's: each with a bank of spoil and bags along its near lip
 const FAR_TRENCHES := [
 	[[-90, 48], [-70, 44], [-52, 52], [-34, 46], [-16, 54], [2, 49], [18, 57], [34, 52], [52, 60], [72, 55], [96, 62]],
-	[[-110, 92], [-84, 98], [-60, 90], [-38, 99], [-14, 93], [10, 101], [32, 95], [58, 104], [84, 97], [120, 106]],
-	[[-70, 140], [-44, 147], [-22, 139], [4, 148], [28, 141], [100, 150], [130, 143]],
+	[[-110, 84], [-84, 90], [-60, 82], [-38, 91], [-14, 85], [10, 93], [32, 87], [58, 95], [84, 89], [120, 97]],
+	[[-80, 110], [-54, 116], [-30, 108], [-6, 115], [14, 109], [70, 114], [96, 108], [130, 116]],
 ]
 var _far_m: StandardMaterial3D
 
@@ -834,6 +922,28 @@ func _far_scatter() -> void:
 				var bas := Basis(Vector3(r.randf_range(-1, 1), 0, r.randf_range(-1, 1)).normalized() if r.randf() < 0.5 else Vector3.FORWARD, r.randf_range(0.0, 0.35))
 				xfs.append(Transform3D(bas.scaled_local(Vector3(0.1, ht, 0.1)), L.world(q.x, _bg_h(q.x, q.y, L.RIDGE) + ht * 0.4, q.y)))
 	_multi_far("FarPickets", post, bark, xfs)
+	# a row of bags (dark, low) along each line's near lip, on its bank
+	var bag := BoxMesh.new()
+	bag.size = Vector3.ONE
+	var bagm := StandardMaterial3D.new()
+	bagm.albedo_color = Color(0.3, 0.27, 0.24)              # a little darker than the hill: tiers, not floating dashes
+	bagm.roughness = 0.9
+	var bxf: Array[Transform3D] = []
+	var rb := _rng_for("far_bags")
+	for line: Array in FAR_TRENCHES:
+		for i in line.size() - 1:
+			var a := Vector2(float(line[i][0]), float(line[i][1]))
+			var b := Vector2(float(line[i + 1][0]), float(line[i + 1][1]))
+			var dir := (b - a).normalized()
+			var n := int(a.distance_to(b) / 0.9)
+			for k in n:
+				if rb.randf() < 0.12:
+					continue
+				var q := a.lerp(b, (k + 0.5) / n) + Vector2(0, -2.6)
+				var bb := Basis(Vector3.UP, -atan2(dir.y, dir.x) + rb.randf_range(-0.15, 0.15))
+				bxf.append(Transform3D(bb.scaled_local(Vector3(0.95, rb.randf_range(0.35, 0.6), 0.55)),
+					L.world(q.x, _bg_h(q.x, q.y, L.RIDGE) + 0.25, q.y)))
+	_multi_far("FarBags", bag, bagm, bxf)
 	# trees: trunks and limbs, unit cylinders scaled
 	var trunk := CylinderMesh.new()
 	trunk.top_radius = 0.2
@@ -855,13 +965,13 @@ func _far_scatter() -> void:
 	while placed < 110:
 		var x := rt.randf_range(-130.0, 170.0)
 		# thicker toward the crest
-		var z := lerpf(34.0, 235.0, pow(rt.randf(), 0.6))
+		var z := lerpf(34.0, 150.0, pow(rt.randf(), 0.7))           # (4 Dec) up the hill's face to its crown
 		if Vector2(x, z).distance_to(Vector2(float(ruin[0]), float(ruin[1]))) < 24.0:
 			continue
 		if absf(x - 2.0) < 10.0 and z < 60.0:
 			continue                                            # keep the near view down the trench clear
 		placed += 1
-		var h := rt.randf_range(3.5, 11.0)
+		var h := rt.randf_range(3.5, 11.0) * (1.0 + 0.5 * smoothstep(90.0, 135.0, z))   # the crown's stand the tallest
 		var w := 0.25 + h * 0.025
 		var base := L.world(x, _bg_h(x, z, L.RIDGE) - 0.3, z)
 		var tilt := Basis(Vector3(rt.randf_range(-1, 1), 0, rt.randf_range(-1, 1)).normalized(), rt.randf_range(0.0, 0.12))
@@ -1769,7 +1879,8 @@ func _real_wire() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var smat := _stake_mat()
-	for run: Array in [[L.LEFT, -1.0, "L", -6.5, 13.0, WIRE_BACK], [L.RIGHT, 1.0, "R", -1.0, 12.0, WIRE_BACK + 0.35]]:
+	# (4 Dec: the T-junction) on along the cross-trench too
+	for run: Array in [[L.LEFT, -1.0, "L", -6.5, 18.0, WIRE_BACK], [L.RIGHT, 1.0, "R", -1.0, 17.0, WIRE_BACK + 0.35]]:
 		var line := _offset_line(run[0], float(run[1]), float(run[5]))
 		var pts: Array[Vector2] = []
 		for q: Vector2 in line:

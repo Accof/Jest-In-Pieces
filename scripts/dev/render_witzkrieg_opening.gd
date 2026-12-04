@@ -2,7 +2,7 @@ extends Node
 ## Dev: the authored opening through its reference camera, for comparison with
 ## the approved reference (A19). Uses OpeningDev's capture (the view, the 50 %
 ## overlay, a side by side) into .bench/opening/, plus a top-down view.
-##   godot --path . --resolution 1920x1080 res://scenes/render_witzkrieg_opening.tscn [-- geom] [-- top] [-- player] [-- views] [-- walls [planks_only]] [-- unlit] [-- bags]
+##   godot --path . --resolution 1920x1080 res://scenes/render_witzkrieg_opening.tscn [-- geom] [-- top] [-- player] [-- views] [-- walls] [-- unlit] [-- junction] [-- bags]
 ## Software renders: for the geometry, not for colour or speed.
 const WK := preload("res://scripts/witzkrieg/witzkrieg_game.gd")
 
@@ -71,6 +71,19 @@ func _ready() -> void:
 			await dev.capture("unlit_planks_%s" % k)
 		wk.opening.set_lanterns(true)
 		wk.opening.set_wall_style("tripo")
+		dev.ref_cam.global_transform = OpeningLayout.camera_transform()
+	if "junction" in args:
+		# (4 Dec) the T-junction: from up the trench toward it, at it looking left to the
+		# blockage and right along the way on, and from above
+		var jv := {j_ahead = [1.6, 1.65, 6.0, 25.0, 2.0], j_left = [3.0, 1.65, 12.0, -95.0, -4.0],
+			j_right = [3.0, 1.65, 12.3, 88.0, 0.0], j_above = [2.0, 9.0, 2.0, 15.0, -38.0]}
+		for k: String in jv:
+			var v: Array = jv[k]
+			dev.ref_cam.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(float(v[4])), -deg_to_rad(float(v[3])), 0.0), EULER_ORDER_YXZ),
+				OpeningLayout.world(float(v[0]), OpeningLayout.floor_y(float(v[2])) + float(v[1]), float(v[2])))
+			for i in 4:
+				await get_tree().process_frame
+			await dev.capture(k)
 		dev.ref_cam.global_transform = OpeningLayout.camera_transform()
 	if "views" in args:
 		# extra viewpoints (layout X, height above the floor, Z, yaw right, pitch up)
