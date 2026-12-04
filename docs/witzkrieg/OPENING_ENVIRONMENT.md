@@ -938,6 +938,14 @@ Andrew approved trying the exact fix from §24: a mirrored camera for the water.
   glossy). The ground stays in the mirror though it is never seen from below: on its own
   layer it would lose the blood and impact decals, which project onto layer 1 only. To be
   measured again with F9.
+- **The second run (4 Dec, 01:48) could not be read for the mirror:** from its 15th step on,
+  the frame times climb to 39–48 ms (even "every material flat" read 3 ms *slower* than the
+  baseline): the fanless Air had warmed through two runs in a row and slowed. Its first steps
+  hold: the baseline was 33.6 ms (30 fps) against 35.3, in a larger window (2244×1195 against
+  2080×1055, 22 % more pixels), and SSR off now changes nothing (it is off). The mirror's new
+  cost needs a cool, quick run: **Shift+F9** now runs only a baseline, the mirror off, the
+  baseline again, the mirror off again and a third baseline (about 23 s; the baselines show
+  any drift).
 - **Measuring:** the F9 benchmark has a step, "opening: puddle mirror off",
   which gives it on the Mac (run it in the opening, looking at the puddles). (F9 did nothing in
   the opening at first: it waited for the region's environment, which the opening never makes;
