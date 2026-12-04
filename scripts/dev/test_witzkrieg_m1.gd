@@ -356,8 +356,15 @@ func _run() -> void:
 	_check(is_instance_valid(op.weather) and op.weather.rain != null and is_instance_valid(op.ambience) and is_instance_valid(op.mist)
 		and op.weather.bed == null and op.weather.wood.is_empty() and op.weather.water == null and op.weather.drips.size() > 0,
 		"the opening's air: the rain, drips, ground mist and the far war, without a maze; no rain or drip sounds")
+	# the puddles' planar reflection: on while a puddle is in view (the reference
+	# camera looks straight at them), its camera the player's mirrored in the water
 	var tools: OpeningDev = wk3._opening_tools
 	tools.set_reference(true)
+	await _frames(2)
+	var mt: Transform3D = WitzkriegOpening.mirror_transform(tools.ref_cam.global_transform, op.mirror_y)
+	var mirrored: bool = op.mirror_cam != null and op.mirror_active and op.mirror_cam.global_transform.is_equal_approx(mt) \
+		and is_equal_approx(mt.origin.y, 2.0 * op.mirror_y - tools.ref_cam.global_position.y) and mt.basis.y.y < 0.0
+	_check(mirrored, "the puddles' planar reflection: rendering while they are in view, from the camera mirrored in the water")
 	await _frames(1)
 	var cam_ok: bool = tools.ref_cam.is_current() and tools.ref_cam.global_transform.is_equal_approx(OpeningLayout.camera_transform()) and is_equal_approx(tools.ref_cam.fov, float(OpeningLayout.FOV_V)) and not wk3.player.view.visible
 	tools.set_reference(false)

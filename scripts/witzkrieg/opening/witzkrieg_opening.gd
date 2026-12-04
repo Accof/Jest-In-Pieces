@@ -37,6 +37,7 @@ var _geom_only := false
 
 ## real: the structure from the assets (Stage D); false: the blockout only.
 func build(real := true) -> void:
+	process_priority = 100                    # after the player's camera has moved (the puddles' mirror follows it)
 	for n in ["Ground", "Structure", "Parapets", "Duckboards", "Props", "Lights", "Background", "Blockout", "Collision"]:
 		var nd := Node3D.new()
 		nd.name = n
@@ -1482,6 +1483,7 @@ var _shadowed := 0
 ## Only the nearest lantern casts shadows (A18), handed over when another is a
 ## metre nearer.
 func _process(delta: float) -> void:
+	_mirror_update()
 	if lanterns.is_empty():
 		return
 	# the flames' slight flicker (the globe's shader flickers with them)
@@ -1783,14 +1785,16 @@ func _puddles() -> void:
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = L.world(x, L.floor_y(z) - 0.022, z)
+		mi.layers = MIRROR_SKIP
 		layers.Ground.add_child(mi)
-	_duck_water(m)
+	var wm := _duck_water(m)
 	_probe()
+	_mirror([m, wm])
 
 
 ## Water lying in the walk's hollow under the duckboards near the puddles,
 ## showing as glints between the slats (the reference's), in patches.
-func _duck_water(puddle_mat: ShaderMaterial) -> void:
+func _duck_water(puddle_mat: ShaderMaterial) -> ShaderMaterial:
 	var m := puddle_mat.duplicate() as ShaderMaterial
 	m.set_shader_parameter("patches", 1.0)
 	var pts: Array[Vector2] = []
@@ -1833,7 +1837,9 @@ func _duck_water(puddle_mat: ShaderMaterial) -> void:
 	mi.mesh = st.commit()
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.layers = MIRROR_SKIP
 	layers.Ground.add_child(mi)
+	return m
 
 
 ## (Andrew, 3 Dec: the puddles should reflect like the reference's) A
@@ -1861,4 +1867,120 @@ func _probe() -> void:
 	probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
 	probe.blend_distance = 0.6
 	layers.Ground.add_child(probe)
+
+
+# --- (Andrew, 4 Dec) the planar reflection --------------------------------------------------
+## A second camera, the player's mirrored in the water's plane, renders the
+## trench at a fraction of the screen's size into a texture the puddles show
+## (their shader samples it where they stand on screen). So the water holds
+## the parapet, posts, lanterns and the sky beyond them as the reference's
+## does. It renders only while a puddle is in view and near; the lightest
+## settings (no volumetric air, screen-space effects, glow or omni shadows).
+## The water itself, the rain and drips are left out of it.
+const MIRROR_SCALE := 0.4                 ## of the screen's size
+const MIRROR_SKIP := 16                   ## layer 5: the water (and what else the mirror leaves out)
+static var mirror_on := true              ## the bench switches it (F9)
+var mirror_vp: SubViewport
+var mirror_cam: Camera3D
+var mirror_y := 0.0
+var mirror_active := false
+
+
+func _mirror(mats: Array) -> void:
+	mirror_y = L.floor_y(float(L.PUDDLES[0][1])) - 0.022
+	mirror_vp = SubViewport.new()
+	mirror_vp.name = "PuddleReflection"
+	mirror_vp.size = Vector2i(768, 432)
+	mirror_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	mirror_vp.positional_shadow_atlas_size = 0
+	mirror_vp.msaa_3d = Viewport.MSAA_DISABLED
+	mirror_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	mirror_vp.audio_listener_enable_3d = false
+	add_child(mirror_vp)
+	mirror_cam = Camera3D.new()
+	mirror_cam.name = "MirrorCamera"
+	mirror_cam.cull_mask = 0xFFFFF & ~(2 | MIRROR_SKIP)
+	mirror_vp.add_child(mirror_cam)
+	mirror_cam.current = true
+	var tex := mirror_vp.get_texture()
+	for m: ShaderMaterial in mats:
+		m.set_shader_parameter("reflection", tex)
+		m.set_shader_parameter("planar", 1.0)
+
+
+## The mirror's own air: the scene's environment without the costly passes,
+## its tone left linear (the puddles' pass tones it with everything else).
+func _mirror_env() -> void:
+	var src := get_world_3d().environment
+	if src == null:
+		return
+	var e := src.duplicate() as Environment
+	e.volumetric_fog_enabled = false
+	e.ssr_enabled = false
+	e.ssao_enabled = false
+	e.ssil_enabled = false
+	e.sdfgi_enabled = false
+	e.glow_enabled = false
+	e.adjustment_enabled = false
+	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	e.tonemap_exposure = 1.0
+	mirror_cam.environment = e
+
+
+func _mirror_update() -> void:
+	if mirror_cam == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	var on := mirror_on and cam != null and _puddles_seen(cam)
+	if on != mirror_active:
+		mirror_active = on
+		mirror_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	if not on:
+		return
+	if mirror_cam.environment == null:
+		_mirror_env()
+	var vs := get_viewport().get_visible_rect().size
+	var want := Vector2i(maxi(64, int(vs.x * MIRROR_SCALE)), maxi(36, int(vs.y * MIRROR_SCALE)))
+	if mirror_vp.size != want:
+		mirror_vp.size = want
+	mirror_cam.global_transform = mirror_transform(cam.global_transform, mirror_y)
+	mirror_cam.fov = cam.fov
+	mirror_cam.keep_aspect = cam.keep_aspect
+	mirror_cam.near = cam.near
+	mirror_cam.far = cam.far
+
+
+## A camera's transform mirrored in the horizontal plane at height y (kept
+## right-handed: its image comes out flipped left to right, which the
+## puddles' shader undoes).
+static func mirror_transform(t: Transform3D, y: float) -> Transform3D:
+	var m := Basis(Vector3(1, 0, 0), Vector3(0, -1, 0), Vector3(0, 0, 1)) * t.basis
+	return Transform3D(Basis(-m.x, m.y, m.z), Vector3(t.origin.x, 2.0 * y - t.origin.y, t.origin.z))
+
+
+## Any puddle (or the walk's water) in view and within 25 m.
+func _puddles_seen(cam: Camera3D) -> bool:
+	var at := cam.global_position
+	for pd: Array in L.PUDDLES:
+		var c := L.world(float(pd[0]), L.floor_y(float(pd[1])), float(pd[1]))
+		if c.distance_to(at) > 25.0:
+			continue
+		for o: Vector3 in [Vector3.ZERO, Vector3(float(pd[2]), 0, 0), Vector3(-float(pd[2]), 0, 0), Vector3(0, 0, float(pd[3])), Vector3(0, 0, -float(pd[3]))]:
+			if cam.is_position_in_frustum(c + o):
+				return true
+	for z: float in [1.5, 3.0, 4.5, 6.0, 7.5]:
+		var at2: Array = _duck_at(z)
+		if at2[0].distance_to(at) < 25.0 and cam.is_position_in_frustum(at2[0]):
+			return true
+	return false
+
+
+func _duck_at(z: float) -> Array:
+	var x := float(L.DUCK[0][0])
+	for i in L.DUCK.size() - 1:
+		var a: Array = L.DUCK[i]
+		var b: Array = L.DUCK[i + 1]
+		if z >= float(a[1]) and z <= float(b[1]):
+			x = lerpf(float(a[0]), float(b[0]), (z - float(a[1])) / (float(b[1]) - float(a[1])))
+	return [L.world(x, L.floor_y(z), z)]
 

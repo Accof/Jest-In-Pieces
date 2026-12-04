@@ -36,6 +36,7 @@ const STEPS := [
 	["mud wetness layers off", ["mudwet"]],
 	["every material flat", ["flat"]],
 	["section dressing hidden", ["dressing"]],
+	["opening: puddle mirror off", ["mirror"]],
 	["all of the above off", ["volfog", "mist", "ssil", "ssr", "ssao", "glow", "depthfog", "rain", "sunshadow", "lightshadow", "flat"]],
 	["render scale 0.5", ["scale50"]],
 ]
@@ -230,6 +231,8 @@ func _apply(off: Array) -> void:
 		mist.visible = _base.mist and not "mist" in off
 	if is_instance_valid(game.dressing):
 		game.dressing.visible = _base.dressing and not "dressing" in off
+	if "opening" in game and is_instance_valid(game.opening):
+		game.opening.mirror_on = not "mirror" in off
 	for m: Variant in _base.mudwet:
 		if is_instance_valid(m):
 			(m as ShaderMaterial).set_shader_parameter("wl_wetness", 0.0 if "mudwet" in off else _base.mudwet[m])

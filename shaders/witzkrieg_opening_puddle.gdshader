@@ -24,6 +24,14 @@ uniform float roughness = 0.0;
 uniform float rain = 0.6;
 uniform float ripple = 0.006;
 uniform float patches = 0.0;
+// (Andrew, 4 Dec) the planar reflection: the scene mirrored in the water's
+// plane by a second camera (WitzkriegOpening._mirror), so the water holds the
+// parapet, posts and the sky beyond them exactly. When on, the reflection is
+// that image (the probe and screen-space reflections are left out).
+uniform sampler2D reflection : source_color, filter_linear, repeat_disable;
+uniform float planar = 0.0;
+uniform float reflection_gain = 0.6;   // the reference's sky in the water reads about two thirds as bright as the sky
+uniform float distort = 0.025;        // how much the rain rings bend the mirrored image
 
 varying vec3 wpos;
 
@@ -45,10 +53,18 @@ void fragment() {
 	float across = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
 	float mir = mix(mirror_down, mirror_across, across);
 	// metallic: the base colour is the reflectance; what is left over is diffuse silt
-	ALBEDO = mix(silt * mix(0.8, 1.15, m), reflectance, mir);
-	METALLIC = mir;
+	if (planar > 0.5) {
+		vec2 ruv = vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + vec2(-nw.x, nw.z) * distort;
+		vec3 refl = texture(reflection, clamp(ruv, vec2(0.001), vec2(0.999))).rgb;
+		ALBEDO = silt * mix(0.8, 1.15, m) * (1.0 - mir);
+		METALLIC = 0.0;
+		EMISSION = refl * reflectance / max(reflectance.r, 0.01) * mir * reflection_gain;
+	} else {
+		ALBEDO = mix(silt * mix(0.8, 1.15, m), reflectance, mir);
+		METALLIC = mir;
+	}
 	ROUGHNESS = roughness + 0.08 * smoothstep(0.6, 0.95, UV.x);     // scummed at the rim
-	SPECULAR = 0.5;
+	SPECULAR = planar > 0.5 ? 0.06 : 0.5;
 	float a = 1.0 - smoothstep(0.78, 0.98, UV.x + (n - 0.5) * 0.45);
 	if (patches > 0.0) {
 		float pn = texture(noise_tex, wpos.xz * 0.35 + 0.21).b;
