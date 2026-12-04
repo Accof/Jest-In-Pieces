@@ -370,6 +370,25 @@ func _run() -> void:
 	tools.set_reference(false)
 	await _frames(1)
 	_check(cam_ok and wk3.player.camera.is_current() and wk3.player.view.visible, "the reference camera: its fixed place and 60 degrees, the view model away; F2 again gives the player back")
+	# F9: the benchmark runs in the opening too (short steps here), the mirror among its switches
+	var bench := WitzkriegBench.new()
+	bench.game = wk3
+	bench.warmup = 0.02
+	bench.measure = 0.02
+	wk3._bench = bench
+	wk3.add_child(bench)
+	var f9 := InputEventKey.new()
+	f9.keycode = KEY_F9
+	f9.pressed = true
+	wk3._unhandled_input(f9)
+	var started: bool = bench.running
+	for i in 2000:
+		if not bench.running:
+			break
+		await get_tree().process_frame
+	_check(started and not bench.running and bench._results.size() == WitzkriegBench.STEPS.size() and WitzkriegOpening.mirror_on,
+		"F9 in the opening: the benchmark runs through its %d steps (the puddle mirror among them) and puts everything back" % WitzkriegBench.STEPS.size())
+	bench.visible = false
 	# the same place every time: a second build matches the first
 	var op2 := WitzkriegOpening.new()
 	add_child(op2)

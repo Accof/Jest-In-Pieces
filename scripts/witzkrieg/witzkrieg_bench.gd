@@ -170,14 +170,27 @@ func _lights() -> Array:
 
 
 func _mist() -> Node3D:
+	if _opening():
+		return game.opening.mist
 	var art: Node = game.maze.get_node_or_null("Art") if is_instance_valid(game.maze) else null
 	return art.get("mist") if art else null
+
+
+## The opening, when the bench runs there (its own weather and mist).
+func _opening() -> bool:
+	return "opening" in game and is_instance_valid(game.opening) and game.opening.is_inside_tree()
+
+
+func _weather() -> Node:
+	if _opening() and is_instance_valid(game.opening.weather):
+		return game.opening.weather
+	return game.weather
 
 
 func _snapshot() -> void:
 	var env := _env()
 	var sun: DirectionalLight3D = game._sun
-	var w: Node = game.weather
+	var w: Node = _weather()
 	_base = {
 		volfog = env.volumetric_fog_enabled, ssil = env.ssil_enabled, ssr = env.ssr_enabled,
 		ssao = env.ssao_enabled, glow = env.glow_enabled, depthfog = env.fog_enabled,
@@ -203,7 +216,7 @@ func _mud_wet() -> Dictionary:
 func _apply(off: Array) -> void:
 	var env := _env()
 	var sun: DirectionalLight3D = game._sun
-	var w: Node = game.weather
+	var w: Node = _weather()
 	env.volumetric_fog_enabled = _base.volfog and not "volfog" in off
 	env.ssil_enabled = _base.ssil and not "ssil" in off
 	env.ssr_enabled = _base.ssr and not "ssr" in off
@@ -231,7 +244,7 @@ func _apply(off: Array) -> void:
 		mist.visible = _base.mist and not "mist" in off
 	if is_instance_valid(game.dressing):
 		game.dressing.visible = _base.dressing and not "dressing" in off
-	if "opening" in game and is_instance_valid(game.opening):
+	if _opening():
 		game.opening.mirror_on = not "mirror" in off
 	for m: Variant in _base.mudwet:
 		if is_instance_valid(m):

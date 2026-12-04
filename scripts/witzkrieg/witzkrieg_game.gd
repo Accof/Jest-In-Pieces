@@ -468,7 +468,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _bench and _bench.running:
 			get_viewport().set_input_as_handled()       # hold still until it is done
 			return
-		if state == State.PLAYING and event.keycode == KEY_F9 and _wk_env != null and not in_refuge:
+		# (4 Dec) any of the experiment's areas, the opening included (it has its own
+		# environment, so _wk_env was never set there and F9 did nothing)
+		if state == State.PLAYING and event.keycode == KEY_F9 and _world_env and _world_env.environment != null and not in_refuge:
 			if _bench == null:
 				_bench = WitzkriegBench.new()
 				_bench.game = self
