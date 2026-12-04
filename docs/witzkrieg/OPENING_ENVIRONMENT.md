@@ -931,6 +931,13 @@ Andrew approved trying the exact fix from §24: a mirrored camera for the water.
   large items: every material flat +9.0 ms, timber/duckboard materials flat +3.5, SSIL +2.5,
   SSR +2.4, sun shadows +2.4 (79 draws), SSAO +1.9. (A step that changes nothing in the
   opening, "section dressing hidden", reads +1.0: the noise is about ±1 ms.)
+- **Made cheaper (4 Dec, after those numbers):** the mirror at a quarter of the screen's size
+  (was 40 %) and drawing nothing past 45 m (the ridge, ruin, trees and smoke; the sky still
+  shows); the opening's screen-space reflections off (the puddles carry their own mirror;
+  they were a sheen on the wet surfaces for 2.4 ms; the probe keeps the boards and mud
+  glossy). The ground stays in the mirror though it is never seen from below: on its own
+  layer it would lose the blood and impact decals, which project onto layer 1 only. To be
+  measured again with F9.
 - **Measuring:** the F9 benchmark has a step, "opening: puddle mirror off",
   which gives it on the Mac (run it in the opening, looking at the puddles). (F9 did nothing in
   the opening at first: it waited for the region's environment, which the opening never makes;
