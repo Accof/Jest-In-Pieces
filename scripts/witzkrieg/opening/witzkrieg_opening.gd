@@ -44,6 +44,7 @@ func build(real := true) -> void:
 		add_child(nd)
 		layers[n] = nd
 	_real = real
+	_puds = _puddle_list()
 	_ground()
 	_walls(L.LEFT, -1.0)
 	_walls(L.RIGHT, 1.0)
@@ -160,7 +161,9 @@ func _out_normal(wall: Array, i: int, side: float) -> Vector2:
 func _ground_h(p: Vector2, outline: PackedVector2Array) -> float:
 	if Geometry2D.is_point_in_polygon(p, outline):
 		# (Stage D) the walkway sits in a shallow hollow, the puddles in deeper ones
-		var fl := L.floor_y(p.y) - 0.06 * _walk_k(p) - 0.05 * _puddle_k(p)
+		# (Andrew, 4 Dec eve: the near puddle sat in an obvious hollow) a shallow
+		# dip only, the water lying nearly level with the mud round it
+		var fl := L.floor_y(p.y) - 0.06 * _walk_k(p) - 0.03 * _puddle_k(p)
 		return fl + (_floor_lumps(p) if _real else 0.0)
 	var best := 1e9
 	var h := 2.0
@@ -208,10 +211,11 @@ func _floor_lumps(p: Vector2) -> float:
 	var heap := 0.08 * (1.0 - smoothstep(0.0, 0.5, d)) * (0.7 + 0.6 * _noise("heap", 0.9).get_noise_2dv(p))
 	# clods breaking the waterline round the puddles' rims
 	var isl := 0.0
-	for pd: Array in L.PUDDLES:
+	for pd: Array in _puds:
 		var dn := Vector2((p.x - float(pd[0])) / float(pd[2]), (p.y - float(pd[1])) / float(pd[3])).length()
 		var band := smoothstep(0.35, 0.6, dn) * (1.0 - smoothstep(0.95, 1.15, dn))
-		isl = maxf(isl, band * smoothstep(0.15, 0.45, _noise("islands", 5.0).get_noise_2dv(p)) * 0.075)
+		# (4 Dec eve) low: tall clods round the rim read as a bank, the water sunk in a hole
+		isl = maxf(isl, band * smoothstep(0.15, 0.45, _noise("islands", 5.0).get_noise_2dv(p)) * 0.028)
 	return (lumps + 0.012) * keep + heap * (1.0 - _walk_k(p)) + isl * (1.0 - _walk_k(p))
 
 
@@ -254,16 +258,39 @@ func _walk_k(p: Vector2) -> float:
 ## pools standing off it.
 func _wet_k(p: Vector2) -> float:
 	var k := 0.0
-	for pd: Array in L.PUDDLES:
+	for pd: Array in _puds:
 		var d := Vector2((p.x - float(pd[0])) / float(pd[2]), (p.y - float(pd[1])) / float(pd[3])).length()
-		k = maxf(k, clampf(1.0 - (d - 0.5) / 0.9, 0.0, 1.0))
+		k = maxf(k, clampf(1.0 - (d - 0.55) / 0.6, 0.0, 1.0))      # (4 Dec eve) a narrower dark margin: it ringed the hollow
 	return k
+
+
+## (Andrew, 4 Dec eve: "add a few more around the trench near the duckboards")
+## the reference's three, and these beside (and one under) the walkway, each
+## kept only where it lies clear of the walls and the props. All on the flat
+## part of the floor (z < 6.6) so they share the planar mirror's plane.
+const MORE_PUDDLES := [[-0.45, -2.0, 0.3, 0.2], [1.2, -0.3, 0.26, 0.18], [2.05, 5.9, 0.28, 0.2], [0.15, -4.2, 0.36, 0.22]]
+var _puds: Array = []
+
+
+func _puddle_list() -> Array:
+	var out: Array = L.PUDDLES.duplicate()
+	if not _real:
+		return out
+	var outline := _outline()
+	for pd: Array in MORE_PUDDLES:
+		var c := Vector2(float(pd[0]), float(pd[1]))
+		if not Geometry2D.is_point_in_polygon(c, outline):
+			continue
+		if _dist_out(c) < CUT_PAD + float(pd[2]) + 0.12 or _prop_clear(c) < 0.95:
+			continue
+		out.append(pd)
+	return out
 
 
 ## 0..1: inside one of the reference's puddles (ellipses [X, Z, rx, rz]).
 func _puddle_k(p: Vector2) -> float:
 	var k := 0.0
-	for pd: Array in L.PUDDLES:
+	for pd: Array in _puds:
 		var d := Vector2((p.x - float(pd[0])) / float(pd[2]), (p.y - float(pd[1])) / float(pd[3])).length()
 		k = maxf(k, 1.0 - smoothstep(0.6, 1.0, d))
 	return k
@@ -681,19 +708,35 @@ func _background() -> void:
 	_box(_bl("Background"), "ruin_tower", Vector3(rs * 0.18, rs * 0.6, rs * 0.18), L.world(rx - rs * 0.32, rb + rs * 0.3, rz), _mat("far"), false)
 	if _real:
 		# (Stage E) Andrew's ruined church, side on, on the rise (decimated, 1K textures)
-		var church := _model("ruined_church", Transform3D(Basis(Vector3.UP, PI * 0.5), L.world(rx - rs * 0.05, rb - 0.5, rz)))
+		# (Andrew, 4 Dec eve: it floated) on the ground's own height under it,
+		# sunk a little into the levelled pad (_bg_h)
+		var church := _model("ruined_church", Transform3D(Basis(Vector3.UP, PI * 0.5), L.world(rx - rs * 0.05, _bg_h(rx, rz, ridge) - 1.2, rz)))
 		if church:
 			church.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var fire := _cyl(_bl("Background"), "fire_marker", 1.6, 3.0, L.world(rx + rs * 0.45, rb + 1.5, rz), _mat("lamp"))
 	fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _real:
-		_real_far(rx, rz, rb, rs)
+		_real_far(rx, rz, _bg_h(rx, rz, ridge), rs)
 		_far_scatter()
 
 
 ## The background's height: the ground level near the trench, rising to the
 ## ridge's crest (interpolated along X) and falling away behind it.
 func _bg_h(x: float, z: float, ridge: Array) -> float:
+	var h := _bg_base(x, z, ridge)
+	if _real:
+		h += _ground_scars(x, z, _crest(x, ridge).x)
+		# (Andrew, 4 Dec eve: the church floated) its ground levelled to the
+		# height at its middle, blending out to the slope
+		var ruin: Array = L.RUIN
+		var dr := Vector2(x, z).distance_to(Vector2(float(ruin[0]), float(ruin[1])))
+		if dr < 34.0:
+			h = lerpf(h, _bg_base(float(ruin[0]), float(ruin[1]), ridge), 1.0 - smoothstep(18.0, 34.0, dr))
+	return h
+
+
+## The ridge's crest at X: (its Z, its height).
+func _crest(x: float, ridge: Array) -> Vector2:
 	var crest_z := 200.0
 	var crest_h := 10.0
 	for i in ridge.size() - 1:
@@ -703,16 +746,17 @@ func _bg_h(x: float, z: float, ridge: Array) -> float:
 			var t := (x - float(a[0])) / (float(b[0]) - float(a[0]))
 			crest_z = lerpf(float(a[1]), float(b[1]), t)
 			crest_h = lerpf(float(a[2]), float(b[2]), t)
+	return Vector2(crest_z, crest_h)
+
+
+## The smooth rise to the crest and the fall behind it (no scars).
+func _bg_base(x: float, z: float, ridge: Array) -> float:
+	var c := _crest(x, ridge)
 	var g := 2.0
-	var h: float
-	if z <= crest_z:
-		var t := clampf((z - AREA.end.y) / (crest_z - AREA.end.y), 0.0, 1.0)
-		h = g + (crest_h) * t * t * (3.0 - 2.0 * t)
-	else:
-		h = g + crest_h * maxf(0.0, 1.0 - (z - crest_z) / 150.0)
-	if _real:
-		h += _ground_scars(x, z, crest_z)
-	return h
+	if z <= c.x:
+		var t := clampf((z - AREA.end.y) / (c.x - AREA.end.y), 0.0, 1.0)
+		return g + c.y * t * t * (3.0 - 2.0 * t)
+	return g + c.y * maxf(0.0, 1.0 - (z - c.x) / 150.0)
 
 
 ## (Andrew, 4 Dec pm: the distance read as a flat grey band) the ground beyond:
@@ -1646,7 +1690,7 @@ func _real_duckboards() -> void:
 	# (Andrew, 4 Dec pm: the wow factor) the reference's slats glint with the
 	# sky all the way down the trench; ours were damp, not soaked
 	_duck_m = WitzkriegMaterials.duckboard_graded(plank.size, "opening", {wl_coverage = 0.9, wl_clearcoat = 1.0,
-		wl_film_rough = 0.05, wl_wet_rough = 0.18, wl_pooling = 1.0, wl_dry_patches = 0.0, tint = Color(0.74, 0.67, 0.6)}) \
+		wl_film_rough = 0.11, wl_wet_rough = 0.2, wl_pooling = 1.0, wl_dry_patches = 0.0, tint = Color(0.74, 0.67, 0.6)}) \
 		if WitzkriegMaterials.enabled else null
 	var mat: Material = _duck_m if _duck_m else _mat("duck")
 	var pts: Array[Vector2] = []
@@ -2228,19 +2272,48 @@ func _real_lights() -> void:
 		o.visible = lanterns_lit
 		layers.Lights.add_child(o)
 		lanterns.append(o)
+		# (Andrew, 4 Dec eve: the reference's wet duckboards carry a path of
+		# lantern light) a second light at the flame, all but no diffuse light,
+		# strong specular, reaching the walk and the wet floor only (layer 6):
+		# the water film streaks it toward the eye without warming the boards
+		var g := OmniLight3D.new()
+		g.name = "LanternGlint%d" % i
+		g.light_color = Color(1.0, 0.7, 0.45)
+		g.light_energy = 0.06
+		g.light_specular = 14.0
+		g.omni_range = 6.0
+		g.omni_attenuation = 1.2
+		g.light_cull_mask = GLINT
+		g.light_volumetric_fog_energy = 0.0
+		g.shadow_enabled = false
+		g.position = o.position
+		g.set_meta(&"energy", g.light_energy)
+		g.visible = lanterns_lit
+		layers.Lights.add_child(g)
+		glints.append(g)
 	counts.lanterns = lanterns.size()
+	for n in layers.Duckboards.get_children():
+		if n is GeometryInstance3D:
+			(n as GeometryInstance3D).layers |= GLINT
+	for n in layers.Ground.get_children():
+		if n is MeshInstance3D and (n as MeshInstance3D).material_override == _mud:
+			(n as GeometryInstance3D).layers |= GLINT
 	set_lanterns(lanterns_lit)
 
 
 ## (Andrew, 4 Dec pm: "almost tempted to remove the flames entirely") the
 ## trial: the lanterns lit (faintly) or out, their flames and light gone.
 static var lanterns_lit := true
+const GLINT := 32                          ## layer 6: lit by the lanterns' glint lights (the walk, the wet floor)
+var glints: Array[OmniLight3D] = []
 
 
 func set_lanterns(lit: bool) -> void:
 	lanterns_lit = lit
 	for o in lanterns:
 		o.visible = lit
+	for g in glints:
+		g.visible = lit
 	if _lantern_m:
 		_lantern_m.set_shader_parameter("lit", 1.0 if lit else 0.0)
 
@@ -2283,7 +2356,10 @@ func _process(delta: float) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	for i in lanterns.size():
 		var o := lanterns[i]
-		o.light_energy = float(o.get_meta(&"energy")) * (0.93 + 0.05 * sin(t * 11.3 + i * 2.1) + 0.03 * sin(t * 23.7 + i * 1.3))
+		var f := 0.93 + 0.05 * sin(t * 11.3 + i * 2.1) + 0.03 * sin(t * 23.7 + i * 1.3)
+		o.light_energy = float(o.get_meta(&"energy")) * f
+		if i < glints.size():
+			glints[i].light_energy = float(glints[i].get_meta(&"energy")) * f
 	_t_near -= delta
 	if _t_near > 0.0:
 		return
@@ -2313,14 +2389,17 @@ func _process(delta: float) -> void:
 ## keeps its own air.
 const LOOK := {
 	haze_begin = 12.0, haze_end = 110.0, haze_max = 0.6, haze_curve = 1.3,
-	air_density = 0.012, ambient = 0.55, contrast = 1.18, saturation = 0.4, exposure = 0.95,
+	air_density = 0.012, ambient = 0.74, contrast = 1.18, saturation = 0.4, exposure = 0.95,
 	air_tint = Color(0.53, 0.545, 0.56), mist_density = 0.035,
 	# (Andrew, 4 Dec pm: the wow factor) a heavier storm: ours was flat and
 	# bright (mean 0.71, 95th percentile 0.77 against the reference's 0.62 and
 	# 0.85); darker masses and bellies, brighter breaks between, more contrast
-	zenith = Color(0.14, 0.15, 0.16), horizon = Color(0.45, 0.46, 0.47),
-	cloud_light = Color(0.8, 0.81, 0.82), cloud_dark = Color(0.065, 0.07, 0.075),
-	crisp = 0.6, cloud_contrast = 1.65, glow = 0.3, cover = 0.05, mass_dark = 0.68, cloud_gain = 2.2, sky_haze = 0.3,
+	zenith = Color(0.12, 0.13, 0.14), horizon = Color(0.36, 0.37, 0.38),
+	# (Andrew, 4 Dec eve: the clouds slightly darker in the reference) a
+	# darker sky lights the trench less (its light is the sky's): the ambient
+	# raised to keep the frame's tone (0.24 against the reference's 0.28)
+	cloud_light = Color(0.78, 0.79, 0.8), cloud_dark = Color(0.06, 0.065, 0.07),
+	crisp = 0.6, cloud_contrast = 1.65, glow = 0.16, cover = 0.08, mass_dark = 0.76, cloud_gain = 2.2, sky_haze = 0.1,
 }
 
 
@@ -2381,7 +2460,7 @@ func atmosphere(p: Node3D) -> void:
 				drip.append(L.world(q.x, t - 0.05, q.y))
 				creak.append(L.world(q.x, t * 0.5, q.y))
 	var water: Array[Vector3] = []
-	for pd: Array in L.PUDDLES:
+	for pd: Array in _puds:
 		water.append(L.world(float(pd[0]), L.floor_y(float(pd[1])), float(pd[1])))
 	weather = WitzkriegAtmosphere.new()
 	weather.name = "Weather"
@@ -2445,6 +2524,33 @@ func _real_far(rx: float, rz: float, rb: float, rs: float) -> void:
 	var fire_at := L.world(rx + rs * 0.42, rb + 1.0, rz)
 	var col := TrenchArt.make_column(smoke, fire_at + Vector3(0, 2.0, 0), 1.25, 0.07, 0.3)
 	col.direction = Vector3(0.15, 1.0, 0.0)             # the wind takes it off to the right, as in the reference
+	# (Andrew, 4 Dec eve: the smoke was blocky) many more, smaller, fainter
+	# puffs that overlap into a soft plume: dark and dense low over the fire,
+	# greying, spreading and thinning as the wind takes it right
+	col.amount = 320
+	col.lifetime = 45.0
+	col.preprocess = 45.0
+	(col.mesh as QuadMesh).size = Vector2.ONE * 20.0
+	col.emission_sphere_radius = 5.0
+	col.spread = 22.0
+	col.initial_velocity_min = 0.9
+	col.initial_velocity_max = 1.4
+	col.gravity = Vector3(0.1, 0.03, 0.02)
+	col.scale_amount_min = 0.7
+	col.scale_amount_max = 1.5
+	var sc := Curve.new()
+	sc.max_value = 6.0
+	sc.add_point(Vector2(0, 0.6))
+	sc.add_point(Vector2(0.35, 2.0))
+	sc.add_point(Vector2(1, 4.0))
+	col.scale_amount_curve = sc
+	var sg := Gradient.new()
+	sg.set_color(0, Color(0.06, 0.055, 0.05, 0.0))
+	sg.add_point(0.04, Color(0.06, 0.055, 0.05, 0.6))
+	sg.add_point(0.35, Color(0.11, 0.11, 0.11, 0.45))
+	sg.add_point(0.7, Color(0.18, 0.18, 0.18, 0.24))
+	sg.set_color(sg.get_point_count() - 1, Color(0.26, 0.26, 0.26, 0.0))
+	col.color_ramp = sg
 	layers.Background.add_child(col)
 	var flame := StandardMaterial3D.new()
 	flame.albedo_texture = load("res://art/level/fx_fire.png")
@@ -2569,7 +2675,12 @@ func _puddles() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/witzkrieg_opening_puddle.gdshader")
 	m.set_shader_parameter("noise_tex", TrenchArt.tex("noise"))
-	for pd: Array in L.PUDDLES:
+	# (Andrew, 4 Dec eve: the sky in the water too bright) the reference's
+	# reflected sky reads a cool mid grey (about 0.46 against our 0.59, and
+	# warmer): less of it, and neutral
+	m.set_shader_parameter("reflection_gain", 0.38)
+	m.set_shader_parameter("reflectance", Color(0.56, 0.55, 0.53))
+	for pd: Array in _puds:
 		var x := float(pd[0])
 		var z := float(pd[1])
 		var st := SurfaceTool.new()
@@ -2594,7 +2705,7 @@ func _puddles() -> void:
 		mi.mesh = st.commit()
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = L.world(x, L.floor_y(z) - 0.022, z)
+		mi.position = L.world(x, L.floor_y(z) - 0.008, z)
 		mi.layers = MIRROR_SKIP
 		layers.Ground.add_child(mi)
 	var wm := _duck_water(m)
@@ -2703,7 +2814,7 @@ var _mirror_frame := 0
 
 
 func _mirror(mats: Array) -> void:
-	mirror_y = L.floor_y(float(L.PUDDLES[0][1])) - 0.022
+	mirror_y = L.floor_y(float(L.PUDDLES[0][1])) - 0.008
 	mirror_vp = SubViewport.new()
 	mirror_vp.name = "PuddleReflection"
 	mirror_vp.size = Vector2i(768, 432)
@@ -2785,7 +2896,7 @@ static func mirror_transform(t: Transform3D, y: float) -> Transform3D:
 ## Any puddle (or the walk's water) in view and within 25 m.
 func _puddles_seen(cam: Camera3D) -> bool:
 	var at := cam.global_position
-	for pd: Array in L.PUDDLES:
+	for pd: Array in _puds:
 		var c := L.world(float(pd[0]), L.floor_y(float(pd[1])), float(pd[1]))
 		if c.distance_to(at) > 25.0:
 			continue
