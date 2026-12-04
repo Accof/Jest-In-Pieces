@@ -72,6 +72,7 @@ func build(real := true) -> void:
 	if real:
 		_real_props()
 		_real_lights()
+		_debris()
 	_beyond()
 	_background()
 
@@ -1509,8 +1510,15 @@ func _joint_posts(wall: Array, side: float) -> void:
 		var b := Basis(ax, -(LEAN + r.randf_range(-0.02, 0.02))) * Basis(Vector3.UP, r.randf_range(-0.2, 0.2))
 		var base := L.world(p.x, fl - 0.1, p.y) - n3 * 0.04
 		var up := b * Vector3.UP
-		_put("joint_post", post, _stake_mat(), Transform3D(b.scaled_local(Vector3(0.2 / 0.045, h + 0.1, 0.17 / 0.045)), base + up * (h + 0.1) * 0.5),
-			Color(0.55, 0.45, 0.36, r.randf_range(0.2, 0.45)), "Structure")
+		if _post_m and not _post_meshes.is_empty():
+			# (4 Dec pm, the dressing) rough, weathered baulks like the planks'
+			# posts, not stretched boxes (they read as flat slabs near the camera)
+			var v := r.randi_range(0, _post_meshes.size() - 1)
+			_put("joint_post_r%d" % v, _post_meshes[v], _post_m, Transform3D(b.scaled_local(Vector3(0.2, h + 0.1, 0.17)), base + up * (h + 0.1) * 0.5),
+				_weathering(r, 0.0), "Structure")
+		else:
+			_put("joint_post", post, _stake_mat(), Transform3D(b.scaled_local(Vector3(0.2 / 0.045, h + 0.1, 0.17 / 0.045)), base + up * (h + 0.1) * 0.5),
+				Color(0.55, 0.45, 0.36, r.randf_range(0.2, 0.45)), "Structure")
 
 
 ## (Andrew, 3 Dec) The parapet: single sandbags laid along the top of the
@@ -1526,6 +1534,7 @@ const BAG_STEP := 0.66                     ## centre to centre along a course (t
 
 func _sandbags(wall: Array, side: float, tag: String) -> void:
 	var info := WitzkriegKit.model("sandbag_burlap")
+	var bag_m := _bag_mat(info.material)
 	if info.mesh == null:
 		return
 	var box: AABB = info.aabb
@@ -1568,7 +1577,7 @@ func _sandbags(wall: Array, side: float, tag: String) -> void:
 			var col := _tint(r)
 			if r.randf() < 0.25:
 				col = Color(0.45, 0.38, 0.3, r.randf_range(0.25, 0.5))      # caked with mud
-			_put("bags_%s_%d" % [tag, int(here / 3.0)], info.mesh, info.material,
+			_put("bags_%s_%d" % [tag, int(here / 3.0)], info.mesh, bag_m,
 				Transform3D(bas.scaled_local(k), L.world(at.x, y, at.y)), col, "Parapets")
 			counts.bags = int(counts.get("bags", 0)) + 1
 
@@ -1856,9 +1865,133 @@ func _stake_mat() -> StandardMaterial3D:
 	return _stake_m
 
 
+## (Andrew, 4 Dec pm: the dressing round; the reference's floor is littered)
+## Sodden dead leaves and litter over the trench floor, thickest along the
+## wall feet, none on the walkway or in the puddles; and broken bits of
+## plank lying in the mud. Batched; no collision.
+func _debris() -> void:
+	var outline := _outline()
+	var r := _rng_for("debris")
+	var leaf := PlaneMesh.new()
+	leaf.size = Vector2.ONE
+	var lm := StandardMaterial3D.new()
+	lm.albedo_texture = _leaf_tex()
+	lm.vertex_color_use_as_albedo = true
+	lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	lm.alpha_scissor_threshold = 0.5
+	lm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lm.vertex_color_is_srgb = true
+	lm.roughness = 0.72                                    # sodden, not glazed: flat on the floor they mirrored the sky white
+	lm.metallic_specular = 0.25
+	var cols := [Color(0.34, 0.26, 0.17), Color(0.26, 0.2, 0.13), Color(0.4, 0.33, 0.2), Color(0.22, 0.19, 0.15), Color(0.3, 0.28, 0.2)]
+	var tries := 0
+	var n := 0
+	while n < 2200 and tries < 80000:
+		tries += 1
+		var p := Vector2(r.randf_range(AREA.position.x, AREA.end.x), r.randf_range(-6.5, 14.5))
+		if not Geometry2D.is_point_in_polygon(p, outline):
+			continue
+		var dw := _dist_out(p)
+		if dw < CUT_PAD + 0.04:
+			continue                                         # behind the boards
+		if _walk_k(p) > 0.05 or _puddle_k(p) > 0.02:
+			continue
+		# thickest along the wall feet, thinning out toward the walk
+		if r.randf() > lerpf(1.0, 0.35, clampf((dw - CUT_PAD) / 0.9, 0.0, 1.0)):
+			continue
+		var sz := r.randf_range(0.035, 0.085)
+		var y := _ground_h(p, outline) + 0.012
+		var b := Basis(Vector3.UP, r.randf() * TAU) * Basis(Vector3.RIGHT, r.randf_range(-0.25, 0.25))
+		var c: Color = cols[r.randi_range(0, cols.size() - 1)] * r.randf_range(0.7, 1.15)
+		c.a = 1.0
+		_put("debris_leaf", leaf, lm, Transform3D(b.scaled_local(Vector3(sz, 1.0, sz * 1.5)), L.world(p.x, y, p.y)), c, "Ground", false)
+		n += 1
+	counts.leaves = n
+	# broken plank, lying in the mud, sunk a little
+	if _plank_m and not _plank_meshes.is_empty():
+		var k := 0
+		tries = 0
+		while k < 34 and tries < 3000:
+			tries += 1
+			var p := Vector2(r.randf_range(AREA.position.x, AREA.end.x), r.randf_range(-5.0, 13.5))
+			if not Geometry2D.is_point_in_polygon(p, outline) or _dist_out(p) < CUT_PAD + 0.12:
+				continue
+			if _walk_k(p) > 0.0 or _puddle_k(p) > 0.0 or _prop_clear(p) < 0.9:
+				continue
+			var ln := r.randf_range(0.2, 0.85)
+			var w := r.randf_range(0.06, 0.15)
+			var t := r.randf_range(0.018, 0.03)
+			var b := Basis(Vector3.UP, r.randf() * TAU) * Basis(Vector3.RIGHT, PI * 0.5 + r.randf_range(-0.12, 0.12)) * Basis(Vector3.UP, r.randf_range(-0.1, 0.1))
+			var y := _ground_h(p, outline) + t * 0.15
+			var v := r.randi_range(0, _plank_meshes.size() - 1)
+			_put("plank%d" % v, _plank_meshes[v], _plank_m, Transform3D(b.scaled_local(Vector3(ln, w, t)), L.world(p.x, y, p.y)), _weathering(r, 0.0), "Ground", false)
+			k += 1
+		counts.debris_planks = k
+	_commit()
+
+
+## A dead leaf: a pointed oval with a darker midrib, its edge a little ragged.
+static func _leaf_tex() -> ImageTexture:
+	var n := 64
+	var img := Image.create(n, n, true, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var u := (x + 0.5) / n * 2.0 - 1.0                 # across
+			var v := (y + 0.5) / n * 2.0 - 1.0                 # along
+			var half := 0.62 * sqrt(maxf(0.0, 1.0 - v * v)) * (1.0 - 0.25 * v)
+			half *= 1.0 + 0.08 * sin(v * 23.0)
+			var inside := absf(u) < half
+			var shade := 1.0 - 0.35 * exp(-pow(u / 0.05, 2.0)) - 0.12 * absf(u) / maxf(half, 0.01)
+			img.set_pixel(x, y, Color(shade, shade, shade, 1.0 if inside else 0.0))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## (Andrew, 4 Dec pm: the dressing round) a box-post made a rough baulk in
+## the planks' weathered post material (one mesh: its own copy, its weathering
+## not per instance).
+var _post_single: ShaderMaterial
+
+
+func _roughen(mi: MeshInstance3D, size: Vector3, v: int) -> void:
+	if _post_m == null or _post_meshes.is_empty():
+		return
+	if _post_single == null:
+		_post_single = (_post_m as ShaderMaterial).duplicate() as ShaderMaterial
+		_post_single.set_shader_parameter("instance_tint", false)
+	mi.mesh = _post_meshes[v % _post_meshes.size()]
+	mi.scale = size
+	mi.material_override = _post_single
+
+
+## (Andrew, 4 Dec pm: the dressing round) the parapet's bags as the
+## reference's: dark grey-brown burlap caked in mud, the weave standing out,
+## soaked (the model's own material is dry and pinkish beige; the opening's
+## copy only).
+var _bag_m: ShaderMaterial
+
+
+func _bag_mat(src: Material) -> Material:
+	if src == null or not src is ShaderMaterial:
+		return src
+	if _bag_m == null:
+		_bag_m = (src as ShaderMaterial).duplicate() as ShaderMaterial
+		_bag_m.set_shader_parameter("tint", Color(0.84, 0.78, 0.7))
+		_bag_m.set_shader_parameter("saturation", 0.55)
+		_bag_m.set_shader_parameter("darken", 0.62)
+		var ns: Variant = _bag_m.get_shader_parameter("normal_strength")
+		_bag_m.set_shader_parameter("normal_strength", (float(ns) if ns != null else 1.0) * 1.8)
+		_bag_m.set_shader_parameter("wet_mud_stain", 0.8)
+		_bag_m.set_shader_parameter("wet_streaks", 0.5)
+		_bag_m.set_shader_parameter("wet_sheen", 0.65)
+	return _bag_m
+
+
 ## The milestone's wetness on the opening's materials (as the dressing does).
 func _wet_materials() -> void:
 	var mats: Array = []
+	if _bag_m:
+		mats.append(_bag_m)
 	for m: Variant in WitzkriegMaterials.materials():
 		if is_instance_valid(m) and not m in mats:
 			mats.append(m)
@@ -1921,6 +2054,30 @@ func _canvas_mat() -> StandardMaterial3D:
 		m.uv1_scale = Vector3(3.4, 3.4, 3.4)
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.vertex_color_use_as_albedo = true            # the drape's baked fold shading (white elsewhere)
+		# (Andrew, 4 Dec pm: the dressing round) the reference's cloths are
+		# mottled and filthy, not clean sacking: blotches of mud and damp
+		# multiplied over the weave, darker overall
+		var nt := NoiseTexture2D.new()
+		var fn := FastNoiseLite.new()
+		fn.seed = 7
+		fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		fn.frequency = 0.008
+		fn.fractal_octaves = 4
+		nt.noise = fn
+		nt.width = 512
+		nt.height = 512
+		nt.seamless = true
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(0.6, 0.55, 0.48))
+		ramp.add_point(0.45, Color(0.76, 0.71, 0.64))
+		ramp.add_point(0.6, Color(0.93, 0.9, 0.85))
+		ramp.set_color(ramp.get_point_count() - 1, Color(1.0, 0.98, 0.95))
+		nt.color_ramp = ramp
+		m.detail_enabled = true
+		m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+		m.detail_albedo = nt
+		m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
+		m.albedo_color = Color(0.7, 0.66, 0.6)
 		_canvas_m = m
 	return _canvas_m
 
@@ -1981,6 +2138,7 @@ func _real_props() -> void:
 			"stump post":
 				var post := _box(layers.Props, "stump_post", Vector3(0.22, float(p[5]), 0.22), L.world(x, f + float(p[5]) * 0.5, z), _stake_mat(), false)
 				post.rotation.y = 0.3
+				_roughen(post, Vector3(0.22, float(p[5]), 0.22), 1)
 	var lp: Array = L.LANTERN_POST
 	var post2 := _box(layers.Props, "lantern_post_wood", Vector3(0.2, float(lp[2]), 0.2), L.world(float(lp[0]), L.floor_y(float(lp[1])) + float(lp[2]) * 0.5, float(lp[1])), _stake_mat(), false)
 	# (Andrew, 3 Dec: too much light round the lanterns) a hand from lantern 1's
@@ -1988,6 +2146,7 @@ func _real_props() -> void:
 	# lanterns, outside their lights' mask
 	post2.layers = 4
 	post2.rotation.y = -0.15
+	_roughen(post2, Vector3(0.2, float(lp[2]), 0.2), 4)
 	# the shovel, leaning on the right wall, blade down in the mud, D-grip on the boards
 	# (its top against the leaning boarding, which stands further back up there)
 	_model("shovel", Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(-22.0)) * Basis(Vector3.UP, 0.25), L.world(2.4, L.floor_y(4.35) - 0.02, 4.35)))
