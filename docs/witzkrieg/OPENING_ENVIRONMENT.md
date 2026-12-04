@@ -1180,7 +1180,7 @@ light; the clouds slightly darker; the church's smoke blocky and the church floa
 
 - **Puddles** (`puddle_closeup.jpg`): the hollow 3 cm (was 5), the water at floor −8 mm (was
   −22), the rim clods 2.8 cm (were 7.5; they read as a bank round a hole), the dark wet margin
-  out to 1.15 radii (was 1.4). `MORE_PUDDLES`: four more beside and under the walk, each kept
+  out to 1.15 radii (was 1.4). `MORE_PUDDLES`: four more beside and under the walk (seven in all; the one at Z 5.9 moved clear of the right wall after the renders, so it is not in them), each kept
   only clear of the walls and props, all where the floor is flat (they share the planar
   mirror's plane); `_puds` replaces `L.PUDDLES` in every use. Reflection gain 0.38 (was 0.6),
   reflectance neutral (0.56, 0.55, 0.53): the reference's reflected sky reads a cool mid grey
