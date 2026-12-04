@@ -1037,3 +1037,42 @@ wider horizontal gaps in places.
   (was 3.5 %).
 - **Checks:** `test_witzkrieg_m1` 0 failed (headless).
 
+### 26.3 Both walls: the reference's colour; the planks' lines from afar (4 Dec)
+
+Andrew: the boards melt into one from a distance; perhaps the Tripo walls looked better; "as
+close to the reference as possible in colour, shape and variety". Agreed plan: regrade both
+walls, give the planks the edges they lacked, then compare them again (F7).
+
+![Reference, Tripo and planks, before and after](reference/opening/walls_trial/walls_v4_colour_edges.jpg)
+
+- **Measured first** (right wall, reference camera; `band` = mean step between row means,
+  the boards' horizontal rhythm): the reference's walls are near-neutral grey (saturation 0.03
+  on the right wall, 0 down the left), ours red-brown and darker; the planks had the weakest
+  rhythm (0.0018 against the reference's 0.0025 and Tripo's 0.0031). Flat boxes, their corners
+  smoothed by the normals, averaged into one sheet.
+- **Colour, both walls:** the Tripo panels' timber gets an opening-only registered copy,
+  `WitzkriegMaterials.timber_graded(model, "opening", WALL_GRADE)` (saturation 0.3, darken
+  1.55; new `saturation` uniform in `witzkrieg_wet_timber`, default 1, the rest of the game
+  unchanged). Planks: tint (0.95, 0.92, 0.88), saturation 0.3, darken 0.84, wet 0.45; posts
+  darken 0.72, wet 0.5.
+- **The planks' edges:** each board a rounded section (about 1.5 cm at a board's size, smooth
+  round the section, flat ends; built with SurfaceTool), so its top edge catches the sky and
+  its bottom turns under into shadow; every board tipped up 0.04–0.1 rad so its foot stands
+  proud of the board below; edge waviness a little less.
+- **Variety:** board-to-board brightness 0.72–1.22 (was 0.82–1.12); most boards silvered a
+  little (bleach 0.2–0.5), 20 % bleached dry, 12 % soaked dark.
+
+| Right wall | Reference | Tripo before | Tripo now | Planks before | Planks now |
+|---|---|---|---|---|---|
+| Saturation | 0.03 | 0.07 | 0.04 | 0.06 | 0.03 |
+| Luma | 0.181 | 0.143 | 0.157 | 0.125 | 0.158 |
+| Board rhythm (band) | 0.0025 | 0.0031 | 0.0039 | 0.0018 | 0.0033 |
+
+Whole frame: mean luma 0.278 (planks) / 0.30 (Tripo) against the reference's 0.279.
+Close-ups: `walls_v4_closeups.jpg`.
+
+- **Still different:** the walls stay a little darker than the reference's (luma 0.158 against
+  0.181; further gain from the albedo is small through the grade). The far left wall reads warm
+  from the lanterns. Outside the walls, the sandbags and the leaning boards by the near left
+  are still red-brown where the reference's are grey-brown.
+- **Checks:** `test_witzkrieg_m1` 0 failed (headless).
