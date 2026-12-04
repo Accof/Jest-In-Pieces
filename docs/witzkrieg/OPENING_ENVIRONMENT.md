@@ -924,7 +924,14 @@ Andrew approved trying the exact fix from §24: a mirrored camera for the water.
   25 m; its own air has no volumetric fog, screen-space effects, glow or omni shadows; it
   leaves out the water itself (layer 5), the rain, drips and the view model (layer 2). When
   it is on, the puddles skip the probe and screen-space reflections (no double reflection).
-- **Cost:** not measured yet. The F9 benchmark has a new step, "opening: puddle mirror off",
+- **Cost (measured 4 Dec, the M2, 2080×1055 at 75 % FSR 1, from the waking place):** the
+  opening's baseline is 35.3 ms (28 fps); with the mirror off 31.3 ms (32 fps), so the
+  mirror costs **3.9 ms** (and 139 draw calls: 344 against 205). Even without it the opening
+  is ~3 ms over the trench section's budget (28.2 ms, 35 fps, PERFORMANCE.md). Its other
+  large items: every material flat +9.0 ms, timber/duckboard materials flat +3.5, SSIL +2.5,
+  SSR +2.4, sun shadows +2.4 (79 draws), SSAO +1.9. (A step that changes nothing in the
+  opening, "section dressing hidden", reads +1.0: the noise is about ±1 ms.)
+- **Measuring:** the F9 benchmark has a step, "opening: puddle mirror off",
   which gives it on the Mac (run it in the opening, looking at the puddles). (F9 did nothing in
   the opening at first: it waited for the region's environment, which the opening never makes;
   fixed in 88635da, and the test now runs the bench there.)
