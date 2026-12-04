@@ -2,7 +2,7 @@ extends Node
 ## Dev: the authored opening through its reference camera, for comparison with
 ## the approved reference (A19). Uses OpeningDev's capture (the view, the 50 %
 ## overlay, a side by side) into .bench/opening/, plus a top-down view.
-##   godot --path . --resolution 1920x1080 res://scenes/render_witzkrieg_opening.tscn [-- geom] [-- top] [-- player] [-- views] [-- bags]
+##   godot --path . --resolution 1920x1080 res://scenes/render_witzkrieg_opening.tscn [-- geom] [-- top] [-- player] [-- views] [-- walls] [-- bags]
 ## Software renders: for the geometry, not for colour or speed.
 const WK := preload("res://scripts/witzkrieg/witzkrieg_game.gd")
 
@@ -37,6 +37,25 @@ func _ready() -> void:
 	for i in 15:                                   # the reflection probe captures over a few frames
 		await get_tree().process_frame
 	await dev.capture("geom" if "geom" in args else "blockout")
+	if "walls" in args:
+		# (4 Dec) the walls' trial: each style from the reference camera, at the
+		# left wall by lantern 1, and at the right wall
+		var close := {left = [0.55, 1.65, 1.2, -62.0, 6.0], right = [0.9, 1.65, 2.2, 68.0, 8.0]}
+		for style: String in (["planks"] if "planks_only" in args else ["tripo", "planks"]):
+			wk.opening.set_wall_style(style)
+			dev.ref_cam.global_transform = OpeningLayout.camera_transform()
+			for i in 6:
+				await get_tree().process_frame
+			await dev.capture("walls_%s" % style)
+			for k: String in close:
+				var v: Array = close[k]
+				dev.ref_cam.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(float(v[4])), -deg_to_rad(float(v[3])), 0.0), EULER_ORDER_YXZ),
+					OpeningLayout.world(float(v[0]), OpeningLayout.floor_y(float(v[2])) + float(v[1]), float(v[2])))
+				for i in 6:
+					await get_tree().process_frame
+				await dev.capture("walls_%s_%s" % [style, k])
+		wk.opening.set_wall_style("tripo")
+		dev.ref_cam.global_transform = OpeningLayout.camera_transform()
 	if "views" in args:
 		# extra viewpoints (layout X, height above the floor, Z, yaw right, pitch up)
 		var views := [[0.6, 1.65, 2.6, 90.0, 12.0], [0.9, 1.65, 4.2, -75.0, 10.0], [6.5, 3.2, -0.5, -35.0, -14.0], [0.3, 1.65, -3.0, 0.0, 0.0]]

@@ -52,6 +52,8 @@ func build(real := true) -> void:
 	if real:
 		_real_walls(L.LEFT, -1.0)
 		_real_walls(L.RIGHT, 1.0)
+		_plank_walls(L.LEFT, -1.0)
+		_plank_walls(L.RIGHT, 1.0)
 		_sandbags(L.LEFT, -1.0, "L")
 		_sandbags(L.RIGHT, 1.0, "R")
 		_joint_posts(L.LEFT, -1.0)
@@ -60,6 +62,7 @@ func build(real := true) -> void:
 		_real_duckboards()
 		_real_wire()
 		_commit()
+		set_wall_style(wall_style)
 		_wet_materials()
 		_puddles()
 	layers.Blockout.visible = not real
@@ -807,9 +810,23 @@ func _commit() -> void:
 		mmi.material_override = e.mat
 		if not e.shadow:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		(layers[e.layer] as Node).add_child(mmi)
+		_layer_node(e.layer).add_child(mmi)
 		counts[e.layer] = int(counts.get(e.layer, 0)) + e.xfs.size()
 	_batches.clear()
+
+
+## A layer, or a named part of one ("Structure/Planks"), made on first use.
+func _layer_node(path: String) -> Node3D:
+	var parts := path.split("/")
+	var n: Node3D = layers[parts[0]]
+	for k in range(1, parts.size()):
+		var c := n.get_node_or_null(NodePath(parts[k])) as Node3D
+		if c == null:
+			c = Node3D.new()
+			c.name = parts[k]
+			n.add_child(c)
+		n = c
+	return n
 
 
 ## The weathering tint, mostly none, some mud-stained (never bleached: A17).
@@ -895,8 +912,132 @@ func _real_walls(wall: Array, side: float) -> void:
 			var rb := bas.rotated(bas.x, -(LEAN + r.randf_range(-0.035, 0.035)))
 			rb = rb.rotated(Vector3.UP, r.randf_range(-0.018, 0.018)).rotated(inn, r.randf_range(-0.012, 0.012))
 			_put("%s@%.4f,%.4f" % [key, lo, hi], WitzkriegKit.clipped(key, info.mesh, lo, hi), mat,
-				Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), _tint(r))
+				Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), _tint(r), "Structure/Tripo")
 		counts.panels = int(counts.get("panels", 0)) + jn + 1
+
+
+# --- (Andrew, 4 Dec) the trial: boarded walls of single planks --------------------------------
+## The Drowned Trenches' way (TrenchArt._revetments), remade for the
+## reference: long horizontal planks, 19-26 cm, between rough posts every
+## 1.5-2 m, in the rough_wood scan at its true scale (the trenches' shared
+## pbr_object shader, much cheaper than the Tripo panel's). Each plank its own:
+## a little warped and twisted, set in or out, the odd one split short or
+## sagging, the courses different in each bay; leaning back with the wall
+## (LEAN). Built beside the Tripo panels; F7 (OpeningDev) or wall_style picks.
+static var wall_style := "tripo"           ## "tripo" or "planks"
+var _plank_m: Material
+var _post_m: Material
+
+
+func set_wall_style(style: String) -> void:
+	wall_style = style
+	var t := layers.Structure.get_node_or_null(^"Tripo") as Node3D
+	var p := layers.Structure.get_node_or_null(^"Planks") as Node3D
+	if t:
+		t.visible = style != "planks"
+	if p:
+		p.visible = style == "planks"
+
+
+static func _scan_mat(spec: Dictionary) -> ShaderMaterial:
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/pbr_object.gdshader")
+	sm.set_shader_parameter("albedo_tex", TrenchArt.pbr(spec.set, "diff"))
+	sm.set_shader_parameter("normal_tex", TrenchArt.pbr(spec.set, "nor_gl"))
+	sm.set_shader_parameter("ard_tex", TrenchArt.pbr(spec.set, "ard"))
+	sm.set_shader_parameter("noise_tex", TrenchArt.tex("noise"))
+	for k: String in spec:
+		if k != "set":
+			sm.set_shader_parameter(k, spec[k])
+	return sm
+
+
+func _plank_walls(wall: Array, side: float) -> void:
+	if _plank_m == null:
+		# the trenches' "board" and "timber", darker, browner and wetter: the scan
+		# reads silver-grey and dry as the trenches had it (first render, 4 Dec)
+		var bspec: Dictionary = TrenchArt.PBR_FOR["board"].duplicate()
+		bspec.merge({wet = 0.85, darken = 0.5, tint = Color(0.9, 0.74, 0.58), saturation = 1.25, rough_min = 0.3, grime = 0.5}, true)
+		_plank_m = _scan_mat(bspec)
+		var tspec: Dictionary = TrenchArt.PBR_FOR["timber"].duplicate()
+		tspec.merge({wet = 0.85, darken = 0.45, tint = Color(0.88, 0.72, 0.56), saturation = 1.2, rough_min = 0.3}, true)
+		_post_m = _scan_mat(tspec)
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE
+	for i in wall.size() - 1:
+		var a := _pt(wall, i)
+		var b := _pt(wall, i + 1)
+		var ta := maxf(float(wall[i][2]), float(wall[i][3]) - 0.05)
+		var tb := maxf(float(wall[i + 1][2]), float(wall[i + 1][3]) - 0.05)
+		var length := a.distance_to(b)
+		if length < 0.3:
+			continue
+		var r := _rng_for("planks%s%d_%d" % ["L" if side < 0.0 else "R", i, int(a.y * 10.0)])
+		var inw := -((_out_normal(wall, i, side) + _out_normal(wall, i + 1, side)) * 0.5).normalized()
+		var inn := Vector3(inw.x, 0, -inw.y)
+		var pa := L.world(a.x, 0.0, a.y)
+		var pb := L.world(b.x, 0.0, b.y)
+		var along := (pb - pa).normalized()
+		pa -= along * 0.1
+		pb += along * 0.1
+		var run := Vector2(pb.x - pa.x, pb.z - pa.z).length()
+		var n := maxi(1, roundi(run / r.randf_range(1.6, 1.9)))
+		var bay := run / n
+		# the posts, proud of the boards on the trench side
+		for k in n + 1:
+			var t := float(k) / n
+			var at := pa.lerp(pb, t)
+			var fl := L.floor_y(-at.z)
+			var top := fl + lerpf(ta, tb, clampf((t * run - 0.1) / length, 0.0, 1.0))
+			var ph := top - fl + 0.1 + r.randf_range(0.04, 0.2)
+			var pw := r.randf_range(0.13, 0.17)
+			var pd := r.randf_range(0.11, 0.15)
+			var lb := _lean_basis(along, inn, r, 0.025)
+			var up := lb.y
+			var foot := Vector3(at.x, fl - 0.1, at.z) + inn * (pd * 0.5 + 0.005)
+			_put("plank_posts", box, _post_m, Transform3D(lb.scaled_local(Vector3(pw, ph, pd)), foot + up * ph * 0.5),
+				Color(1, 1, 1, 0), "Structure/Planks")
+		# the boards, course by course in each bay
+		for k in n:
+			var t0 := float(k) / n
+			var t1 := float(k + 1) / n
+			var c0 := pa.lerp(pb, t0)
+			var c1 := pa.lerp(pb, t1)
+			var mid := (c0 + c1) * 0.5
+			var fl := L.floor_y(-mid.z)
+			var top := fl + lerpf(ta, tb, clampf(((t0 + t1) * 0.5 * run - 0.1) / length, 0.0, 1.0))
+			var base := fl - 0.1
+			var lb := _lean_basis(along, inn, r, 0.02)
+			var up := lb.y
+			var y := 0.0
+			var hgt := top - base
+			while y < hgt - 0.03:
+				var ph := minf(r.randf_range(0.19, 0.26), hgt - y)
+				var bl := bay + 0.12                       # into the posts at both ends
+				var shift := 0.0
+				if r.randf() < 0.06 and y > 0.3:
+					bl *= r.randf_range(0.55, 0.8)        # split short at one end
+					shift = (bay + 0.12 - bl) * 0.5 * (1.0 if r.randf() < 0.5 else -1.0)
+				var tw := lb.rotated(lb.z, r.randf_range(-0.012, 0.012)).rotated(lb.x, r.randf_range(-0.025, 0.025))
+				tw = tw.rotated(lb.y, r.randf_range(-0.006, 0.006))
+				var depth := r.randf_range(0.035, 0.05)
+				var at := Vector3(mid.x, base, mid.z) + up * (y + ph * 0.5) + along * shift \
+					- inn * (depth * 0.5 + r.randf_range(-0.008, 0.012))
+				if r.randf() < 0.05 and y > 0.4:
+					at -= up * r.randf_range(0.01, 0.03)      # sagging off its nails
+				_put("planks", box, _plank_m, Transform3D(tw.scaled_local(Vector3(bl, ph - r.randf_range(0.006, 0.016), depth)), at),
+					Color(1, 1, 1, 0), "Structure/Planks")
+				counts.planks = int(counts.get("planks", 0)) + 1
+				y += ph
+
+
+## Along the wall, up leaning back by LEAN (with a little play), facing the trench.
+func _lean_basis(along: Vector3, inn: Vector3, r: RandomNumberGenerator, play: float) -> Basis:
+	var up := (Vector3.UP * cos(LEAN) - inn * sin(LEAN)).normalized()
+	var b := Basis(along, up, along.cross(up)).orthonormalized()
+	if b.z.dot(inn) < 0.0:
+		b = Basis(-b.x, b.y, -b.z)
+	return b.rotated(along, -r.randf_range(-play, play))
 
 
 ## A post at each bend of a wall, leaning with the boarding: it covers the
@@ -1015,6 +1156,7 @@ func _real_ends() -> void:
 			var g := float(q[3])
 			w.append([float(q[0]), float(q[1]), g - 0.05, g, g + 0.42])
 		_real_walls(w, float(e[1]))
+		_plank_walls(w, float(e[1]))
 		_sandbags(w, float(e[1]), String(e[2]))
 
 

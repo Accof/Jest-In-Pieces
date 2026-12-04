@@ -42,6 +42,7 @@ const STEPS := [
 	["every material flat", ["flat"]],
 	["section dressing hidden", ["dressing"]],
 	["opening: puddle mirror off", ["mirror"]],
+	["opening: the other walls (F7)", ["walls"]],
 	["all of the above off", ["volfog", "mist", "ssil", "ssr", "ssao", "glow", "depthfog", "rain", "sunshadow", "lightshadow", "flat"]],
 	["render scale 0.5", ["scale50"]],
 ]
@@ -262,6 +263,10 @@ func _apply(off: Array) -> void:
 		game.dressing.visible = _base.dressing and not "dressing" in off
 	if _opening():
 		game.opening.mirror_on = not "mirror" in off
+		if not _base.has("walls"):
+			_base.walls = WitzkriegOpening.wall_style
+		var other: String = "tripo" if _base.walls == "planks" else "planks"
+		game.opening.set_wall_style(other if "walls" in off else _base.walls)
 	for m: Variant in _base.mudwet:
 		if is_instance_valid(m):
 			(m as ShaderMaterial).set_shader_parameter("wl_wetness", 0.0 if "mudwet" in off else _base.mudwet[m])

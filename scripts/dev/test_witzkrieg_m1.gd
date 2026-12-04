@@ -356,6 +356,15 @@ func _run() -> void:
 	_check(is_instance_valid(op.weather) and op.weather.rain != null and is_instance_valid(op.ambience) and is_instance_valid(op.mist)
 		and op.weather.bed == null and op.weather.wood.is_empty() and op.weather.water == null and op.weather.drips.size() > 0,
 		"the opening's air: the rain, drips, ground mist and the far war, without a maze; no rain or drip sounds")
+	# (4 Dec) the walls' trial: both built, one shown, F7 swaps them
+	var tripo_n := op.layers.Structure.get_node_or_null(^"Tripo") as Node3D
+	var planks_n := op.layers.Structure.get_node_or_null(^"Planks") as Node3D
+	var shown_tripo: bool = tripo_n != null and planks_n != null and tripo_n.visible and not planks_n.visible
+	wk3._opening_tools.handle_key(KEY_F7)
+	var shown_planks: bool = planks_n != null and planks_n.visible and not tripo_n.visible and WitzkriegOpening.wall_style == "planks"
+	wk3._opening_tools.handle_key(KEY_F7)
+	_check(shown_tripo and shown_planks and tripo_n.visible and op.counts.get("planks", 0) > 200,
+		"the walls' trial: Tripo panels and single planks (%d) both built, F7 swaps them" % op.counts.get("planks", 0))
 	# the puddles' planar reflection: on while a puddle is in view (the reference
 	# camera looks straight at them), its camera the player's mirrored in the water
 	var tools: OpeningDev = wk3._opening_tools
