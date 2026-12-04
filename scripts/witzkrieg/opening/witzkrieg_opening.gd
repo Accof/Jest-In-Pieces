@@ -268,7 +268,7 @@ func _wet_k(p: Vector2) -> float:
 ## the reference's three, and these beside (and one under) the walkway, each
 ## kept only where it lies clear of the walls and the props. All on the flat
 ## part of the floor (z < 6.6) so they share the planar mirror's plane.
-const MORE_PUDDLES := [[-0.45, -2.0, 0.3, 0.2], [1.2, -0.3, 0.26, 0.18], [2.05, 5.9, 0.28, 0.2], [0.15, -4.2, 0.36, 0.22]]
+const MORE_PUDDLES := [[-0.45, -2.0, 0.3, 0.2], [1.2, -0.3, 0.26, 0.18], [1.92, 5.9, 0.27, 0.19], [0.15, -4.2, 0.36, 0.22]]
 var _puds: Array = []
 
 

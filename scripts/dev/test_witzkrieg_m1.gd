@@ -372,6 +372,9 @@ func _run() -> void:
 	wk3._opening_tools.handle_key(KEY_F10)
 	_check(lit0 and out and op.lanterns[0].visible and WitzkriegOpening.lanterns_lit and int(op.counts.get("plank_clods", 0)) > 100,
 		"the planks' mud clods (%d); the lanterns faint, F10 puts them out and lights them again" % int(op.counts.get("plank_clods", 0)))
+	# (4 Dec eve) all four extra puddles kept clear of the walls and props; a glint light per lantern on layer 6
+	_check(op._puds.size() == 7 and op.glints.size() == 3 and op.glints[0].light_cull_mask == WitzkriegOpening.GLINT,
+		"seven puddles (%d), a lantern glint light each, lighting layer 6 only" % op._puds.size())
 	# the puddles' planar reflection: on while a puddle is in view (the reference
 	# camera looks straight at them), its camera the player's mirrored in the water
 	var tools: OpeningDev = wk3._opening_tools
