@@ -1119,6 +1119,12 @@ func _real_walls(wall: Array, side: float) -> void:
 ## sagging, the courses different in each bay; leaning back with the wall
 ## (LEAN). Built beside the Tripo panels; F7 (OpeningDev) or wall_style picks.
 static var wall_style := "tripo"           ## "tripo" or "planks"
+## (Andrew, 4 Dec eve: "after all that I still like the Tripo walls"; the
+## planks read as concrete slabs, without the panels' character) the plank
+## walls are no longer built; their code stays, off, for the record. Their
+## materials and meshes still dress the bend posts, the stump and lantern 1's
+## post, and the broken plank in the mud.
+static var build_planks := false
 ## (Andrew, 4 Dec: "as close to the reference as possible in colour") the
 ## reference's walls are near-neutral grey, weathered silver (saturation about
 ## 0.03 on the right wall, 0 down the left), and lighter than ours were; both
@@ -1129,6 +1135,8 @@ var _post_m: Material
 
 
 func set_wall_style(style: String) -> void:
+	if not build_planks:
+		style = "tripo"
 	wall_style = style
 	var t := layers.Structure.get_node_or_null(^"Tripo") as Node3D
 	var p := layers.Structure.get_node_or_null(^"Planks") as Node3D
@@ -1182,6 +1190,18 @@ func _plank_walls(wall: Array, side: float) -> void:
 		_post_meshes = []
 		for v in 6:
 			_post_meshes.append(_rough_post(v))
+		if not build_planks:
+			# only the posts and the broken bits in the mud use these now: wood
+			# that sits with the Tripo panels (their regraded grey-brown), less mud
+			for m: ShaderMaterial in [_plank_m, _post_m]:
+				m.set_shader_parameter("saturation", 0.6)
+				m.set_shader_parameter("tint", Color(1.0, 0.9, 0.78))
+				m.set_shader_parameter("darken", 0.6)
+				m.set_shader_parameter("mud_amount", 0.4)
+				m.set_shader_parameter("mud_tone", 0.55)
+				m.set_shader_parameter("streaks", 0.5)
+	if not build_planks:
+		return
 	var slab := BoxMesh.new()
 	slab.size = Vector3.ONE
 	for i in wall.size() - 1:

@@ -41,7 +41,10 @@ func _ready() -> void:
 		# (4 Dec) the walls' trial: each style from the reference camera, at the
 		# left wall by lantern 1, and at the right wall
 		var close := {left = [0.55, 1.65, 1.2, -62.0, 6.0], right = [0.9, 1.65, 2.2, 68.0, 8.0]}
-		for style: String in (["planks"] if "planks_only" in args else ["tripo", "planks"]):
+		var styles: Array = ["planks"] if "planks_only" in args else ["tripo", "planks"]
+		if not WitzkriegOpening.build_planks:
+			styles = ["tripo"]                          # (4 Dec eve) the planks no longer built
+		for style: String in styles:
 			wk.opening.set_wall_style(style)
 			dev.ref_cam.global_transform = OpeningLayout.camera_transform()
 			for i in 6:
@@ -58,7 +61,6 @@ func _ready() -> void:
 		dev.ref_cam.global_transform = OpeningLayout.camera_transform()
 	if "unlit" in args:
 		# (4 Dec pm) the lanterns out, on the planks: the reference camera and lantern 1's wall
-		wk.opening.set_wall_style("planks")
 		wk.opening.set_lanterns(false)
 		for k: String in ["main", "left"]:
 			dev.ref_cam.global_transform = OpeningLayout.camera_transform() if k == "main" else Transform3D(

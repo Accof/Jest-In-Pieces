@@ -42,7 +42,6 @@ const STEPS := [
 	["every material flat", ["flat"]],
 	["section dressing hidden", ["dressing"]],
 	["opening: puddle mirror off", ["mirror"]],
-	["opening: the other walls (F7)", ["walls"]],
 	["all of the above off", ["volfog", "mist", "ssil", "ssr", "ssao", "glow", "depthfog", "rain", "sunshadow", "lightshadow", "flat"]],
 	["render scale 0.5", ["scale50"]],
 ]

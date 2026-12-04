@@ -356,22 +356,21 @@ func _run() -> void:
 	_check(is_instance_valid(op.weather) and op.weather.rain != null and is_instance_valid(op.ambience) and is_instance_valid(op.mist)
 		and op.weather.bed == null and op.weather.wood.is_empty() and op.weather.water == null and op.weather.drips.size() > 0,
 		"the opening's air: the rain, drips, ground mist and the far war, without a maze; no rain or drip sounds")
-	# (4 Dec) the walls' trial: both built, one shown, F7 swaps them
+	# (4 Dec eve) the walls' trial settled: the Tripo panels, the planks not built
 	var tripo_n := op.layers.Structure.get_node_or_null(^"Tripo") as Node3D
 	var planks_n := op.layers.Structure.get_node_or_null(^"Planks") as Node3D
-	var shown_tripo: bool = tripo_n != null and planks_n != null and tripo_n.visible and not planks_n.visible
 	wk3._opening_tools.handle_key(KEY_F7)
-	var shown_planks: bool = planks_n != null and planks_n.visible and not tripo_n.visible and WitzkriegOpening.wall_style == "planks"
-	wk3._opening_tools.handle_key(KEY_F7)
-	_check(shown_tripo and shown_planks and tripo_n.visible and op.counts.get("planks", 0) > 200,
-		"the walls' trial: Tripo panels and single planks (%d) both built, F7 swaps them" % op.counts.get("planks", 0))
+	var kept: bool = tripo_n != null and tripo_n.visible and tripo_n.get_child_count() > 0 \
+		and (planks_n == null or planks_n.get_child_count() == 0) and WitzkriegOpening.wall_style == "tripo"
+	_check(kept and int(op.counts.get("planks", 0)) == 0 and not WitzkriegOpening.build_planks,
+		"the walls: the Tripo panels; the plank walls not built (F7 leaves them)")
 	# (4 Dec pm) mud clods on the planks; the lanterns lit faintly, F10 puts them out and back
 	var lit0: bool = op.lanterns.all(func(o: OmniLight3D) -> bool: return o.visible) and op.lanterns[0].get_meta(&"energy") < 0.5
 	wk3._opening_tools.handle_key(KEY_F10)
 	var out: bool = op.lanterns.all(func(o: OmniLight3D) -> bool: return not o.visible) and float(op._lantern_m.get_shader_parameter("lit")) == 0.0
 	wk3._opening_tools.handle_key(KEY_F10)
-	_check(lit0 and out and op.lanterns[0].visible and WitzkriegOpening.lanterns_lit and int(op.counts.get("plank_clods", 0)) > 100,
-		"the planks' mud clods (%d); the lanterns faint, F10 puts them out and lights them again" % int(op.counts.get("plank_clods", 0)))
+	_check(lit0 and out and op.lanterns[0].visible and WitzkriegOpening.lanterns_lit,
+		"the lanterns faint, F10 puts them out and lights them again")
 	# (4 Dec eve) all four extra puddles kept clear of the walls and props; a glint light per lantern on layer 6
 	_check(op._puds.size() == 7 and op.glints.size() == 3 and op.glints[0].light_cull_mask == WitzkriegOpening.GLINT,
 		"seven puddles (%d), a lantern glint light each, lighting layer 6 only" % op._puds.size())

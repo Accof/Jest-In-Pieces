@@ -132,6 +132,7 @@ func handle_key(k: Key) -> bool:
 			opening.set_geometry_only(_geom)
 		KEY_F7:
 			# (4 Dec) the walls' trial: the Tripo panels or single planks
+			# (4 Dec eve) the Tripo walls kept; F7 does nothing unless the planks are built
 			opening.set_wall_style("planks" if WitzkriegOpening.wall_style != "planks" else "tripo")
 		KEY_F10:
 			# (4 Dec pm) the lanterns lit faintly, or out
