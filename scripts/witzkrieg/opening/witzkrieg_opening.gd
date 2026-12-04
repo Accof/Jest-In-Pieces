@@ -954,16 +954,24 @@ static func _scan_mat(spec: Dictionary) -> ShaderMaterial:
 
 func _plank_walls(wall: Array, side: float) -> void:
 	if _plank_m == null:
-		# the trenches' "board" and "timber", darker, browner and wetter: the scan
-		# reads silver-grey and dry as the trenches had it (first render, 4 Dec)
+		# the trenches' "board" and "timber", darker, browner and wetter; each
+		# plank weathered on its own through its colour (instance_tint)
 		var bspec: Dictionary = TrenchArt.PBR_FOR["board"].duplicate()
-		bspec.merge({wet = 0.85, darken = 0.5, tint = Color(0.9, 0.74, 0.58), saturation = 1.25, rough_min = 0.3, grime = 0.5}, true)
+		bspec.merge({wet = 0.85, darken = 0.5, tint = Color(0.9, 0.74, 0.58), saturation = 1.25, rough_min = 0.3, grime = 0.62, instance_tint = true}, true)
 		_plank_m = _scan_mat(bspec)
 		var tspec: Dictionary = TrenchArt.PBR_FOR["timber"].duplicate()
-		tspec.merge({wet = 0.85, darken = 0.45, tint = Color(0.88, 0.72, 0.56), saturation = 1.2, rough_min = 0.3}, true)
+		tspec.merge({wet = 0.85, darken = 0.45, tint = Color(0.88, 0.72, 0.56), saturation = 1.2, rough_min = 0.3, grime = 0.6, instance_tint = true}, true)
 		_post_m = _scan_mat(tspec)
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE
+		# the earth behind, seen through the gaps
+		_earth_m = _scan_mat({set = "brown_mud_wall", tile = 2.5, darken = 0.42, wet = 0.8, grime = 0.0, rough_min = 0.35})
+		_plank_meshes = []
+		for v in PLANK_VARIANTS:
+			_plank_meshes.append(_rough_plank(v))
+		_post_meshes = []
+		for v in 6:
+			_post_meshes.append(_rough_post(v))
+	var slab := BoxMesh.new()
+	slab.size = Vector3.ONE
 	for i in wall.size() - 1:
 		var a := _pt(wall, i)
 		var b := _pt(wall, i + 1)
@@ -983,21 +991,22 @@ func _plank_walls(wall: Array, side: float) -> void:
 		var run := Vector2(pb.x - pa.x, pb.z - pa.z).length()
 		var n := maxi(1, roundi(run / r.randf_range(1.6, 1.9)))
 		var bay := run / n
-		# the posts, proud of the boards on the trench side
+		# the posts: rough, split-topped baulks, proud of the boards
 		for k in n + 1:
 			var t := float(k) / n
 			var at := pa.lerp(pb, t)
 			var fl := L.floor_y(-at.z)
 			var top := fl + lerpf(ta, tb, clampf((t * run - 0.1) / length, 0.0, 1.0))
-			var ph := top - fl + 0.1 + r.randf_range(0.04, 0.2)
-			var pw := r.randf_range(0.13, 0.17)
-			var pd := r.randf_range(0.11, 0.15)
-			var lb := _lean_basis(along, inn, r, 0.025)
+			var ph := top - fl + 0.1 + r.randf_range(0.0, 0.25)
+			var pw := r.randf_range(0.12, 0.18)
+			var pd := r.randf_range(0.1, 0.15)
+			var lb := _lean_basis(along, inn, r, 0.05).rotated(Vector3.UP, r.randf_range(-0.15, 0.15))
 			var up := lb.y
 			var foot := Vector3(at.x, fl - 0.1, at.z) + inn * (pd * 0.5 + 0.005)
-			_put("plank_posts", box, _post_m, Transform3D(lb.scaled_local(Vector3(pw, ph, pd)), foot + up * ph * 0.5),
-				Color(1, 1, 1, 0), "Structure/Planks")
-		# the boards, course by course in each bay
+			var pv := r.randi_range(0, _post_meshes.size() - 1)
+			_put("plank_post%d" % pv, _post_meshes[pv], _post_m, Transform3D(lb.scaled_local(Vector3(pw, ph, pd)), foot + up * ph * 0.5),
+				_weathering(r, 0.0), "Structure/Planks")
+		# each bay: the earth behind, then the boards course by course
 		for k in n:
 			var t0 := float(k) / n
 			var t1 := float(k + 1) / n
@@ -1007,28 +1016,179 @@ func _plank_walls(wall: Array, side: float) -> void:
 			var fl := L.floor_y(-mid.z)
 			var top := fl + lerpf(ta, tb, clampf(((t0 + t1) * 0.5 * run - 0.1) / length, 0.0, 1.0))
 			var base := fl - 0.1
-			var lb := _lean_basis(along, inn, r, 0.02)
+			var lb := _lean_basis(along, inn, r, 0.03)
 			var up := lb.y
-			var y := 0.0
 			var hgt := top - base
+			_put("plank_earth", slab, _earth_m, Transform3D(lb.scaled_local(Vector3(bay + 0.1, hgt, 0.05)),
+				Vector3(mid.x, base, mid.z) + up * hgt * 0.5 - inn * 0.085), Color(1, 1, 1, 0), "Structure/Planks", false)
+			var y := 0.0
+			var last_gap := false
 			while y < hgt - 0.03:
-				var ph := minf(r.randf_range(0.19, 0.26), hgt - y)
+				var ph := minf(r.randf_range(0.18, 0.27), hgt - y)
+				var high := y > 0.35 and y + ph < hgt - 0.05
+				# a board gone, or a gap where they have shrunk and dropped
+				if high and not last_gap and r.randf() < 0.035:
+					y += ph
+					last_gap = true
+					counts.plank_gaps = int(counts.get("plank_gaps", 0)) + 1
+					continue
+				last_gap = false
 				var bl := bay + 0.12                       # into the posts at both ends
 				var shift := 0.0
-				if r.randf() < 0.06 and y > 0.3:
-					bl *= r.randf_range(0.55, 0.8)        # split short at one end
+				if high and r.randf() < 0.1:
+					bl *= r.randf_range(0.5, 0.8)         # broken off short at one end
 					shift = (bay + 0.12 - bl) * 0.5 * (1.0 if r.randf() < 0.5 else -1.0)
-				var tw := lb.rotated(lb.z, r.randf_range(-0.012, 0.012)).rotated(lb.x, r.randf_range(-0.025, 0.025))
-				tw = tw.rotated(lb.y, r.randf_range(-0.006, 0.006))
-				var depth := r.randf_range(0.035, 0.05)
+				var tw := lb.rotated(lb.z, r.randf_range(-0.02, 0.02)).rotated(lb.x, r.randf_range(-0.04, 0.04))
+				tw = tw.rotated(lb.y, r.randf_range(-0.01, 0.01))
+				var depth := r.randf_range(0.03, 0.055)
 				var at := Vector3(mid.x, base, mid.z) + up * (y + ph * 0.5) + along * shift \
-					- inn * (depth * 0.5 + r.randf_range(-0.008, 0.012))
-				if r.randf() < 0.05 and y > 0.4:
-					at -= up * r.randf_range(0.01, 0.03)      # sagging off its nails
-				_put("planks", box, _plank_m, Transform3D(tw.scaled_local(Vector3(bl, ph - r.randf_range(0.006, 0.016), depth)), at),
-					Color(1, 1, 1, 0), "Structure/Planks")
+					- inn * (depth * 0.5 + r.randf_range(-0.012, 0.018))
+				if high and r.randf() < 0.05:
+					# off its nails at one end: hanging down at an angle
+					var drop := r.randf_range(0.05, 0.13) * (1.0 if r.randf() < 0.5 else -1.0)
+					tw = tw.rotated(lb.z, drop)
+					at += up * (-absf(drop) * bl * 0.25) + inn * 0.02
+				elif high and r.randf() < 0.06:
+					at -= up * r.randf_range(0.01, 0.03)      # sagging
+				var v := r.randi_range(0, PLANK_VARIANTS - 1)
+				_put("plank%d" % v, _plank_meshes[v], _plank_m, Transform3D(tw.scaled_local(Vector3(bl, ph - r.randf_range(0.004, 0.02), depth)), at),
+					_weathering(r, y), "Structure/Planks")
 				counts.planks = int(counts.get("planks", 0)) + 1
 				y += ph
+				# now and then they have shrunk apart: a dark gap
+				if r.randf() < 0.12:
+					y += r.randf_range(0.012, 0.045)
+			# a repair: a short batten nailed across a few boards
+			if r.randf() < 0.18 and hgt > 1.0:
+				var bh := r.randf_range(0.45, 0.8)
+				var by := r.randf_range(0.25, hgt - bh - 0.1)
+				var bb := lb.rotated(lb.z, r.randf_range(-0.12, 0.12))
+				var at2 := Vector3(mid.x, base, mid.z) + up * (by + bh * 0.5) + along * r.randf_range(-bay * 0.3, bay * 0.3) + inn * 0.02
+				var v2 := r.randi_range(0, PLANK_VARIANTS - 1)
+				_put("plank%d" % v2, _plank_meshes[v2], _plank_m, Transform3D(bb * Basis(Vector3(0, 0, 1), PI * 0.5) * Basis().scaled(Vector3(bh, r.randf_range(0.09, 0.13), 0.03)), at2),
+					_weathering(r, by), "Structure/Planks")
+
+
+const PLANK_VARIANTS := 12
+var _earth_m: Material
+var _plank_meshes: Array = []
+var _post_meshes: Array = []
+
+
+## A plank's own weathering (instance colour: rgb multiplies the wood, alpha
+## bleaches it silver-grey): most a little different, some bleached dry, some
+## dark and soaked, the low ones rotting black with mud.
+func _weathering(r: RandomNumberGenerator, y: float) -> Color:
+	var k := r.randf_range(0.82, 1.12)
+	var c := Color(k, k * r.randf_range(0.95, 1.02), k * r.randf_range(0.9, 1.0), r.randf_range(0.0, 0.25))
+	var roll := r.randf()
+	if roll < 0.14:
+		c = Color(1.05, 1.03, 1.0, r.randf_range(0.5, 0.85))           # bleached, dry, silvered
+	elif roll < 0.26:
+		c = Color(0.62, 0.56, 0.5, r.randf_range(0.0, 0.1))            # soaked dark
+	if y < 0.35 and r.randf() < 0.6:
+		c = Color(c.r * 0.6, c.g * 0.58, c.b * 0.52, c.a * 0.3)        # rotting at the foot
+	return c
+
+
+## A plank that has seen a war: its top and bottom edges uneven and chewed,
+## corners knocked off, ends split or broken ragged, the odd bite out of it,
+## a little bowed and of uneven thickness. Unit-sized like a box (scaled per
+## board), seeded per variant.
+func _rough_plank(v: int) -> ArrayMesh:
+	var r := _rng_for("plank_mesh%d" % v)
+	var bm := BoxMesh.new()
+	bm.size = Vector3.ONE
+	bm.subdivide_width = 22
+	bm.subdivide_height = 2
+	bm.subdivide_depth = 1
+	var arr := bm.get_mesh_arrays()
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ph := [r.randf() * TAU, r.randf() * TAU, r.randf() * TAU, r.randf() * TAU]
+	var bite_x := r.randf_range(-0.35, 0.35)
+	var bite := r.randf_range(0.2, 0.32) if r.randf() < 0.35 else 0.0
+	var bite_top := r.randf() < 0.6
+	var chip := [r.randf_range(0.0, 0.07), r.randf_range(0.0, 0.07), r.randf_range(0.0, 0.07), r.randf_range(0.0, 0.07)]
+	var ragged := [r.randf() < 0.3, r.randf() < 0.3]
+	for i in verts.size():
+		var q := verts[i]
+		var x := q.x
+		# the top and bottom edges: wavy and chewed (as a part of the board's height)
+		var top := 0.05 * sin(x * 9.0 + ph[0]) + 0.035 * sin(x * 31.0 + ph[1]) + 0.025 * absf(sin(x * 71.0 + ph[2]))
+		var bot := 0.05 * sin(x * 7.0 + ph[2]) + 0.03 * sin(x * 37.0 + ph[3])
+		top = maxf(top, 0.0) + 0.01
+		bot = maxf(bot, 0.0) + 0.01
+		if bite > 0.0:
+			var g := exp(-pow((x - bite_x) / 0.05, 2.0)) * bite
+			if bite_top:
+				top += g
+			else:
+				bot += g
+		# knocked-off corners at the ends
+		var e := 0.5 - absf(x)
+		var ci := (0 if x < 0.0 else 2)
+		top += maxf(0.0, float(chip[ci]) - e) * 4.0
+		bot += maxf(0.0, float(chip[ci + 1]) - e) * 4.0
+		var yy := q.y + 0.5                             # 0 bottom .. 1 top
+		q.y = q.y - top * yy + bot * (1.0 - yy)
+		# a ragged, split end
+		if absf(x) > 0.42:
+			var end := 1 if x > 0.0 else 0
+			if ragged[end]:
+				var jag := (0.02 + 0.04 * absf(sin(q.y * 23.0 + ph[end]))) * (absf(x) - 0.42) / 0.08
+				q.x -= signf(x) * jag
+		# bowed a little, uneven thickness, the face not quite flat
+		q.z = q.z * (1.0 + 0.12 * sin(x * 5.0 + ph[1])) + 0.12 * sin(x * PI) * (1.0 if v % 2 == 0 else -1.0) * 0.5 \
+			+ 0.08 * sin(x * 13.0 + q.y * 3.0 + ph[3])
+		verts[i] = q
+	arr[Mesh.ARRAY_VERTEX] = verts
+	return _rebuild(arr)
+
+
+## A post: a rough baulk, its faces uneven, its corners worn, its top split
+## or broken off at an angle. Unit-sized, seeded per variant.
+func _rough_post(v: int) -> ArrayMesh:
+	var r := _rng_for("post_mesh%d" % v)
+	var bm := BoxMesh.new()
+	bm.size = Vector3.ONE
+	bm.subdivide_width = 2
+	bm.subdivide_height = 10
+	bm.subdivide_depth = 2
+	var arr := bm.get_mesh_arrays()
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ph := [r.randf() * TAU, r.randf() * TAU, r.randf() * TAU]
+	var slope := Vector2(r.randf_range(-0.12, 0.12), r.randf_range(-0.12, 0.12))
+	var split := r.randf() < 0.5
+	for i in verts.size():
+		var q := verts[i]
+		var y := q.y
+		# worn corners: pull the corners in toward a rounded section
+		var c := absf(q.x) + absf(q.z)
+		var k := 1.0 - 0.18 * smoothstep(0.6, 1.0, c)
+		q.x *= k * (1.0 + 0.06 * sin(y * 11.0 + ph[0]))
+		q.z *= k * (1.0 + 0.06 * sin(y * 9.0 + ph[1]))
+		# a slight bend along it
+		q.x += 0.04 * sin(y * 2.5 + ph[2])
+		# the top broken off at an angle, split down the middle on some
+		if y > 0.45:
+			q.y += q.x * slope.x + q.z * slope.y
+			if split and absf(q.x) < 0.2:
+				q.y -= 0.05
+		verts[i] = q
+	arr[Mesh.ARRAY_VERTEX] = verts
+	return _rebuild(arr)
+
+
+## Arrays to a mesh, its normals worked out again from the moved vertices.
+func _rebuild(arr: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	var am := ArrayMesh.new()
+	arr[Mesh.ARRAY_NORMAL] = null
+	arr[Mesh.ARRAY_TANGENT] = null
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	st.create_from(am, 0)
+	st.generate_normals()
+	return st.commit()
 
 
 ## Along the wall, up leaning back by LEAN (with a little play), facing the trench.

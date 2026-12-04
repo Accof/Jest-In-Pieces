@@ -50,6 +50,10 @@ uniform vec2 sky_size = vec2(1.0);
 uniform float sky_floor = 0.12;
 uniform float sky_occlusion = 1.0;   // how much of the darkening down in the trench is taken (as the ground's)
 uniform bool vary = true;                     // each instance its own part of the texture (off for tests)
+// (Witzkrieg, the opening's planks, 4 Dec) each instance's own weathering from
+// its colour: rgb multiplies the wood, alpha bleaches it toward a dry,
+// silvered grey (and roughens it). Off (the default) changes nothing.
+uniform bool instance_tint = false;
 uniform int debug_view = 0;                   // 1: show the shading normal (world, 0.5 + n/2)
 
 varying vec3 opos;      // object position in metres (scale taken out)
@@ -126,6 +130,13 @@ void fragment() {
 	alb *= tint;
 	float lum = dot(alb, vec3(0.299, 0.587, 0.114));
 	alb = mix(vec3(lum), alb, saturation) * darken;
+	float weather = 0.0;
+	if (instance_tint) {
+		alb *= COLOR.rgb;
+		weather = COLOR.a;
+		float l2 = dot(alb, vec3(0.299, 0.587, 0.114));
+		alb = mix(alb, vec3(l2) * vec3(1.18, 1.16, 1.14), weather * 0.75);
+	}
 	// mud smeared on in patches, thicker low down
 	float nz = texture(noise_tex, wpos.xz * 0.35 + wpos.y * 0.2 + seed).g;
 	float smear = smoothstep(0.55, 0.75, nz + grime * 0.35) * grime;
@@ -135,6 +146,7 @@ void fragment() {
 	float rough = ard.g * rough_scale;
 	rough = mix(rough, rough * 0.8, wet);
 	rough = mix(rough, 0.9, smear * 0.5);
+	rough = mix(rough, min(rough + 0.25, 1.0), weather);
 	// soaked, darker edges: the second-nearest face of the piece (the nearest
 	// is the one this is on) within a few centimetres
 	if (wet_edges > 0.0) {
