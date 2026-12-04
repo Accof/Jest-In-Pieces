@@ -946,6 +946,18 @@ Andrew approved trying the exact fix from §24: a mirrored camera for the water.
   cost needs a cool, quick run: **Shift+F9** now runs only a baseline, the mirror off, the
   baseline again, the mirror off again and a third baseline (about 23 s; the baselines show
   any drift).
+- **The third run (4 Dec, 08:26, cool; 2244×1273):** baseline 36.4 ms (27 fps); the mirror
+  (now a quarter-size, to 45 m) 3.1 ms; SSIL 3.1; timber/duckboard materials 3.1; sun shadows
+  2.1; every material flat 8.5; all off 18.0. The trench section's budget, measured at a like
+  size (2282×1189), is 28.2 ms: the opening was ~8 ms over. Most of the mirror's cost is the
+  second draw of the scene and its own sun-shadow pass, not its pixels.
+- **Then (Andrew: yes):** the mirror renders every other frame (each image serves two frames;
+  a frame behind when the view moves, hard to see in a puddle), and the opening has no
+  screen-space indirect light (SSIL, kept off through GraphicsSettings with `no_ssil`). Off,
+  it mostly took the lanterns' warm bounce onto the boards: compare
+  `reference/opening/review4/lanterns_before_after_ssil.jpg` (reference, with, without).
+  Expected ~31–32 ms; to be measured. Next candidate, Andrew to decide: lighter timber and
+  duckboard shaders in the opening (up to 3.1 ms).
 - **Measuring:** the F9 benchmark has a step, "opening: puddle mirror off",
   which gives it on the Mac (run it in the opening, looking at the puddles). (F9 did nothing in
   the opening at first: it waited for the region's environment, which the opening never makes;
