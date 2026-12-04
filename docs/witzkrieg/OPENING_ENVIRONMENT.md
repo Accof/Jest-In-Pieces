@@ -1201,3 +1201,21 @@ light; the clouds slightly darker; the church's smoke blocky and the church floa
 - **Still different:** the sky is flatter than the reference's (std 0.09 against 0.15) and the
   frame's contrast lower (0.18 against 0.21) since the ambient went up; the far fire is faint.
 - **Checks:** `test_witzkrieg_m1` 0 failed (headless).
+
+### 28.1 F9 after rounds three to six (Andrew, 4 Dec 21:14)
+
+`.bench/witzkrieg_2026-12-04_21-14-31.txt` (M2, 2126×1175, 75 % FSR1), against 10:07 that morning
+(2254×1153):
+
+- **Baseline 30.9 ms (32 fps)**, was 30.2: everything added since (leaves, plank debris, seven
+  puddles, the glint lights, the far ground and trees, the denser smoke) costs well under 1 ms;
+  the window was ~4 % smaller, and the steps' noise is about ±0.5 ms (SSIL and SSR, already off in
+  the opening, read −0.5 / −0.4). Draws 343 (were 292).
+- **The other walls (F7): +1.5 ms dearer** (403 draws), where at 10:07 they were 2.5 ms cheaper.
+  The draw counts say the baseline ran on the Tripo walls (the planks carry the clods' extra
+  batches), so the planks have gained about 4 ms since the morning: their caked mud (two textures
+  sampled three ways), the streaks and the clods, all added after that bench.
+- Unchanged: SSAO +3.0 ms, sun shadows +1.9, the puddle mirror +1.6, every material flat +8.5.
+- If the planks are kept: the mud can be skipped where none lies (a branch on its mask: most of
+  each wall above a metre) and sampled from the wall's one facing plane rather than three;
+  expected to win back most of the 4 ms. Not done yet.
