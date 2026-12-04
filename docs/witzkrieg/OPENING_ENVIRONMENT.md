@@ -1242,3 +1242,38 @@ lack the panels' character.
 Andrew: keep them faint. The lanterns stay lit at the round-four strength (pale warm light,
 energy 0.24 / 0.34, range 2.4 m) with their glint lights drawing the path down the wet walk;
 `lanterns_lit` stays true by default. F10 remains a development-mode toggle only.
+
+## 29. The T-junction and the hill (4 Dec 2026, late)
+
+Andrew: build the T-junction now (the way out of the opening, which Stage I needs), leaning
+right, with a short trench going left to a blockage; and something imposing just beyond the
+haze, high up, like the reference's hill.
+
+![Reference, before, now](reference/opening/junction/reference_view.jpg)
+
+- **Layout** (`tools/witzkrieg/opening_fit/layout.py`, regenerated into `OpeningLayout`): where
+  the curve began (Z ≈ 10.6) the trench meets a cross-trench ~2.7 m wide. The two-wall model
+  holds a T: the left wall runs west along the left arm's near side, round its blocked end
+  (X −4.5) and back east along the cross-trench's far wall (Z ≈ 13.5–14) to the right arm's
+  end; the right wall runs east along the right arm's near side. The right arm bends away
+  north-east and ends out of sight at X ≈ 18–21, Z ≈ 16.6–17.5: the far end wall there is a
+  placeholder for Stage I's way on. Duckboards turn right and follow the right arm; none in
+  the left arm. `AREA` 38 m wide (was 34). SIGN moved to Z 8.3 (clear of the arm's wire). The
+  wire belts run on to Z 18 / 17.
+- **The blockage** (`_blockage_h`, `_blockage`): the left arm's last ~2.7 m caved in, a lumpy
+  spill of earth up to ~1.2 m against its end (part of the ground mesh, walkable), 16 tumbled
+  bags, 11 torn boards lying or jutting, two snapped posts, a coil of wire across the arm at
+  the spill's foot. `blockage_closeup.jpg`.
+- **The hill:** RIDGE brought in from ~200 m to ~130 m and raised in the middle to ~28 m (its
+  crown about 10° above the eye; a first try at 40 m put the ruin at the top of the frame).
+  The ruin (RUIN 42 m scale, the church model scaled 42/32) on the crown at (42, 134). The three
+  trench lines up its face (`FAR_TRENCHES`, the upper two moved onto the slope) now have a
+  bank of spoil and a row of low bags (`FarBags`) along their near lips, so they read as tiers;
+  the shattered trees climb its face, tallest on the crown.
+- **Views:** `render_witzkrieg_opening -- junction` (up the trench to the T, left to the
+  blockage, right along the way on, from above): `junction_views.jpg`.
+- **Measured:** frame 0.264 (reference 0.279).
+- **Known flaws:** at the junction's right corner the cut between two Tripo panels shows a flat
+  strip of the earth behind (the same flaw as the left wall's bend, sharper here); a row of the
+  hill's bags reads as dashes above the far wall from the reference camera.
+- **Checks:** `test_witzkrieg_m1` 0 failed (headless).
