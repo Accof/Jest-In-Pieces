@@ -967,3 +967,33 @@ Andrew approved trying the exact fix from §24: a mirrored camera for the water.
 - **Limits:** one plane for all the water (the farther puddles sit up to ~2 cm higher: not
   visible); anything below the water's plane is not clipped from the mirror (only the ground's
   underside, which is culled).
+
+## 26. The walls' trial: Tripo panels or single planks (4 Dec 2026)
+
+Andrew asked whether the Drowned Trenches' boarded walls (built in code, the Poly Haven
+rough_wood scan) would be better than the Tripo panel. Both are now built in the opening; the
+Tripo panels stay the default until he decides.
+
+![Reference, Tripo panels, single planks](reference/opening/walls_trial/walls_tripo_vs_planks.jpg)
+
+*Left to right: the reference, the Tripo panels, the single planks. Rows: the reference camera,
+the left wall by lantern 1, the right wall.*
+
+- **The planks** (`WitzkriegOpening._plank_walls`): the trenches' way remade for the reference.
+  Long horizontal planks 19–26 cm high between rough posts every 1.5–2 m, the rough_wood scan
+  at its true scale on the trenches' shared `pbr_object` shader. Each plank a little warped and
+  twisted, set in or out, the odd one split short or sagging; the courses differ bay to bay;
+  leaning back with the wall (`LEAN`). Darker, browner and wetter than the trenches had them
+  (`board`/`timber` with wet 0.85, darken 0.5/0.45, a warm tint).
+- **Switching:** F7 in the opening (OpeningDev) swaps them; `WitzkriegOpening.wall_style`
+  ("tripo" or "planks"). Both sets are built (`Structure/Tripo`, `Structure/Planks`); the
+  hidden one is not drawn. The sandbags, joint posts, props and collision are shared.
+- **Cost:** the F9 bench has a step "opening: the other walls (F7)", to be measured on the Mac.
+- **First look (Claude's):** from the reference camera, the planks give the reference's
+  structure (long boards between posts, especially on the right wall). Close to, they read
+  flatter and more even than the reference's wet, dark, characterful boards; through the
+  opening's desaturating grade the scan comes out grey rather than brown. The Tripo panel has
+  more character close up, but it is a repeated, softer, redder panel. Neither is right yet.
+- **Checks:** `test_witzkrieg_m1` 0 failed (headless), checking both sets are built and F7
+  swaps them. Renders: `render_witzkrieg_opening.tscn -- walls` (`planks_only` for the planks).
+
