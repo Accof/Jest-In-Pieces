@@ -1219,3 +1219,20 @@ light; the clouds slightly darker; the church's smoke blocky and the church floa
 - If the planks are kept: the mud can be skipped where none lies (a branch on its mask: most of
   each wall above a metre) and sampled from the wall's one facing plane rather than three;
   expected to win back most of the 4 ms. Not done yet.
+
+### 26.5 The walls' trial settled: the Tripo panels (4 Dec, evening)
+
+Andrew: "after all that I still like the Tripo walls"; the planks read as concrete slabs and
+lack the panels' character.
+
+![Reference and now](reference/opening/review6/tripo_kept.jpg)
+
+- `WitzkriegOpening.build_planks` (static, false): the plank walls and their clods are not
+  built (the code stays, off); `set_wall_style` keeps "tripo"; F7 does nothing; the bench's F7
+  step removed; `render_witzkrieg_opening -- walls` renders the Tripo walls only.
+- The planks' materials and meshes still dress the bend posts, the stump, lantern 1's post and
+  the broken plank in the mud; warmer and less muddy (saturation 0.6, tint (1, 0.9, 0.78),
+  darken 0.6, mud 0.4, tone 0.55, streaks 0.5) so they sit with the regraded panels.
+- From the 21:14 bench the Tripo walls were the cheaper (by 1.5 ms); with the planks no longer
+  built their batches are gone too.
+- Frame 0.267 (reference 0.279). `test_witzkrieg_m1` 0 failed (headless).
