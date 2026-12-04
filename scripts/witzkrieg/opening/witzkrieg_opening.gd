@@ -954,13 +954,21 @@ static func _scan_mat(spec: Dictionary) -> ShaderMaterial:
 
 func _plank_walls(wall: Array, side: float) -> void:
 	if _plank_m == null:
-		# the trenches' "board" and "timber", darker, browner and wetter; each
-		# plank weathered on its own through its colour (instance_tint)
+		# the trenches' "board" and "timber", darker and browner; each plank
+		# weathered on its own through its colour (instance_tint)
 		var bspec: Dictionary = TrenchArt.PBR_FOR["board"].duplicate()
-		bspec.merge({wet = 0.85, darken = 0.5, tint = Color(0.9, 0.74, 0.58), saturation = 1.25, rough_min = 0.3, grime = 0.62, instance_tint = true}, true)
+		# (Andrew, 4 Dec: a slimy gloss) rougher: wet-dark, not glazed; the mud
+		# caked on in patches with its own texture, thickest low and on the edges
+		var mud := {mud_albedo = load("res://art/trench/polyhaven/brown_mud_03_diff_2k.png"),
+			mud_normal = load("res://art/trench/polyhaven/brown_mud_03_nor_gl_2k.png"), mud_ground_y = 0.05, mud_reach = 1.1}
+		bspec.merge({wet = 0.6, darken = 0.5, tint = Color(0.9, 0.74, 0.58), saturation = 1.25, rough_min = 0.58, rough_scale = 1.15,
+			grime = 0.3, wet_edges = 0.4, instance_tint = true, mud_amount = 0.55}, true)
+		bspec.merge(mud, true)
 		_plank_m = _scan_mat(bspec)
 		var tspec: Dictionary = TrenchArt.PBR_FOR["timber"].duplicate()
-		tspec.merge({wet = 0.85, darken = 0.45, tint = Color(0.88, 0.72, 0.56), saturation = 1.2, rough_min = 0.3, grime = 0.6, instance_tint = true}, true)
+		tspec.merge({wet = 0.6, darken = 0.45, tint = Color(0.88, 0.72, 0.56), saturation = 1.2, rough_min = 0.6, rough_scale = 1.15,
+			grime = 0.3, wet_edges = 0.4, instance_tint = true, mud_amount = 0.65}, true)
+		tspec.merge(mud, true)
 		_post_m = _scan_mat(tspec)
 		# the earth behind, seen through the gaps
 		_earth_m = _scan_mat({set = "brown_mud_wall", tile = 2.5, darken = 0.42, wet = 0.8, grime = 0.0, rough_min = 0.35})
@@ -1027,7 +1035,7 @@ func _plank_walls(wall: Array, side: float) -> void:
 				var ph := minf(r.randf_range(0.18, 0.27), hgt - y)
 				var high := y > 0.35 and y + ph < hgt - 0.05
 				# a board gone, or a gap where they have shrunk and dropped
-				if high and not last_gap and r.randf() < 0.035:
+				if high and not last_gap and r.randf() < 0.05:
 					y += ph
 					last_gap = true
 					counts.plank_gaps = int(counts.get("plank_gaps", 0)) + 1
@@ -1055,9 +1063,13 @@ func _plank_walls(wall: Array, side: float) -> void:
 					_weathering(r, y), "Structure/Planks")
 				counts.planks = int(counts.get("planks", 0)) + 1
 				y += ph
-				# now and then they have shrunk apart: a dark gap
-				if r.randf() < 0.12:
-					y += r.randf_range(0.012, 0.045)
+				# now and then they have shrunk apart: a dark gap, wide in places
+				# (Andrew, 4 Dec: the reference's wider gaps)
+				var g := r.randf()
+				if g < 0.07:
+					y += r.randf_range(0.06, 0.12)
+				elif g < 0.2:
+					y += r.randf_range(0.015, 0.05)
 			# a repair: a short batten nailed across a few boards
 			if r.randf() < 0.18 and hgt > 1.0:
 				var bh := r.randf_range(0.45, 0.8)

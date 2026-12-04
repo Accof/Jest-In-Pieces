@@ -54,6 +54,16 @@ uniform bool vary = true;                     // each instance its own part of t
 // its colour: rgb multiplies the wood, alpha bleaches it toward a dry,
 // silvered grey (and roughens it). Off (the default) changes nothing.
 uniform bool instance_tint = false;
+// (Witzkrieg, the opening's planks, 4 Dec) caked mud with its own texture (the
+// floor's brown_mud_03 scan, world triplanar): in patches, thickest low down
+// (below mud_ground_y + mud_reach) and along the edges. 0 (the default)
+// changes nothing.
+uniform float mud_amount = 0.0;
+uniform sampler2D mud_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D mud_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float mud_tile = 0.9;
+uniform float mud_ground_y = 0.0;
+uniform float mud_reach = 1.1;
 uniform int debug_view = 0;                   // 1: show the shading normal (world, 0.5 + n/2)
 
 varying vec3 opos;      // object position in metres (scale taken out)
@@ -179,6 +189,32 @@ void fragment() {
 		vec3 gn = normalize(R * n);
 		wet_surface(wpos, gn, above_g, TIME, alb, rough, ns);
 		wn = normalize(mix(gn, wn, ns));
+	}
+	if (mud_amount > 0.0) {
+		float low = 1.0 - smoothstep(0.0, mud_reach, wpos.y - mud_ground_y);
+		float pn = texture(noise_tex, wpos.xz * 0.6 + vec2(wpos.y * 0.9, seed * 3.1)).r;
+		float fine = texture(noise_tex, wpos.xz * 3.1 + vec2(wpos.y * 2.7, seed)).g;
+		vec3 dd = osize * 0.5 - abs(opos);
+		float ea = min(dd.x, min(dd.y, dd.z));
+		float eb = max(dd.x, max(dd.y, dd.z));
+		float edge = 1.0 - smoothstep(0.005, 0.03, dd.x + dd.y + dd.z - ea - eb);
+		float m = smoothstep(0.62, 0.72, pn * 0.75 + low * 0.55 + edge * 0.25 + fine * 0.2 + mud_amount * 0.25 - 0.18) * mud_amount;
+		if (m > 0.001) {
+			vec3 wnn = abs(normalize(R * n));
+			wnn = pow(wnn, vec3(4.0));
+			wnn /= (wnn.x + wnn.y + wnn.z);
+			vec2 u0 = wpos.zy / mud_tile;
+			vec2 u1 = wpos.xz / mud_tile;
+			vec2 u2 = wpos.xy / mud_tile;
+			vec3 ma = texture(mud_albedo, u0).rgb * wnn.x + texture(mud_albedo, u1).rgb * wnn.y + texture(mud_albedo, u2).rgb * wnn.z;
+			vec2 n0 = texture(mud_normal, u0).rg * 2.0 - 1.0;
+			vec2 n1 = texture(mud_normal, u1).rg * 2.0 - 1.0;
+			vec2 n2 = texture(mud_normal, u2).rg * 2.0 - 1.0;
+			vec3 mn = normalize(normalize(R * n) + (vec3(0.0, -n0.y, n0.x) * wnn.x + vec3(n1.x, 0.0, -n1.y) * wnn.y + vec3(n2.x, -n2.y, 0.0) * wnn.z) * 1.6);
+			alb = mix(alb, ma * 0.62, m);
+			rough = mix(rough, 0.72, m);
+			wn = normalize(mix(wn, mn, m));
+		}
 	}
 	float metal = 0.0;
 	if (metal_from_albedo > 0.0) {
