@@ -200,7 +200,13 @@ func _floor_lumps(p: Vector2) -> float:
 		for i in wall.size() - 1:
 			d = minf(d, p.distance_to(Geometry2D.get_closest_point_to_segment(p, _pt(wall, i), _pt(wall, i + 1))))
 	var heap := 0.08 * (1.0 - smoothstep(0.0, 0.5, d)) * (0.7 + 0.6 * _noise("heap", 0.9).get_noise_2dv(p))
-	return (lumps + 0.012) * keep + heap * (1.0 - _walk_k(p))
+	# clods breaking the waterline round the puddles' rims
+	var isl := 0.0
+	for pd: Array in L.PUDDLES:
+		var dn := Vector2((p.x - float(pd[0])) / float(pd[2]), (p.y - float(pd[1])) / float(pd[3])).length()
+		var band := smoothstep(0.35, 0.6, dn) * (1.0 - smoothstep(0.95, 1.15, dn))
+		isl = maxf(isl, band * smoothstep(0.15, 0.45, _noise("islands", 5.0).get_noise_2dv(p)) * 0.075)
+	return (lumps + 0.012) * keep + heap * (1.0 - _walk_k(p)) + isl * (1.0 - _walk_k(p))
 
 
 ## 0 at a prop's foot, 1 clear of it.
@@ -233,6 +239,19 @@ func _walk_k(p: Vector2) -> float:
 		var b := Vector2(float(L.DUCK[i + 1][0]), float(L.DUCK[i + 1][1]))
 		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)))
 	return 1.0 - smoothstep(L.DUCK_W * 0.5, L.DUCK_W * 0.5 + 0.15, best)
+
+
+## The mud shader's water field round the puddles (UV2.y; Andrew, 3 Dec: the
+## edges too clean): over about 0.55 it is shallow water in the mud (at the
+## rim, in patches), then a dark, soaked, glossy margin, out to ~1.4 radii;
+## the shader breaks its edge with noise, so the margin is ragged with little
+## pools standing off it.
+func _wet_k(p: Vector2) -> float:
+	var k := 0.0
+	for pd: Array in L.PUDDLES:
+		var d := Vector2((p.x - float(pd[0])) / float(pd[2]), (p.y - float(pd[1])) / float(pd[3])).length()
+		k = maxf(k, clampf(1.0 - (d - 0.5) / 0.9, 0.0, 1.0))
+	return k
 
 
 ## 0..1: inside one of the reference's puddles (ellipses [X, Z, rx, rz]).
@@ -269,7 +288,7 @@ func _ground() -> void:
 			var sd := 0.0 if inside else _dist_out(q)
 			var sky := 1.0 if not inside else 0.78      # a little less sky down in the trench (A19: not overdone)
 			st.set_color(Color(1.0, 1.0 if inside else 0.0, clampf(sd * 0.5, 0.0, 1.0), 0.0))
-			st.set_uv2(Vector2(sky, _puddle_k(q) if inside else 0.0))
+			st.set_uv2(Vector2(sky, _wet_k(q) if inside else 0.0))
 			st.set_normal(Vector3(hl - hr, 2.0 * STEP, -(hd - hu)).normalized())
 			st.add_vertex(L.world(q.x, hs[j * nx + i], q.y))
 	for j in nz - 1:
@@ -726,6 +745,7 @@ func mud_material() -> ShaderMaterial:
 	mat.set_shader_parameter("dry_ground", 0.0)
 	mat.set_shader_parameter("puddles", 1.0)
 	mat.set_shader_parameter("puddle_rough", 0.2)
+	mat.set_shader_parameter("puddle_col", Color(0.12, 0.095, 0.07))     # the shallow water at the puddles' rims: muddy, not tar
 	mat.set_shader_parameter("floor_water_rough", 0.18)
 	mat.set_shader_parameter("water_rough_min", 0.16)
 	mat.set_shader_parameter("water_specular", 0.07)
@@ -1346,6 +1366,10 @@ func _real_props() -> void:
 				post.rotation.y = 0.3
 	var lp: Array = L.LANTERN_POST
 	var post2 := _box(layers.Props, "lantern_post_wood", Vector3(0.2, float(lp[2]), 0.2), L.world(float(lp[0]), L.floor_y(float(lp[1])) + float(lp[2]) * 0.5, float(lp[1])), _stake_mat(), false)
+	# (Andrew, 3 Dec: too much light round the lanterns) a hand from lantern 1's
+	# flame, its own post took a blown-out hot spot: on layer 3 with the
+	# lanterns, outside their lights' mask
+	post2.layers = 4
 	post2.rotation.y = -0.15
 	# the shovel, leaning on the right wall, blade down in the mud, D-grip on the boards
 	# (its top against the leaning boarding, which stands further back up there)
@@ -1409,8 +1433,9 @@ func _real_lights() -> void:
 		# only a trace of halo in the air
 		var o := OmniLight3D.new()
 		o.light_color = Color(1.0, 0.42, 0.14)            # deep enough to stay warm through the grade's desaturation
-		o.light_energy = 0.85 if i == 0 else 1.2        # (lantern 1 hangs a hand from its post: less, or the post blazes)
-		o.omni_range = 3.2
+		# (Andrew, 3 Dec: still a little too much light on the boards round them)
+		o.light_energy = 0.62 if i == 0 else 0.88       # (lantern 1 hangs a hand from its post: less, or the post blazes)
+		o.omni_range = 3.0
 		o.omni_attenuation = 1.6
 		o.light_cull_mask = 0xFFFFF & ~4
 		o.light_specular = 0.9
@@ -1551,6 +1576,22 @@ func atmosphere(p: Node3D) -> void:
 	weather.name = "Weather"
 	add_child(weather)
 	weather.setup_authored({drip = drip, creak = creak, water = water}, p)
+	# (Andrew, 3 Dec: the drips looked cheap and cartoony) fewer, much finer,
+	# shaded water catching the light, not bright unshaded streaks
+	var dq := QuadMesh.new()
+	dq.size = Vector2(0.0045, 0.04)
+	var dm := StandardMaterial3D.new()
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	dm.albedo_texture = WitzkriegAtmosphere._streak_tex()
+	dm.albedo_color = Color(0.5, 0.52, 0.54, 0.3)
+	dm.roughness = 0.08
+	dm.metallic_specular = 1.0
+	dq.material = dm
+	for d: GPUParticles3D in weather.drips:
+		d.amount = 2
+		d.lifetime = 0.6
+		d.draw_pass_1 = dq
 	# the rain and drips stay out of the reflection probe's one capture
 	for n in weather.find_children("*", "GPUParticles3D", true, false):
 		(n as VisualInstance3D).layers = 2
@@ -1726,7 +1767,7 @@ func _puddles() -> void:
 		var rim: Array[Vector3] = []
 		for k in seg:
 			var a := TAU * k / seg
-			var w := 1.0 + 0.12 * sin(a * 3.0 + r.randf() * 6.0)
+			var w := 1.0 + 0.12 * sin(a * 3.0 + r.randf() * 6.0) + 0.1 * sin(a * 7.0 + 1.3) + r.randf_range(-0.05, 0.05)
 			rim.append(Vector3(cos(a) * float(pd[2]) * w, 0, -sin(a) * float(pd[3]) * w))
 		for k in seg:
 			st.set_normal(Vector3.UP)
@@ -1743,7 +1784,56 @@ func _puddles() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = L.world(x, L.floor_y(z) - 0.022, z)
 		layers.Ground.add_child(mi)
+	_duck_water(m)
 	_probe()
+
+
+## Water lying in the walk's hollow under the duckboards near the puddles,
+## showing as glints between the slats (the reference's), in patches.
+func _duck_water(puddle_mat: ShaderMaterial) -> void:
+	var m := puddle_mat.duplicate() as ShaderMaterial
+	m.set_shader_parameter("patches", 1.0)
+	var pts: Array[Vector2] = []
+	for q: Array in L.DUCK:
+		pts.append(Vector2(float(q[0]), float(q[1])))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := L.DUCK_W * 0.5 + 0.08
+	var s := 0.0
+	var total := 0.0
+	for i in pts.size() - 1:
+		total += pts[i].distance_to(pts[i + 1])
+	var prev: Array = []
+	while s <= total:
+		var at: Array = _along(pts, s)
+		var p: Vector2 = at[0]
+		var d: Vector2 = at[1]
+		var nrm := Vector2(-d.y, d.x)
+		var row := []
+		if p.y >= 1.2 and p.y <= 7.6:
+			var y := L.floor_y(p.y) - 0.042
+			for k in 3:
+				var off := (k - 1.0) * half
+				var q := p + nrm * off
+				row.append([L.world(q.x, y, q.y), absf(k - 1.0)])
+		if not prev.is_empty() and not row.is_empty():
+			for k in 2:
+				var a0: Array = prev[k]
+				var a1: Array = prev[k + 1]
+				var b0: Array = row[k]
+				var b1: Array = row[k + 1]
+				for v: Array in [a0, b0, a1, a1, b0, b1]:
+					st.set_normal(Vector3.UP)
+					st.set_uv(Vector2(float(v[1]), 0.0))
+					st.add_vertex(v[0])
+		prev = row
+		s += 0.25
+	var mi := MeshInstance3D.new()
+	mi.name = "walk_water"
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	layers.Ground.add_child(mi)
 
 
 ## (Andrew, 3 Dec: the puddles should reflect like the reference's) A
