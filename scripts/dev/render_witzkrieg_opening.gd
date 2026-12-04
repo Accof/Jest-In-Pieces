@@ -2,7 +2,7 @@ extends Node
 ## Dev: the authored opening through its reference camera, for comparison with
 ## the approved reference (A19). Uses OpeningDev's capture (the view, the 50 %
 ## overlay, a side by side) into .bench/opening/, plus a top-down view.
-##   godot --path . --resolution 1920x1080 res://scenes/render_witzkrieg_opening.tscn [-- geom] [-- top] [-- player] [-- views] [-- walls] [-- bags]
+##   godot --path . --resolution 1920x1080 res://scenes/render_witzkrieg_opening.tscn [-- geom] [-- top] [-- player] [-- views] [-- walls [planks_only]] [-- unlit] [-- bags]
 ## Software renders: for the geometry, not for colour or speed.
 const WK := preload("res://scripts/witzkrieg/witzkrieg_game.gd")
 
@@ -54,6 +54,20 @@ func _ready() -> void:
 				for i in 6:
 					await get_tree().process_frame
 				await dev.capture("walls_%s_%s" % [style, k])
+		wk.opening.set_wall_style("tripo")
+		dev.ref_cam.global_transform = OpeningLayout.camera_transform()
+	if "unlit" in args:
+		# (4 Dec pm) the lanterns out, on the planks: the reference camera and lantern 1's wall
+		wk.opening.set_wall_style("planks")
+		wk.opening.set_lanterns(false)
+		for k: String in ["main", "left"]:
+			dev.ref_cam.global_transform = OpeningLayout.camera_transform() if k == "main" else Transform3D(
+				Basis.from_euler(Vector3(deg_to_rad(6.0), -deg_to_rad(-62.0), 0.0), EULER_ORDER_YXZ),
+				OpeningLayout.world(0.55, OpeningLayout.floor_y(1.2) + 1.65, 1.2))
+			for i in 6:
+				await get_tree().process_frame
+			await dev.capture("unlit_planks_%s" % k)
+		wk.opening.set_lanterns(true)
 		wk.opening.set_wall_style("tripo")
 		dev.ref_cam.global_transform = OpeningLayout.camera_transform()
 	if "views" in args:

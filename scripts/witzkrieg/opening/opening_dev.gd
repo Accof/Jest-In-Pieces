@@ -133,6 +133,9 @@ func handle_key(k: Key) -> bool:
 		KEY_F7:
 			# (4 Dec) the walls' trial: the Tripo panels or single planks
 			opening.set_wall_style("planks" if WitzkriegOpening.wall_style != "planks" else "tripo")
+		KEY_F10:
+			# (4 Dec pm) the lanterns lit faintly, or out
+			opening.set_lanterns(not WitzkriegOpening.lanterns_lit)
 		_:
 			return false
 	_overlay.modulate.a = opacity
@@ -141,8 +144,9 @@ func handle_key(k: Key) -> bool:
 
 
 func _status() -> void:
-	_label.text = "OPENING (development)   F2 reference camera: %s   F3 overlay: %s  [ ] %.0f%%   F4 capture   F5 layers: %s   F6 geometry only: %s   F7 walls: %s" % [
-		"on" if ref_on else "off", "on" if _overlay.visible else "off", opacity * 100.0, LAYER_NAMES[_layer_set], "on" if _geom else "off", WitzkriegOpening.wall_style]
+	_label.text = "OPENING (development)   F2 reference camera: %s   F3 overlay: %s  [ ] %.0f%%   F4 capture   F5 layers: %s   F6 geometry only: %s   F7 walls: %s   F10 lanterns: %s" % [
+		"on" if ref_on else "off", "on" if _overlay.visible else "off", opacity * 100.0, LAYER_NAMES[_layer_set], "on" if _geom else "off", WitzkriegOpening.wall_style,
+		"lit" if WitzkriegOpening.lanterns_lit else "out"]
 
 
 ## The fixed reference camera: the reference's place, pitch and field of view;

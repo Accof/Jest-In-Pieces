@@ -365,6 +365,13 @@ func _run() -> void:
 	wk3._opening_tools.handle_key(KEY_F7)
 	_check(shown_tripo and shown_planks and tripo_n.visible and op.counts.get("planks", 0) > 200,
 		"the walls' trial: Tripo panels and single planks (%d) both built, F7 swaps them" % op.counts.get("planks", 0))
+	# (4 Dec pm) mud clods on the planks; the lanterns lit faintly, F10 puts them out and back
+	var lit0: bool = op.lanterns.all(func(o: OmniLight3D) -> bool: return o.visible) and op.lanterns[0].get_meta(&"energy") < 0.5
+	wk3._opening_tools.handle_key(KEY_F10)
+	var out: bool = op.lanterns.all(func(o: OmniLight3D) -> bool: return not o.visible) and float(op._lantern_m.get_shader_parameter("lit")) == 0.0
+	wk3._opening_tools.handle_key(KEY_F10)
+	_check(lit0 and out and op.lanterns[0].visible and WitzkriegOpening.lanterns_lit and int(op.counts.get("plank_clods", 0)) > 100,
+		"the planks' mud clods (%d); the lanterns faint, F10 puts them out and lights them again" % int(op.counts.get("plank_clods", 0)))
 	# the puddles' planar reflection: on while a puddle is in view (the reference
 	# camera looks straight at them), its camera the player's mirrored in the water
 	var tools: OpeningDev = wk3._opening_tools

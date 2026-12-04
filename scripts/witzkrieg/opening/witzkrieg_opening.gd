@@ -964,20 +964,24 @@ func _plank_walls(wall: Array, side: float) -> void:
 		var bspec: Dictionary = TrenchArt.PBR_FOR["board"].duplicate()
 		# (Andrew, 4 Dec: a slimy gloss) rougher: wet-dark, not glazed; the mud
 		# caked on in patches with its own texture, thickest low and on the edges
-		var mud := {mud_albedo = load("res://art/trench/polyhaven/brown_mud_03_diff_2k.png"),
-			mud_normal = load("res://art/trench/polyhaven/brown_mud_03_nor_gl_2k.png"), mud_ground_y = 0.05, mud_reach = 1.1}
+		# (4 Dec pm) the walls' own mud scan: the floor's carried footprints, which
+		# read as contour lines on the boards
+		var mud := {mud_albedo = TrenchArt.pbr("brown_mud_wall", "diff"),
+			mud_normal = TrenchArt.pbr("brown_mud_wall", "nor_gl"), mud_ground_y = 0.05, mud_reach = 1.6, mud_tone = 0.68, vertex_basis = true}
 		# (4 Dec, the colour) grey and lighter: the reference's silvered boards
+		# (4 Dec pm: "more weathering streaks, more mud and dirt") streaks run
+		# down the wall; the caked mud thicker and higher; more smeared dirt
 		bspec.merge({wet = 0.45, darken = 0.84, tint = Color(0.95, 0.92, 0.88), saturation = 0.3, rough_min = 0.58, rough_scale = 1.15,
-			grime = 0.3, wet_edges = 0.4, instance_tint = true, mud_amount = 0.55}, true)
+			grime = 0.5, wet_edges = 0.4, instance_tint = true, mud_amount = 0.85, streaks = 1.0}, true)
 		bspec.merge(mud, true)
 		_plank_m = _scan_mat(bspec)
 		var tspec: Dictionary = TrenchArt.PBR_FOR["timber"].duplicate()
 		tspec.merge({wet = 0.5, darken = 0.72, tint = Color(0.95, 0.92, 0.88), saturation = 0.3, rough_min = 0.6, rough_scale = 1.15,
-			grime = 0.3, wet_edges = 0.4, instance_tint = true, mud_amount = 0.65}, true)
+			grime = 0.5, wet_edges = 0.4, instance_tint = true, mud_amount = 0.9, streaks = 0.8}, true)
 		tspec.merge(mud, true)
 		_post_m = _scan_mat(tspec)
 		# the earth behind, seen through the gaps
-		_earth_m = _scan_mat({set = "brown_mud_wall", tile = 2.5, darken = 0.42, wet = 0.8, grime = 0.0, rough_min = 0.35})
+		_earth_m = _scan_mat({set = "brown_mud_wall", tile = 2.5, darken = 0.42, wet = 0.8, grime = 0.0, rough_min = 0.35, vertex_basis = true})
 		_plank_meshes = []
 		for v in PLANK_VARIANTS:
 			_plank_meshes.append(_rough_plank(v))
@@ -1080,6 +1084,7 @@ func _plank_walls(wall: Array, side: float) -> void:
 					y += r.randf_range(0.06, 0.12)
 				elif g < 0.2:
 					y += r.randf_range(0.015, 0.05)
+			_clods(r, Vector3(mid.x, base, mid.z), along, inn, up, bay, hgt)
 			# a repair: a short batten nailed across a few boards
 			if r.randf() < 0.18 and hgt > 1.0:
 				var bh := r.randf_range(0.45, 0.8)
@@ -1091,7 +1096,63 @@ func _plank_walls(wall: Array, side: float) -> void:
 					_weathering(r, by), "Structure/Planks")
 
 
+## (Andrew, 4 Dec pm: "more mud lumps on them in general") mud thrown and
+## slumped onto the boarding: clods stuck to the face, thickest at the foot,
+## thinning up the wall, some lodged on the boards' upper edges; lumpy, the
+## floor's own mud scan, wet.
+func _clods(r: RandomNumberGenerator, foot: Vector3, along: Vector3, inn: Vector3, up: Vector3, bay: float, hgt: float) -> void:
+	if _clod_m == null:
+		_clod_m = _scan_mat({set = "brown_mud_wall", tile = 0.8, darken = 0.55, wet = 0.85, grime = 0.0, rough_min = 0.3, saturation = 0.9, vertex_basis = true})
+		_clod_meshes = []
+		for v in 6:
+			_clod_meshes.append(_clod_mesh(v))
+	var n := r.randi_range(12, 20)
+	for c in n:
+		# most low: a squared fall-off from the foot, the odd one high
+		var y := pow(r.randf(), 2.2) * minf(hgt - 0.1, 1.9)
+		var x := r.randf_range(-0.5, 0.5) * bay
+		var w := lerpf(0.2, 0.06, clampf(y / 1.2, 0.0, 1.0)) * r.randf_range(0.6, 1.4)
+		var h := w * r.randf_range(0.45, 0.8)
+		var t := r.randf_range(0.03, 0.06) + (0.04 if y < 0.25 else 0.0)
+		# its face: on the boards' front, proud of it, wet and darker than the dried crust;
+		# sliding down (taller than wide) now and then
+		if r.randf() < 0.2:
+			h = w * r.randf_range(1.1, 1.8)
+		var bx := up.cross(inn).normalized()           # facing the trench (+z), flat side (-z) on the boards
+		var b := Basis(bx, inn.cross(bx).normalized(), inn)
+		b = b.rotated(inn, r.randf_range(-0.5, 0.5))
+		var at := foot + up * (y + 0.1) + along * x + inn * (0.012 + t * 0.25)
+		var v := r.randi_range(0, _clod_meshes.size() - 1)
+		_put("plank_clod%d" % v, _clod_meshes[v], _clod_m, Transform3D(b.scaled_local(Vector3(w, h, t)), at), Color(1, 1, 1, 0), "Structure/Planks", false)
+		counts.plank_clods = int(counts.get("plank_clods", 0)) + 1
+
+
+## A clod: a lumpy, flattened blob (unit-sized), seeded per variant.
+func _clod_mesh(v: int) -> ArrayMesh:
+	var r := _rng_for("clod_mesh%d" % v)
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 10
+	sm.rings = 6
+	var arr := sm.get_mesh_arrays()
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ph := [r.randf() * TAU, r.randf() * TAU, r.randf() * TAU]
+	for i in verts.size():
+		var q := verts[i]
+		var d := q.normalized() if q.length() > 0.001 else Vector3.UP
+		var k := 1.0 + 0.22 * sin(d.x * 5.0 + ph[0]) * sin(d.y * 4.0 + ph[1]) + 0.12 * sin(d.z * 7.0 + d.x * 3.0 + ph[2])
+		q *= k
+		if q.z < 0.0:
+			q.z *= 0.25                                # flat against the boards behind
+		verts[i] = q
+	arr[Mesh.ARRAY_VERTEX] = verts
+	return _rebuild(arr)
+
+
 const PLANK_VARIANTS := 12
+var _clod_m: Material
+var _clod_meshes: Array = []
 var _earth_m: Material
 var _plank_meshes: Array = []
 var _post_meshes: Array = []
@@ -1819,23 +1880,41 @@ func _real_lights() -> void:
 		# pooling on the boards within a metre or so and falling away fast;
 		# only a trace of halo in the air
 		var o := OmniLight3D.new()
-		o.light_color = Color(1.0, 0.42, 0.14)            # deep enough to stay warm through the grade's desaturation
-		# (Andrew, 3 Dec: still a little too much light on the boards round them)
-		o.light_energy = 0.62 if i == 0 else 0.88       # (lantern 1 hangs a hand from its post: less, or the post blazes)
-		o.omni_range = 3.0
-		o.omni_attenuation = 1.6
+		# (Andrew, 4 Dec pm: the warm glow on the boards "needs to be way more
+		# subtle") a paler, weaker flame-light, a little over a third of what it
+		# was, reaching less far: a faint warmth near the lantern, not a pool of
+		# orange on the boards. F10 in the opening's development mode puts them out.
+		o.light_color = Color(1.0, 0.62, 0.36)
+		o.light_energy = 0.24 if i == 0 else 0.34       # (lantern 1 hangs a hand from its post: less, or the post blazes)
+		o.omni_range = 2.4
+		o.omni_attenuation = 1.8
 		o.light_cull_mask = 0xFFFFF & ~4
 		o.light_specular = 0.9
-		o.light_volumetric_fog_energy = 0.3
+		o.light_volumetric_fog_energy = 0.12
 		o.shadow_enabled = i == 0
 		o.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
 		o.shadow_bias = 0.06
 		o.shadow_blur = 1.5
 		o.position = centre - Vector3(0, 0.035, 0)       # at the flame (the model's wick, 0.37 up its 0.36 m)
 		o.set_meta(&"energy", o.light_energy)
+		o.visible = lanterns_lit
 		layers.Lights.add_child(o)
 		lanterns.append(o)
 	counts.lanterns = lanterns.size()
+	set_lanterns(lanterns_lit)
+
+
+## (Andrew, 4 Dec pm: "almost tempted to remove the flames entirely") the
+## trial: the lanterns lit (faintly) or out, their flames and light gone.
+static var lanterns_lit := true
+
+
+func set_lanterns(lit: bool) -> void:
+	lanterns_lit = lit
+	for o in lanterns:
+		o.visible = lit
+	if _lantern_m:
+		_lantern_m.set_shader_parameter("lit", 1.0 if lit else 0.0)
 
 
 ## Where a lantern's hook is fixed: lantern 1 on its post, the others on the

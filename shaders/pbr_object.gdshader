@@ -64,6 +64,15 @@ uniform sampler2D mud_normal : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform float mud_tile = 0.9;
 uniform float mud_ground_y = 0.0;
 uniform float mud_reach = 1.1;
+uniform float mud_tone = 0.62;                 // the caked mud's brightness (lighter: dried at the surface)
+// (the opening's planks, 4 Dec) weathering streaks: water and dirt run down the
+// wall in thin dark lines, the odd paler bleached one; in world space, so a
+// streak carries on from board to board. 0 (the default) changes nothing.
+uniform float streaks = 0.0;
+// (the opening, 4 Dec) take the instance's rotation from the vertex stage:
+// batched (MultiMesh) pieces are otherwise shaded, and their world mapping
+// laid, as if unrotated. Off by default (the Drowned Front as it was).
+uniform bool vertex_basis = false;
 uniform int debug_view = 0;                   // 1: show the shading normal (world, 0.5 + n/2)
 
 varying vec3 opos;      // object position in metres (scale taken out)
@@ -71,6 +80,11 @@ varying vec3 onrm;      // object-space normal
 varying vec3 osize;     // the instance's scale (its size, for boxes)
 varying vec3 wpos;
 varying float seed;
+// The instance's rotation, from vertex(): in fragment() MODEL_MATRIX is the
+// MultiMeshInstance's own, without the instance's transform.
+varying vec3 rot_x;
+varying vec3 rot_y;
+varying vec3 rot_z;
 
 // (Witzkrieg, the art pass) the reusable wetness (shaders/include/wetness.gdshaderinc):
 // `wetness` 0 (the default, the Drowned Front) changes nothing
@@ -81,6 +95,9 @@ void vertex() {
 	osize = s;
 	opos = VERTEX * s;
 	onrm = NORMAL;
+	rot_x = normalize(MODEL_MATRIX[0].xyz);
+	rot_y = normalize(MODEL_MATRIX[1].xyz);
+	rot_z = normalize(MODEL_MATRIX[2].xyz);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 o = MODEL_MATRIX[3].xyz;
 	seed = fract(sin(dot(o, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
@@ -134,7 +151,8 @@ void fragment() {
 	}
 	vec3 obj_n = normalize(nb);
 	// to world: the rotation only (positions were measured with scale taken out)
-	mat3 R = mat3(normalize(MODEL_MATRIX[0].xyz), normalize(MODEL_MATRIX[1].xyz), normalize(MODEL_MATRIX[2].xyz));
+	mat3 R = vertex_basis ? mat3(normalize(rot_x), normalize(rot_y), normalize(rot_z))
+		: mat3(normalize(MODEL_MATRIX[0].xyz), normalize(MODEL_MATRIX[1].xyz), normalize(MODEL_MATRIX[2].xyz));
 	vec3 wn = normalize(R * obj_n);
 	// colour: the scan, tinted and darkened toward the trench's filth
 	alb *= tint;
@@ -157,6 +175,31 @@ void fragment() {
 	rough = mix(rough, rough * 0.8, wet);
 	rough = mix(rough, 0.9, smear * 0.5);
 	rough = mix(rough, min(rough + 0.25, 1.0), weather);
+	if (streaks > 0.0) {
+		// columns a few centimetres wide along the wall, each with its own
+		// chance of a streak, where it starts and how far it runs; meandering a
+		// little, fading as it runs down, broken up by the grit
+		float hc = (wpos.z + wpos.x * 0.6) * 15.0;
+		hc += sin(wpos.y * 4.0 + floor(hc) * 1.7) * 0.1;
+		float col = floor(hc);
+		float fx = fract(hc);
+		float r1 = fract(sin(col * 127.1) * 43758.5453);
+		float r2 = fract(sin((col + 17.3) * 127.1) * 43758.5453);
+		float r3 = fract(sin((col + 41.1) * 127.1) * 43758.5453);
+		float r4 = fract(sin((col + 73.7) * 127.1) * 43758.5453);
+		float w = 0.15 + 0.55 * r2;
+		float prof = exp(-pow((fx - 0.5) / (w * 0.42), 2.0));      // soft-sided, no hard column
+		float t = (mud_ground_y + 0.5 + r3 * 1.7 - wpos.y) / (0.35 + r4 * 1.3);
+		float along = step(0.0, t) * (1.0 - smoothstep(0.55, 1.0, t)) * (1.0 - 0.45 * clamp(t, 0.0, 1.0)) * smoothstep(0.0, 0.06, t);
+		float grit = texture(noise_tex, wpos.xz * 2.3 + vec2(wpos.y * 1.9, 0.0)).r;
+		along *= 0.55 + 0.45 * smoothstep(0.3, 0.7, grit);
+		float dark = prof * along * step(0.55, r1) * (0.6 + 0.4 * r2);
+		float pale = prof * along * step(r1, 0.15);
+		alb = mix(alb, alb * 0.4, dark * streaks);
+		float lp = dot(alb, vec3(0.299, 0.587, 0.114));
+		alb = mix(alb, vec3(lp) * 1.5, pale * streaks * 0.65);
+		rough = mix(rough, min(rough + 0.1, 1.0), pale * streaks);
+	}
 	// soaked, darker edges: the second-nearest face of the piece (the nearest
 	// is the one this is on) within a few centimetres
 	if (wet_edges > 0.0) {
@@ -211,7 +254,7 @@ void fragment() {
 			vec2 n1 = texture(mud_normal, u1).rg * 2.0 - 1.0;
 			vec2 n2 = texture(mud_normal, u2).rg * 2.0 - 1.0;
 			vec3 mn = normalize(normalize(R * n) + (vec3(0.0, -n0.y, n0.x) * wnn.x + vec3(n1.x, 0.0, -n1.y) * wnn.y + vec3(n2.x, -n2.y, 0.0) * wnn.z) * 1.6);
-			alb = mix(alb, ma * 0.62, m);
+			alb = mix(alb, ma * mud_tone, m);
 			rough = mix(rough, 0.72, m);
 			wn = normalize(mix(wn, mn, m));
 		}
