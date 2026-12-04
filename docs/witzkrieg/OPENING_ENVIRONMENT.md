@@ -1146,3 +1146,26 @@ first (then a dressing round: bags, debris, near-left boards, drape).
   reference's rolling banks; the distance has no long trench running away into the haze and its
   trees are thinner and fewer than the reference's crest; the smoke column is blocky.
 - **Checks:** `test_witzkrieg_m1` 0 failed (headless).
+
+### 27.1 The dressing round (4 Dec)
+
+![Reference, before, now](reference/opening/review5/dressing.jpg)
+
+- **Bags:** the parapet's `sandbag_burlap` material was never wetted in the opening (only
+  `sandbag_course` was): dry, pinkish beige. Now an opening-only copy (`_bag_mat`): tint
+  (0.84, 0.78, 0.7), saturation 0.55, darken 0.62, normal ×1.8, mud stain 0.8, streaks 0.5,
+  sheen 0.65, soaked.
+- **Floor litter** (`_debris`): ~2,200 dead leaves (a generated pointed leaf with a midrib,
+  alpha-scissored, matte; at roughness 0.38 they mirrored the sky as white flecks), thickest at
+  the wall feet, none on the walk or in the puddles; 34 broken bits of plank sunk in the mud.
+  `dressing_floor.jpg`: before and after.
+- **Posts:** joint posts, the stump post and lantern 1's post now rough baulks in the planks'
+  post material (`_roughen`); the stretched boxes read as flat slabs near the camera.
+- **Cloth:** the drape and hanging canvas mottled (a seamless `NoiseTexture2D` multiplied over
+  the hessian), darker.
+- **Measured:** whole frame 0.282 (reference 0.279); floor near 0.124 / mid 0.142 (reference
+  0.140 / 0.150).
+- **Later, as the trench grows (Andrew, 4 Dec):** the trench should meet a **T-junction off in
+  the haze**, as the reference's does, where the curve starts in the game. Finish this area
+  first; the lessons apply as we expand.
+- **Checks:** `test_witzkrieg_m1` 0 failed (headless).
