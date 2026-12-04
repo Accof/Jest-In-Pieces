@@ -1020,3 +1020,20 @@ cheaper than the Tripo panels (27.7 against 30.2 ms), the mirror now 1.4 ms.
   silvered, one in eight soaked dark, the low ones rotting black with mud; more grime.
 - **Checks:** `test_witzkrieg_m1` 0 failed (headless). 281 planks, 11 gaps in this build.
 
+### 26.2 The planks, round three: no gloss, caked mud, wider gaps (4 Dec)
+
+Andrew: a weird slimy gloss over the planks; the reference shows textured mud on them and
+wider horizontal gaps in places.
+
+![The planks before and after, against the reference](reference/opening/walls_trial/planks_v2_vs_v3.jpg)
+
+- **The gloss:** the planks were made "wetter" (wet 0.85, never rougher than 0.3) to darken the
+  scan, which glazed them. Now wet 0.6, never smoother than 0.58 (posts 0.6), roughness ×1.15,
+  wet edges 0.4: wet-dark, matte (`planks_v3_gloss_closeup.jpg`: before, after).
+- **Caked mud with its own texture** (`pbr_object`'s new `mud_amount`, off by default): the
+  floor's brown_mud_03 scan and its normal map, world triplanar, in patches; thickest low down
+  (within 1.1 m of the floor) and along the boards' edges; matte. Planks 0.55, posts 0.65.
+- **Wider gaps:** 7 % of the joints open 6–12 cm, 13 % 1.5–5 cm; the odd board gone 5 %
+  (was 3.5 %).
+- **Checks:** `test_witzkrieg_m1` 0 failed (headless).
+
