@@ -997,3 +997,26 @@ the left wall by lantern 1, the right wall.*
 - **Checks:** `test_witzkrieg_m1` 0 failed (headless), checking both sets are built and F7
   swaps them. Renders: `render_witzkrieg_opening.tscn -- walls` (`planks_only` for the planks).
 
+### 26.1 The planks, round two: weathered and imperfect (4 Dec)
+
+Andrew, having switched with F7: he prefers the planks' grain and colour, but they lacked
+variety and ruggedness: "fresh off the mill", the walls too perfect. Wanted: random horizontal
+gaps, damage, rougher edges, more character. The F9 run that morning: the planks are 2.5 ms
+cheaper than the Tripo panels (27.7 against 30.2 ms), the mirror now 1.4 ms.
+
+![The planks before and after, against the reference](reference/opening/walls_trial/planks_v1_vs_v2.jpg)
+
+- **Shapes:** each plank is one of 12 seeded rough meshes (`_rough_plank`): top and bottom
+  edges uneven and chewed, corners knocked off, some ends split ragged, the odd bite out of an
+  edge, bowed and of uneven thickness. Posts are 6 rough baulks (`_rough_post`): worn corners,
+  bent a little, tops broken at an angle or split.
+- **Imperfect walls:** dark gaps where boards have shrunk apart (12 %), the odd board gone
+  (3.5 %), boards broken off short (10 %), hanging off their nails at an angle (5 %), sagging
+  (6 %), set in and out by up to 3 cm, tilted; repair battens nailed across a few boards in
+  about one bay in five; posts leaning and twisting more, of varied height. The earth shows
+  through the gaps (a dark brown_mud_wall backing behind each bay).
+- **Weathering per plank** (`pbr_object`'s new `instance_tint`, off by default so the Drowned
+  Front is unchanged): most a little lighter or darker, about one in seven bleached dry and
+  silvered, one in eight soaked dark, the low ones rotting black with mud; more grime.
+- **Checks:** `test_witzkrieg_m1` 0 failed (headless). 281 planks, 11 gaps in this build.
+
