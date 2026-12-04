@@ -868,3 +868,40 @@ the reference's 0.279; 5th/50th/95th 0.03/0.18/0.71 against 0.05/0.20/0.69).
 
 **Still to do (the second batch):** the puddles' edges (a dark wet ring, clods breaking the
 waterline, thin water in the ruts and between slats).
+
+## 24. Review round three: light, drips, reflections, puddle edges (3–4 Dec 2026)
+
+Andrew: still slightly too much light on the surfaces round the lanterns; the drips look cheap
+and cartoony; the puddles need the reference's partial sky reflection (the parapet or a solid
+structure in it, the sky beyond brighter); the puddle edges are too clean.
+
+![Lantern and puddle against the reference](reference/opening/review3/lantern_and_puddle_vs_reference.jpg)
+
+- **Lantern light:** about a quarter less (0.62 / 0.88, was 0.85 / 1.2), reach 3.0 m. Lantern
+  1's own post sat a hand from the flame and took a blown-out hot spot; it is now outside the
+  lanterns' light mask, like the lanterns themselves (layer 3).
+- **Drips:** a third as many, much finer (4.5 × 40 mm, were 12 × 70), shaded water catching the
+  light at 30 % opacity instead of bright unshaded streaks. The rain itself is unchanged.
+- **Partial sky reflection:** traced through the layout first (`refl` check): from the reference
+  place the near puddle's far-left part mirrors the left wall and its parapet, its right part
+  the sky over it, as in the reference; so the geometry was right and the water simply
+  reflected too little (real water at this angle mirrors ~10 %). The puddle now drives its
+  mirror directly: 72 % looking across it, 40 % looking down into it, the reflection tinted
+  warm by the silt, murky brown silt where it mirrors only shadow. The parapet and wall are
+  dark in it (screen-space reflections), the sky beyond is bright (the probe).
+- **Edges:**
+  - the mud round each puddle carries a ragged wet field (the mud shader's water input, UV2.y):
+    shallow water in patches at the rim, then a dark, soaked, glossy margin out to ~1.4 radii;
+    the shallow water there is muddy brown rather than black;
+  - clods break the waterline in a band inside the rim;
+  - the water's outline is more irregular;
+  - water lies in the walk's hollow under the duckboards near the puddles, in patches, glinting
+    between the slats.
+
+**Checks:** `test_witzkrieg_m1` 0 failed (headless). Tone: mean 0.295 (reference 0.279),
+5th/50th/95th 0.04/0.18/0.74 (reference 0.05/0.20/0.69).
+
+**Still different:** the bright part of the near puddle is an even, pale sky (the probe sees
+haze there), without the reference's cloud and post silhouettes in it; the line between the
+dark and bright parts is smooth. The exact fix would be a planar reflection (a second, mirrored
+camera at reduced resolution for the water), at a frame-time cost to measure on the Mac.
