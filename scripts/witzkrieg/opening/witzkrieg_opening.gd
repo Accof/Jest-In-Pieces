@@ -1539,6 +1539,10 @@ static func grade(env: Environment) -> void:
 	env.ambient_light_energy *= LOOK.ambient
 	env.adjustment_contrast = LOOK.contrast
 	env.adjustment_saturation = LOOK.saturation
+	# (4 Dec, the F9 numbers) no screen-space reflections: the puddles carry
+	# their own mirror, and they were only a sheen on the wet surfaces for
+	# 2.4 ms on the M2 (the reflection probe keeps the boards and mud glossy)
+	env.ssr_enabled = false
 	env.tonemap_exposure = LOOK.exposure
 	var sky_mat := env.sky.sky_material as ShaderMaterial
 	for k: String in ["zenith", "horizon", "cloud_light", "cloud_dark", "crisp", "cloud_contrast", "glow"]:
@@ -1875,9 +1879,13 @@ func _probe() -> void:
 ## (their shader samples it where they stand on screen). So the water holds
 ## the parapet, posts, lanterns and the sky beyond them as the reference's
 ## does. It renders only while a puddle is in view and near; the lightest
-## settings (no volumetric air, screen-space effects, glow or omni shadows).
+## settings (no volumetric air, screen-space effects, glow or omni shadows),
+## a quarter of the screen's size, nothing past 45 m. (The ground stays in it,
+## though it is never seen from below: on its own layer it would lose the
+## blood and impact decals, which project onto layer 1 only.)
 ## The water itself, the rain and drips are left out of it.
-const MIRROR_SCALE := 0.4                 ## of the screen's size
+const MIRROR_SCALE := 0.25                ## of the screen's size (4 Dec: 0.4 cost 3.9 ms on the M2 with the rest)
+const MIRROR_FAR := 45.0                  ## the mirror draws nothing farther (the ridge, ruin, trees, smoke): the sky still shows
 const MIRROR_SKIP := 16                   ## layer 5: the water (and what else the mirror leaves out)
 static var mirror_on := true              ## the bench switches it (F9)
 var mirror_vp: SubViewport
@@ -1947,7 +1955,7 @@ func _mirror_update() -> void:
 	mirror_cam.fov = cam.fov
 	mirror_cam.keep_aspect = cam.keep_aspect
 	mirror_cam.near = cam.near
-	mirror_cam.far = cam.far
+	mirror_cam.far = minf(cam.far, MIRROR_FAR)
 
 
 ## A camera's transform mirrored in the horizontal plane at height y (kept
