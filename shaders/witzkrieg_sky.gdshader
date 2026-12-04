@@ -21,6 +21,13 @@ uniform vec2 wind = vec2(0.004, 0.0015);
 // and bellies (0: as before), and more contrast between them (1: as before)
 uniform float crisp = 0.0;
 uniform float cloud_contrast = 1.0;
+// (4 Dec pm, the opening) how much of the sky the heavy masses cover (0: as
+// before), and how dark they are between the lit sheets and the bellies (0.4: as before)
+uniform float cover = 0.0;
+uniform float mass_dark = 0.4;
+// the noise's contrast before the masses are cut from it (1: as before): the
+// five-octave noise varies little, so low in the sky every mass ran together
+uniform float cloud_gain = 1.0;
 
 // fractal noise, each octave turned and shifted so the texture's tiling never lines up
 float fbm(vec2 p) {
@@ -46,14 +53,17 @@ void sky() {
 	float l1 = fbm(p * 0.13 + t * wind);
 	float l2 = fbm(r1 * p * 0.29 + t * wind * 1.8 + vec2(3.1, 1.7));
 	float l3 = fbm(r2 * p * 0.71 + t * wind * 3.2 + vec2(7.7, 2.3));
+	l1 = (l1 - 0.5) * cloud_gain + 0.5;
+	l2 = (l2 - 0.5) * cloud_gain + 0.5;
+	l3 = (l3 - 0.5) * cloud_gain + 0.5;
 	vec3 base = mix(horizon, zenith, pow(h, 0.55));
 	float sheet = smoothstep(0.25, 0.75, l1);
-	float mass = smoothstep(0.38 + 0.1 * crisp, 0.68 - 0.12 * crisp, l2 * 0.65 + l1 * 0.35);
-	float under = smoothstep(0.48 + 0.08 * crisp, 0.74 - 0.1 * crisp, l2 * 0.5 + l3 * 0.5);
+	float mass = smoothstep(0.38 + 0.1 * crisp - cover, 0.68 - 0.12 * crisp - cover, l2 * 0.65 + l1 * 0.35);
+	float under = smoothstep(0.48 + 0.08 * crisp - cover * 0.8, 0.74 - 0.1 * crisp - cover * 0.8, l2 * 0.5 + l3 * 0.5);
 	float scud = smoothstep(0.52, 0.78, l3) * (0.3 + 0.7 * h);
 	// light sheets between, heavy grey masses with dark bellies, scud below
 	vec3 c = mix(base, cloud_light, sheet * 0.45);
-	c = mix(c, mix(cloud_light, cloud_dark, 0.4), mass * 0.8);
+	c = mix(c, mix(cloud_light, cloud_dark, mass_dark), mass * 0.8);
 	c = mix(c, cloud_dark, under * 0.8 * (0.4 + 0.6 * h));
 	c = mix(c, cloud_dark * 1.1, scud * 0.45);
 	c = max((c - vec3(0.42)) * cloud_contrast + vec3(0.42), vec3(0.0));

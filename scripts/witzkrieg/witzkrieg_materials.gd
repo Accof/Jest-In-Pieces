@@ -136,6 +136,19 @@ static func duckboard(mesh_size: Vector3) -> ShaderMaterial:
 	return m
 
 
+## The duckboards regraded for one scene, their own copy (the opening: wetter,
+## a near-mirror film that catches the sky, as the reference's slats do).
+static func duckboard_graded(mesh_size: Vector3, tag: String, params: Dictionary) -> ShaderMaterial:
+	var key := "duck:" + tag
+	if _mats.has(key):
+		return _mats[key]
+	var m := duckboard(mesh_size).duplicate() as ShaderMaterial
+	for k: String in params:
+		m.set_shader_parameter(k, params[k])
+	_register(key, m, "duck")
+	return m
+
+
 ## The layered wetness onto the trench's terrain material (mud_terrain): its
 ## older single-layer wetness is turned off so the two do not stack.
 static func ground(mat: ShaderMaterial) -> void:

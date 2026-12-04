@@ -64,6 +64,7 @@ func build(real := true) -> void:
 		_commit()
 		set_wall_style(wall_style)
 		_wet_materials()
+		_occlusion()
 		_puddles()
 	layers.Blockout.visible = not real
 	_props()
@@ -622,10 +623,19 @@ func _background() -> void:
 	var ridge: Array = L.RIDGE
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# (4 Dec pm, the distance) fine where it is seen, so the shell holes, the
+	# old trench lines and the crest's broken edge show; coarse out to the sides
 	var xs := []
-	for x in range(-420, 441, 30):
+	for x in range(-420, -160, 30):
 		xs.append(float(x))
-	var zs := [AREA.end.y, 40.0, 70.0, 100.0, 130.0, 160.0, 190.0, 220.0, 260.0, 320.0, 420.0]
+	for x in range(-160, 200, 6):
+		xs.append(float(x))
+	for x in range(200, 441, 30):
+		xs.append(float(x))
+	var zs := [AREA.end.y]
+	for z in range(int(AREA.end.y) + 4, 262, 6):
+		zs.append(float(z))
+	zs.append_array([290.0, 320.0, 370.0, 420.0])
 	var grid := []
 	for z: float in zs:
 		var row := []
@@ -644,7 +654,7 @@ func _background() -> void:
 			_quad(st, a, b, c2, d, n)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	mi.material_override = _mat("far")
+	mi.material_override = _mat("far") if not _real else _far_ground()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	layers.Background.add_child(mi)
 	for t: Array in L.TREES:
@@ -677,6 +687,7 @@ func _background() -> void:
 	fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _real:
 		_real_far(rx, rz, rb, rs)
+		_far_scatter()
 
 
 ## The background's height: the ground level near the trench, rising to the
@@ -692,10 +703,148 @@ func _bg_h(x: float, z: float, ridge: Array) -> float:
 			crest_z = lerpf(float(a[1]), float(b[1]), t)
 			crest_h = lerpf(float(a[2]), float(b[2]), t)
 	var g := 2.0
+	var h: float
 	if z <= crest_z:
 		var t := clampf((z - AREA.end.y) / (crest_z - AREA.end.y), 0.0, 1.0)
-		return g + (crest_h) * t * t * (3.0 - 2.0 * t)
-	return g + crest_h * maxf(0.0, 1.0 - (z - crest_z) / 150.0)
+		h = g + (crest_h) * t * t * (3.0 - 2.0 * t)
+	else:
+		h = g + crest_h * maxf(0.0, 1.0 - (z - crest_z) / 150.0)
+	if _real:
+		h += _ground_scars(x, z, crest_z)
+	return h
+
+
+## (Andrew, 4 Dec pm: the distance read as a flat grey band) the ground beyond:
+## churned into humps and shell holes, the crest's edge broken, and old
+## trench lines cut zig-zag across the slope, fading in from the near ground.
+func _ground_scars(x: float, z: float, crest_z: float) -> float:
+	var k := clampf((z - AREA.end.y - 4.0) / 14.0, 0.0, 1.0)
+	if k <= 0.0:
+		return 0.0
+	var d := 0.0
+	d += _noise("far_humps", 0.035).get_noise_2d(x, z) * 2.2
+	# shell holes: the noise's cells sharpened into pits
+	var c := _noise("far_holes", 0.09).get_noise_2d(x, z)
+	d -= smoothstep(0.25, 0.6, c) * 1.6
+	# the crest: torn and uneven
+	d += _noise("far_crest", 0.06).get_noise_2d(x * 1.7, 0.0) * 3.0 * exp(-pow((z - crest_z) / 25.0, 2.0))
+	# the trench lines (FAR_TRENCHES): a cut 1.4 m deep along each
+	for line: Array in FAR_TRENCHES:
+		var best := 1e9
+		for i in line.size() - 1:
+			var a := Vector2(float(line[i][0]), float(line[i][1]))
+			var b := Vector2(float(line[i + 1][0]), float(line[i + 1][1]))
+			best = minf(best, Vector2(x, z).distance_to(Geometry2D.get_closest_point_to_segment(Vector2(x, z), a, b)))
+		d -= (1.0 - smoothstep(0.8, 3.0, best)) * 1.4
+	# the ruin stands on its own ground (RUIN's base): left as it was round it
+	var ruin: Array = L.RUIN
+	k *= smoothstep(22.0, 40.0, Vector2(x, z).distance_to(Vector2(float(ruin[0]), float(ruin[1]))))
+	return d * k
+
+
+## Old trench lines on the slope ahead [X, Z] (zig-zag, as the reference's
+## distance has them), their pickets along the near lip.
+const FAR_TRENCHES := [
+	[[-90, 48], [-70, 44], [-52, 52], [-34, 46], [-16, 54], [2, 49], [18, 57], [34, 52], [52, 60], [72, 55], [96, 62]],
+	[[-110, 92], [-84, 98], [-60, 90], [-38, 99], [-14, 93], [10, 101], [32, 95], [58, 104], [84, 97], [120, 106]],
+	[[-70, 140], [-44, 147], [-22, 139], [4, 148], [28, 141], [100, 150], [130, 143]],
+]
+var _far_m: StandardMaterial3D
+
+
+func _far_ground() -> StandardMaterial3D:
+	if _far_m == null:
+		_far_m = StandardMaterial3D.new()
+		_far_m.albedo_texture = TrenchArt.pbr("brown_mud_wall", "diff")
+		_far_m.normal_enabled = true
+		_far_m.normal_texture = TrenchArt.pbr("brown_mud_wall", "nor_gl")
+		_far_m.uv1_triplanar = true
+		_far_m.uv1_world_triplanar = true
+		_far_m.uv1_scale = Vector3.ONE / 5.0
+		_far_m.albedo_color = Color(0.9, 0.88, 0.85)
+		_far_m.roughness = 0.85
+	return _far_m
+
+
+## The pickets along the old trench lines, and more shattered trees across the
+## slope and thick on the crest (the reference's distance is full of them).
+func _far_scatter() -> void:
+	var bark := StandardMaterial3D.new()
+	bark.albedo_color = Color(0.12, 0.11, 0.1)
+	bark.roughness = 0.95
+	var post := BoxMesh.new()
+	post.size = Vector3.ONE
+	var xfs: Array[Transform3D] = []
+	var r := _rng_for("far_pickets")
+	for line: Array in FAR_TRENCHES:
+		for i in line.size() - 1:
+			var a := Vector2(float(line[i][0]), float(line[i][1]))
+			var b := Vector2(float(line[i + 1][0]), float(line[i + 1][1]))
+			var n := int(a.distance_to(b) / 2.6)
+			for k in n:
+				if r.randf() < 0.25:
+					continue                                    # gaps where it was cut or shelled
+				var q := a.lerp(b, (k + r.randf()) / n) + Vector2(0, -3.2 + r.randf_range(-0.6, 0.6))
+				var ht := r.randf_range(0.9, 1.6)
+				var bas := Basis(Vector3(r.randf_range(-1, 1), 0, r.randf_range(-1, 1)).normalized() if r.randf() < 0.5 else Vector3.FORWARD, r.randf_range(0.0, 0.35))
+				xfs.append(Transform3D(bas.scaled_local(Vector3(0.1, ht, 0.1)), L.world(q.x, _bg_h(q.x, q.y, L.RIDGE) + ht * 0.4, q.y)))
+	_multi_far("FarPickets", post, bark, xfs)
+	# trees: trunks and limbs, unit cylinders scaled
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.2
+	trunk.bottom_radius = 0.5
+	trunk.height = 1.0
+	trunk.radial_segments = 6
+	trunk.rings = 1
+	var limb := CylinderMesh.new()
+	limb.top_radius = 0.3
+	limb.bottom_radius = 0.5
+	limb.height = 1.0
+	limb.radial_segments = 4
+	limb.rings = 1
+	var txf: Array[Transform3D] = []
+	var lxf: Array[Transform3D] = []
+	var rt := _rng_for("far_trees")
+	var ruin: Array = L.RUIN
+	var placed := 0
+	while placed < 110:
+		var x := rt.randf_range(-130.0, 170.0)
+		# thicker toward the crest
+		var z := lerpf(34.0, 235.0, pow(rt.randf(), 0.6))
+		if Vector2(x, z).distance_to(Vector2(float(ruin[0]), float(ruin[1]))) < 24.0:
+			continue
+		if absf(x - 2.0) < 10.0 and z < 60.0:
+			continue                                            # keep the near view down the trench clear
+		placed += 1
+		var h := rt.randf_range(3.5, 11.0)
+		var w := 0.25 + h * 0.025
+		var base := L.world(x, _bg_h(x, z, L.RIDGE) - 0.3, z)
+		var tilt := Basis(Vector3(rt.randf_range(-1, 1), 0, rt.randf_range(-1, 1)).normalized(), rt.randf_range(0.0, 0.12))
+		txf.append(Transform3D(tilt.scaled_local(Vector3(w, h, w)), base + tilt.y * h * 0.5))
+		for k in rt.randi_range(0, 3):
+			var lh := h * rt.randf_range(0.18, 0.4)
+			var y := h * rt.randf_range(0.4, 0.85)
+			var lb := tilt * Basis(Vector3.UP, rt.randf() * TAU) * Basis(Vector3.FORWARD, rt.randf_range(0.5, 1.1))
+			lxf.append(Transform3D(lb.scaled_local(Vector3(w * 0.35, lh, w * 0.35)), base + tilt.y * y + lb.y * lh * 0.5))
+	_multi_far("FarTrees", trunk, bark, txf)
+	_multi_far("FarLimbs", limb, bark, lxf)
+	counts.far_trees = placed
+	counts.far_pickets = xfs.size()
+
+
+func _multi_far(name_: String, mesh: Mesh, mat: Material, xfs: Array[Transform3D]) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = name_
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	layers.Background.add_child(mmi)
 
 
 func _add(parent: Node, mesh: Mesh, mat: Material, collide: bool) -> MeshInstance3D:
@@ -1467,10 +1616,30 @@ func _real_ends() -> void:
 
 ## The duckboards: the approved plank material, a slat every SLAT on two
 ## runners, slightly irregular, the odd one missing or mud-trodden.
+var _duck_m: ShaderMaterial
+
+
+## (4 Dec pm) Less of the depth's darkening down on the trench floor and the
+## slats: the floor read a third darker than the reference's (luma 0.10 near,
+## 0.12 mid against 0.14 and 0.15), and the slats' film reflects the strip of
+## sky above the trench. Set after the build and again once the air is in
+## (WitzkriegAtmosphere.apply_depth sets every material's occlusion).
+func _occlusion() -> void:
+	if _duck_m:
+		_duck_m.set_shader_parameter("sky_occlusion", WitzkriegAtmosphere.depth_occlusion * 0.4)
+	if _mud:
+		_mud.set_shader_parameter("sky_occlusion", WitzkriegAtmosphere.depth_occlusion_mud * 0.6)
+
+
 func _real_duckboards() -> void:
 	var plank := BoxMesh.new()
 	plank.size = Vector3(0.62, 0.035, 0.12)
-	var mat: Material = WitzkriegMaterials.duckboard(plank.size) if WitzkriegMaterials.enabled else _mat("duck")
+	# (Andrew, 4 Dec pm: the wow factor) the reference's slats glint with the
+	# sky all the way down the trench; ours were damp, not soaked
+	_duck_m = WitzkriegMaterials.duckboard_graded(plank.size, "opening", {wl_coverage = 0.9, wl_clearcoat = 1.0,
+		wl_film_rough = 0.05, wl_wet_rough = 0.18, wl_pooling = 1.0, wl_dry_patches = 0.0, tint = Color(0.74, 0.67, 0.6)}) \
+		if WitzkriegMaterials.enabled else null
+	var mat: Material = _duck_m if _duck_m else _mat("duck")
 	var pts: Array[Vector2] = []
 	for p: Array in L.DUCK:
 		pts.append(Vector2(float(p[0]), float(p[1])))
@@ -1987,9 +2156,12 @@ const LOOK := {
 	haze_begin = 12.0, haze_end = 110.0, haze_max = 0.6, haze_curve = 1.3,
 	air_density = 0.012, ambient = 0.55, contrast = 1.18, saturation = 0.4, exposure = 0.95,
 	air_tint = Color(0.53, 0.545, 0.56), mist_density = 0.035,
-	zenith = Color(0.25, 0.26, 0.28), horizon = Color(0.5, 0.51, 0.52),
-	cloud_light = Color(0.66, 0.67, 0.68), cloud_dark = Color(0.1, 0.105, 0.11),
-	crisp = 0.8, cloud_contrast = 1.35, glow = 0.12,
+	# (Andrew, 4 Dec pm: the wow factor) a heavier storm: ours was flat and
+	# bright (mean 0.71, 95th percentile 0.77 against the reference's 0.62 and
+	# 0.85); darker masses and bellies, brighter breaks between, more contrast
+	zenith = Color(0.14, 0.15, 0.16), horizon = Color(0.45, 0.46, 0.47),
+	cloud_light = Color(0.8, 0.81, 0.82), cloud_dark = Color(0.065, 0.07, 0.075),
+	crisp = 0.6, cloud_contrast = 1.65, glow = 0.3, cover = 0.05, mass_dark = 0.68, cloud_gain = 2.2, sky_haze = 0.3,
 }
 
 
@@ -2014,8 +2186,12 @@ static func grade(env: Environment) -> void:
 	env.ssil_enabled = false
 	env.set_meta(&"no_ssil", true)
 	env.tonemap_exposure = LOOK.exposure
+	# (4 Dec pm) the haze and the air were laid over the sky as well, which
+	# veiled the storm (the depth haze already leaves the sky at 0.3)
+	env.fog_sky_affect = LOOK.sky_haze
+	env.volumetric_fog_sky_affect = LOOK.sky_haze
 	var sky_mat := env.sky.sky_material as ShaderMaterial
-	for k: String in ["zenith", "horizon", "cloud_light", "cloud_dark", "crisp", "cloud_contrast", "glow"]:
+	for k: String in ["zenith", "horizon", "cloud_light", "cloud_dark", "crisp", "cloud_contrast", "glow", "cover", "mass_dark", "cloud_gain"]:
 		sky_mat.set_shader_parameter(k, LOOK[k])
 	# the bright break low behind the ruin (it lies ahead, a little right)
 	sky_mat.set_shader_parameter("glow_dir", Vector3(0.24, 0.16, -0.96).normalized())
@@ -2093,6 +2269,7 @@ func atmosphere(p: Node3D) -> void:
 	fm.set_shader_parameter("density", LOOK.mist_density)
 	mist.material = fm
 	add_child(mist)
+	_occlusion()
 
 
 ## The far war in the background: smoke drifting left from behind the ruin,
