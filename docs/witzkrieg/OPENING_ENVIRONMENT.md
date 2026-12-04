@@ -1107,3 +1107,42 @@ mud lumps and dirt (he saw little); the lanterns' warm glow on the boards "way m
   subtler light is Andrew's call.
 - **Checks:** `test_witzkrieg_m1` 0 failed (headless), with a new check (clods; lanterns faint,
   F10 out and back).
+
+## 27. Review round five: the sky, the distance, the wet (4 Dec 2026)
+
+Andrew asked what next against the reference; agreed: the sky, the distance and the wet glints
+first (then a dressing round: bags, debris, near-left boards, drape).
+
+![Reference, before, now](reference/opening/review5/sky_distance_wet.jpg)
+
+- **Sky:** measured flat (std 0.088 against the reference's 0.132) though its colours were
+  already dark; the cause was the noise: five octaves vary little, so low in the sky (all the
+  reference camera sees) the cloud masses ran together into one grey. New sky uniforms, defaults
+  as before: `cloud_gain` (the noise's contrast before the masses are cut), `cover`, `mass_dark`.
+  Opening: gain 2.2, cover 0.05, mass_dark 0.68, crisp 0.6, zenith (0.14, 0.15, 0.16), horizon
+  (0.45, 0.46, 0.47), cloud_light 0.8, cloud_dark 0.07, contrast 1.65, glow 0.3; the volumetric
+  air over the sky 0.3 (`sky_haze`). A pure-Python simulation of the shader set the values
+  (renders take 15 minutes).
+- **Distance:** the background grid 6 m where seen (was 30); `_ground_scars`: humps, shell
+  holes, a torn crest, three zig-zag trench lines (`FAR_TRENCHES`) cut 1.4 m deep, faded in from
+  the near ground, left alone round the ruin; ~180 pickets along their lips; 110 more shattered
+  trees, thick toward the crest (MultiMeshes `FarPickets`, `FarTrees`, `FarLimbs`); the ground
+  in the wall mud scan, world triplanar, instead of flat grey.
+- **Wet:** duckboards an opening-only copy (`WitzkriegMaterials.duckboard_graded`): water film
+  coverage 0.9, clearcoat 1.0, film roughness 0.05, pooling 1.0, no dry patches, lighter wood
+  (0.74, 0.67, 0.6). `_occlusion()`: the slats take 40 % of the depth darkening, the trench floor
+  60 %; set after the build and again in `atmosphere()` (apply_depth resets it).
+
+| Region (luma) | Reference | Before | Now |
+|---|---|---|---|
+| Sky mean / std / 95th | 0.619 / 0.132 / 0.85 | 0.708 / 0.088 / 0.77 | 0.680 / 0.103 / 0.80 |
+| Far hill mean | 0.250 | 0.252 | 0.253 |
+| Duckboards far mean / 95th | 0.280 / 0.46 | 0.259 / 0.46 | 0.279 / 0.50 |
+| Duckboards near mean / 95th | 0.205 / 0.44 | 0.168 / 0.33 | 0.209 / 0.39 |
+| Floor near / mid | 0.140 / 0.150 | 0.110 / 0.131 | 0.117 / 0.139 |
+| Whole frame | 0.279 | 0.296 | 0.282 |
+
+- **Still different:** the sky is still about 10 % brighter and its masses patchier than the
+  reference's rolling banks; the distance has no long trench running away into the haze and its
+  trees are thinner and fewer than the reference's crest; the smoke column is blocky.
+- **Checks:** `test_witzkrieg_m1` 0 failed (headless).
