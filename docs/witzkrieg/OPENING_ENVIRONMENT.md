@@ -925,7 +925,9 @@ Andrew approved trying the exact fix from §24: a mirrored camera for the water.
   leaves out the water itself (layer 5), the rain, drips and the view model (layer 2). When
   it is on, the puddles skip the probe and screen-space reflections (no double reflection).
 - **Cost:** not measured yet. The F9 benchmark has a new step, "opening: puddle mirror off",
-  which gives it on the Mac (run it in the opening, looking at the puddles).
+  which gives it on the Mac (run it in the opening, looking at the puddles). (F9 did nothing in
+  the opening at first: it waited for the region's environment, which the opening never makes;
+  fixed in 88635da, and the test now runs the bench there.)
 - **Checks:** `test_witzkrieg_m1` 0 failed (headless), with a new check that the mirror
   renders while the puddles are in view, from the camera mirrored in the water.
 - **Limits:** one plane for all the water (the farther puddles sit up to ~2 cm higher: not
