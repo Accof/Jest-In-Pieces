@@ -106,6 +106,19 @@ static func timber(model: String) -> ShaderMaterial:
 	return m
 
 
+## The timber regraded for one scene, its own copy (the opening: the
+## reference's grey, silvered boards, not the panel's red-brown).
+static func timber_graded(model: String, tag: String, params: Dictionary) -> ShaderMaterial:
+	var key := "timber:%s:%s" % [model, tag]
+	if _mats.has(key):
+		return _mats[key]
+	var m := timber(model).duplicate() as ShaderMaterial
+	for k: String in params:
+		m.set_shader_parameter(k, params[k])
+	_register(key, m, "timber")
+	return m
+
+
 static func duckboard(mesh_size: Vector3) -> ShaderMaterial:
 	var key := "duck"
 	if _mats.has(key):

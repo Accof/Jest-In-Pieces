@@ -25,6 +25,7 @@ uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform float normal_strength = 1.0;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float darken = 1.0;
+uniform float saturation = 1.0;              // (the opening) toward grey: the reference's silvered timber
 uniform float rough_scale = 1.0;
 uniform float metal_scale = 1.0;
 // planar base (no UV textures): the wood scan along the grain
@@ -111,6 +112,7 @@ void fragment() {
 		nb = normalize(mix(NORMAL, TANGENT * nt.x + BINORMAL * nt.y + NORMAL * nt.z, normal_strength));
 	}
 	alb *= darken;
+	alb = mix(vec3(dot(alb, vec3(0.299, 0.587, 0.114))), alb, saturation);
 	alb = mix(alb, alb * inst.rgb, inst.a);
 	alb *= dk;
 	rough = clamp(rough + rd, 0.04, 1.0);

@@ -850,7 +850,7 @@ func _real_walls(wall: Array, side: float) -> void:
 	var period: float = spec.period
 	var box: AABB = info.aabb
 	var sz: float = spec.depth
-	var mat: Material = WitzkriegMaterials.timber(key) if WitzkriegMaterials.enabled else info.material
+	var mat: Material = WitzkriegMaterials.timber_graded(key, "opening", WALL_GRADE) if WitzkriegMaterials.enabled else info.material
 	for i in wall.size() - 1:
 		var a := _pt(wall, i)
 		var b := _pt(wall, i + 1)
@@ -925,6 +925,11 @@ func _real_walls(wall: Array, side: float) -> void:
 ## sagging, the courses different in each bay; leaning back with the wall
 ## (LEAN). Built beside the Tripo panels; F7 (OpeningDev) or wall_style picks.
 static var wall_style := "tripo"           ## "tripo" or "planks"
+## (Andrew, 4 Dec: "as close to the reference as possible in colour") the
+## reference's walls are near-neutral grey, weathered silver (saturation about
+## 0.03 on the right wall, 0 down the left), and lighter than ours were; both
+## walls were red-brown. The Tripo panels' timber, regraded for the opening:
+const WALL_GRADE := {saturation = 0.3, darken = 1.55}
 var _plank_m: Material
 var _post_m: Material
 
@@ -961,12 +966,13 @@ func _plank_walls(wall: Array, side: float) -> void:
 		# caked on in patches with its own texture, thickest low and on the edges
 		var mud := {mud_albedo = load("res://art/trench/polyhaven/brown_mud_03_diff_2k.png"),
 			mud_normal = load("res://art/trench/polyhaven/brown_mud_03_nor_gl_2k.png"), mud_ground_y = 0.05, mud_reach = 1.1}
-		bspec.merge({wet = 0.6, darken = 0.5, tint = Color(0.9, 0.74, 0.58), saturation = 1.25, rough_min = 0.58, rough_scale = 1.15,
+		# (4 Dec, the colour) grey and lighter: the reference's silvered boards
+		bspec.merge({wet = 0.45, darken = 0.84, tint = Color(0.95, 0.92, 0.88), saturation = 0.3, rough_min = 0.58, rough_scale = 1.15,
 			grime = 0.3, wet_edges = 0.4, instance_tint = true, mud_amount = 0.55}, true)
 		bspec.merge(mud, true)
 		_plank_m = _scan_mat(bspec)
 		var tspec: Dictionary = TrenchArt.PBR_FOR["timber"].duplicate()
-		tspec.merge({wet = 0.6, darken = 0.45, tint = Color(0.88, 0.72, 0.56), saturation = 1.2, rough_min = 0.6, rough_scale = 1.15,
+		tspec.merge({wet = 0.5, darken = 0.72, tint = Color(0.95, 0.92, 0.88), saturation = 0.3, rough_min = 0.6, rough_scale = 1.15,
 			grime = 0.3, wet_edges = 0.4, instance_tint = true, mud_amount = 0.65}, true)
 		tspec.merge(mud, true)
 		_post_m = _scan_mat(tspec)
@@ -1046,7 +1052,11 @@ func _plank_walls(wall: Array, side: float) -> void:
 				if high and r.randf() < 0.1:
 					bl *= r.randf_range(0.5, 0.8)         # broken off short at one end
 					shift = (bay + 0.12 - bl) * 0.5 * (1.0 if r.randf() < 0.5 else -1.0)
-				var tw := lb.rotated(lb.z, r.randf_range(-0.02, 0.02)).rotated(lb.x, r.randf_range(-0.04, 0.04))
+				var tw := lb.rotated(lb.z, r.randf_range(-0.02, 0.02))
+				# (4 Dec, the distance) each board's face tipped up to the sky, its
+				# foot proud of the board below: a lit face over a line of shadow,
+				# board after board, the rhythm that still reads at 20 m
+				tw = tw.rotated(lb.x.normalized(), -signf(lb.z.dot(inn)) * r.randf_range(0.04, 0.1))
 				tw = tw.rotated(lb.y, r.randf_range(-0.01, 0.01))
 				var depth := r.randf_range(0.03, 0.055)
 				var at := Vector3(mid.x, base, mid.z) + up * (y + ph * 0.5) + along * shift \
@@ -1091,13 +1101,15 @@ var _post_meshes: Array = []
 ## bleaches it silver-grey): most a little different, some bleached dry, some
 ## dark and soaked, the low ones rotting black with mud.
 func _weathering(r: RandomNumberGenerator, y: float) -> Color:
-	var k := r.randf_range(0.82, 1.12)
-	var c := Color(k, k * r.randf_range(0.95, 1.02), k * r.randf_range(0.9, 1.0), r.randf_range(0.0, 0.25))
+	# (4 Dec, the distance) wider apart, board to board, so they stay boards
+	# from afar; most silvered a little, as the reference's are
+	var k := r.randf_range(0.72, 1.22)
+	var c := Color(k, k * r.randf_range(0.96, 1.02), k * r.randf_range(0.92, 1.0), r.randf_range(0.2, 0.5))
 	var roll := r.randf()
-	if roll < 0.14:
-		c = Color(1.05, 1.03, 1.0, r.randf_range(0.5, 0.85))           # bleached, dry, silvered
-	elif roll < 0.26:
-		c = Color(0.62, 0.56, 0.5, r.randf_range(0.0, 0.1))            # soaked dark
+	if roll < 0.2:
+		c = Color(1.12, 1.1, 1.08, r.randf_range(0.65, 0.95))          # bleached, dry, silvered
+	elif roll < 0.32:
+		c = Color(0.58, 0.55, 0.52, r.randf_range(0.0, 0.15))          # soaked dark
 	if y < 0.35 and r.randf() < 0.6:
 		c = Color(c.r * 0.6, c.g * 0.58, c.b * 0.52, c.a * 0.3)        # rotting at the foot
 	return c
@@ -1106,16 +1118,29 @@ func _weathering(r: RandomNumberGenerator, y: float) -> Color:
 ## A plank that has seen a war: its top and bottom edges uneven and chewed,
 ## corners knocked off, ends split or broken ragged, the odd bite out of it,
 ## a little bowed and of uneven thickness. Unit-sized like a box (scaled per
-## board), seeded per variant.
+## board), seeded per variant. (4 Dec, the distance) its section a rectangle
+## with the corners worn round, about 1.5 cm at a board's size: the top edge
+## turns up to the sky and catches it, the bottom turns under into shadow, so
+## each board keeps its own light line from afar (flat boxes, smoothed at the
+## corners, ran together into one sheet).
 func _rough_plank(v: int) -> ArrayMesh:
 	var r := _rng_for("plank_mesh%d" % v)
-	var bm := BoxMesh.new()
-	bm.size = Vector3.ONE
-	bm.subdivide_width = 22
-	bm.subdivide_height = 2
-	bm.subdivide_depth = 1
-	var arr := bm.get_mesh_arrays()
-	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ry := 0.075                                 # the rounding, as parts of the unit
+	var rz := 0.38
+	var prof: Array[Vector2] = []                   # (y, z) around the section
+	var centres := [Vector2(0.5 - ry, 0.5 - rz), Vector2(-0.5 + ry, 0.5 - rz), Vector2(-0.5 + ry, -0.5 + rz), Vector2(0.5 - ry, -0.5 + rz)]
+	for c in 4:
+		for k in 4:
+			var ang := (float(c) + k / 3.0) * PI * 0.5
+			prof.append(centres[c] + Vector2(cos(ang) * ry, sin(ang) * rz))
+	var nx := 24
+	var np := prof.size()
+	var verts := PackedVector3Array()
+	for i in nx:
+		var x := -0.5 + float(i) / (nx - 1)
+		for p: Vector2 in prof:
+			verts.append(Vector3(x, p.x, p.y))
+	var base := verts.duplicate()
 	var ph := [r.randf() * TAU, r.randf() * TAU, r.randf() * TAU, r.randf() * TAU]
 	var bite_x := r.randf_range(-0.35, 0.35)
 	var bite := r.randf_range(0.2, 0.32) if r.randf() < 0.35 else 0.0
@@ -1125,9 +1150,9 @@ func _rough_plank(v: int) -> ArrayMesh:
 	for i in verts.size():
 		var q := verts[i]
 		var x := q.x
-		# the top and bottom edges: wavy and chewed (as a part of the board's height)
-		var top := 0.05 * sin(x * 9.0 + ph[0]) + 0.035 * sin(x * 31.0 + ph[1]) + 0.025 * absf(sin(x * 71.0 + ph[2]))
-		var bot := 0.05 * sin(x * 7.0 + ph[2]) + 0.03 * sin(x * 37.0 + ph[3])
+		# the top and bottom edges: uneven and chewed (as a part of the board's height)
+		var top := 0.035 * sin(x * 9.0 + ph[0]) + 0.03 * sin(x * 31.0 + ph[1]) + 0.03 * absf(sin(x * 71.0 + ph[2]))
+		var bot := 0.035 * sin(x * 7.0 + ph[2]) + 0.03 * sin(x * 37.0 + ph[3])
 		top = maxf(top, 0.0) + 0.01
 		bot = maxf(bot, 0.0) + 0.01
 		if bite > 0.0:
@@ -1153,8 +1178,55 @@ func _rough_plank(v: int) -> ArrayMesh:
 		q.z = q.z * (1.0 + 0.12 * sin(x * 5.0 + ph[1])) + 0.12 * sin(x * PI) * (1.0 if v % 2 == 0 else -1.0) * 0.5 \
 			+ 0.08 * sin(x * 13.0 + q.y * 3.0 + ph[3])
 		verts[i] = q
-	arr[Mesh.ARRAY_VERTEX] = verts
-	return _rebuild(arr)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# the sides smooth all round the section; the ends flat
+	st.set_smooth_group(0)
+	for i in nx - 1:
+		for j in np:
+			var a := i * np + j
+			var b := i * np + (j + 1) % np
+			var c := (i + 1) * np + j
+			var d := (i + 1) * np + (j + 1) % np
+			var mid := (base[a] + base[d]) * 0.5
+			var out := Vector3(0.0, mid.y, mid.z)
+			_plank_tri(st, verts, base, a, b, d, out)
+			_plank_tri(st, verts, base, a, d, c, out)
+	st.set_smooth_group(-1)
+	for e in 2:
+		var ring := 0 if e == 0 else (nx - 1) * np
+		var out := Vector3(-1.0 if e == 0 else 1.0, 0.0, 0.0)
+		var centre := Vector3.ZERO
+		for j in np:
+			centre += verts[ring + j]
+		centre /= np
+		for j in np:
+			_plank_tri_p(st, centre, verts[ring + j], verts[ring + (j + 1) % np], out)
+	st.generate_normals()
+	return st.commit()
+
+
+## One triangle of a plank, wound so its face looks out (judged on the
+## undeformed shape, `base`).
+func _plank_tri(st: SurfaceTool, verts: PackedVector3Array, base: PackedVector3Array, a: int, b: int, c: int, out: Vector3) -> void:
+	var n := (base[b] - base[a]).cross(base[c] - base[a])
+	if n.dot(out) > 0.0:                              # Godot's front faces wind clockwise
+		var t := b
+		b = c
+		c = t
+	st.add_vertex(verts[a])
+	st.add_vertex(verts[b])
+	st.add_vertex(verts[c])
+
+
+func _plank_tri_p(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, out: Vector3) -> void:
+	if (b - a).cross(c - a).dot(out) > 0.0:
+		var t := b
+		b = c
+		c = t
+	st.add_vertex(a)
+	st.add_vertex(b)
+	st.add_vertex(c)
 
 
 ## A post: a rough baulk, its faces uneven, its corners worn, its top split
