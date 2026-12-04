@@ -1236,3 +1236,9 @@ lack the panels' character.
 - From the 21:14 bench the Tripo walls were the cheaper (by 1.5 ms); with the planks no longer
   built their batches are gone too.
 - Frame 0.267 (reference 0.279). `test_witzkrieg_m1` 0 failed (headless).
+
+### 28.2 The lanterns settled: faint (4 Dec, 22:00)
+
+Andrew: keep them faint. The lanterns stay lit at the round-four strength (pale warm light,
+energy 0.24 / 0.34, range 2.4 m) with their glint lights drawing the path down the wet walk;
+`lanterns_lit` stays true by default. F10 remains a development-mode toggle only.
