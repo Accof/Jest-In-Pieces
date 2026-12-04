@@ -1076,3 +1076,34 @@ Close-ups: `walls_v4_closeups.jpg`.
   from the lanterns. Outside the walls, the sandbags and the leaning boards by the near left
   are still red-brown where the reference's are grey-brown.
 - **Checks:** `test_witzkrieg_m1` 0 failed (headless).
+### 26.4 The planks: shading fixed, streaks, mud and clods; the lanterns faint (4 Dec)
+
+Andrew: much better, still lacking the wow factor. More weathering streaks on the planks, more
+mud lumps and dirt (he saw little); the lanterns' warm glow on the boards "way more subtle"
+(almost tempted to remove the flames).
+
+![Before and after: right wall, by lantern 1, lanterns faint and out](reference/opening/walls_trial/planks_v5_streaks_mud_lanterns.jpg)
+
+- **A bug found on the way:** `pbr_object` built its world rotation from `MODEL_MATRIX` in
+  `fragment()`, which for a MultiMesh is the MultiMeshInstance's own transform, without the
+  instance's. Every batched plank was lit, and its world-mapped mud laid, as if unrotated: the
+  wall boards were shaded with the wrong normals (the normal debug view confirmed it) and the
+  caked mud smeared sideways across them. New uniform `vertex_basis` takes the rotation from
+  `vertex()`; on for the opening's planks, posts, earth and clods. **Off by default: the Drowned
+  Front's batched revetments have the same fault**, left as they were (Andrew's call).
+- **Streaks** (`streaks`, off by default): columns a few centimetres wide along the wall, each
+  with its own chance, start and run, soft-sided, fading as they run down, broken up by grit;
+  mostly dark, the odd pale bleached one. Planks 1.0, posts 0.8.
+- **Mud and dirt:** the caked mud now in the walls' own scan (`brown_mud_wall`; the floor's
+  scan carried footprints that read as contour lines on the boards), amount 0.85 / 0.9, up to
+  1.6 m, tone 0.68 (new `mud_tone`, default 0.62 as before); smeared dirt 0.5 (was 0.3).
+- **Clods:** 12–20 per bay (~500), lumpy flattened blobs stuck to the boards, wet and darker
+  than the dried crust, 6–20 cm, thickest at the foot, the odd one sliding down.
+- **Lanterns:** light (1.0, 0.62, 0.36) at 0.24 / 0.34 (was deep orange at 0.62 / 0.88), range
+  2.4 m (3.0), attenuation 1.8, a third of the halo in the air. **F10** (development mode) puts
+  them out, flames and light, and lights them again; render option `unlit`.
+- **Measured** (lantern 1's area, reference camera; warmth = mean red minus blue): reference
+  0.088, before 0.043, now 0.027, out 0.012. The reference is warmer there than ours now; the
+  subtler light is Andrew's call.
+- **Checks:** `test_witzkrieg_m1` 0 failed (headless), with a new check (clods; lanterns faint,
+  F10 out and back).
