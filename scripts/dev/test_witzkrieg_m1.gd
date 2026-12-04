@@ -389,6 +389,15 @@ func _run() -> void:
 	_check(started and not bench.running and bench._results.size() == WitzkriegBench.STEPS.size() and WitzkriegOpening.mirror_on,
 		"F9 in the opening: the benchmark runs through its %d steps (the puddle mirror among them) and puts everything back" % WitzkriegBench.STEPS.size())
 	bench.visible = false
+	f9.shift_pressed = true
+	wk3._unhandled_input(f9)
+	for i in 1000:
+		if not bench.running:
+			break
+		await get_tree().process_frame
+	_check(not bench.running and bench._results.size() == WitzkriegBench.QUICK.size() and WitzkriegOpening.mirror_on,
+		"Shift+F9: the quick run (baselines either side of the mirror switch), everything put back")
+	bench.visible = false
 	# the same place every time: a second build matches the first
 	var op2 := WitzkriegOpening.new()
 	add_child(op2)

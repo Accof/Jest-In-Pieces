@@ -11,6 +11,11 @@ extends CanvasLayer
 ## The report is shown on screen and written to res://.bench/ (the project
 ## folder, when run from the editor) and user://, and printed. Nothing it
 ## changes is kept: every setting is put back after each step and at the end.
+##
+## (4 Dec) Shift+F9: the quick run, before the fanless Air warms and slows
+## (a full run's later steps read slower than its baseline): the baseline,
+## the switch in question, the baseline again (the drift shows between the
+## two baselines), the switch again. In the opening: the puddle mirror.
 
 var warmup := 1.5          ## seconds after each change (pipelines compile, the fog settles)
 var measure := 3.0         ## seconds measured per step
@@ -41,6 +46,16 @@ const STEPS := [
 	["render scale 0.5", ["scale50"]],
 ]
 
+## The quick run (Shift+F9): a baseline either side of each switch.
+const QUICK := [
+	["baseline", []],
+	["opening: puddle mirror off", ["mirror"]],
+	["baseline again", []],
+	["opening: puddle mirror off again", ["mirror"]],
+	["baseline, third", []],
+]
+var steps: Array = STEPS
+
 var game: Node
 var running := false
 var _label: Label
@@ -70,12 +85,13 @@ func _ready() -> void:
 
 
 ## F9: run it, or close the report.
-func toggle() -> void:
+func toggle(quick := false) -> void:
 	if running:
 		return
 	if visible:
 		visible = false
 		return
+	steps = QUICK if quick else STEPS
 	run()
 
 
@@ -95,10 +111,10 @@ func run() -> void:
 		player.process_mode = Node.PROCESS_MODE_DISABLED     # the camera holds still
 	_snapshot()
 	_results.clear()
-	for i in STEPS.size():
-		var step: Array = STEPS[i]
-		_label.text = "BENCHMARK  %d / %d   %s\nstand still: about %d s left" % [i + 1, STEPS.size(), step[0],
-			int((STEPS.size() - i) * (warmup + measure))]
+	for i in steps.size():
+		var step: Array = steps[i]
+		_label.text = "BENCHMARK  %d / %d   %s\nstand still: about %d s left" % [i + 1, steps.size(), step[0],
+			int((steps.size() - i) * (warmup + measure))]
 		_apply(step[1])
 		await _wait(warmup)
 		_results.append(await _measure(rid, step[0]))

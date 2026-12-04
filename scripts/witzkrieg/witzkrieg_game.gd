@@ -475,7 +475,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_bench = WitzkriegBench.new()
 				_bench.game = self
 				add_child(_bench)
-			_bench.toggle()
+			_bench.toggle(event.shift_pressed)          # Shift+F9: the quick run
 			get_viewport().set_input_as_handled()
 			return
 		if state == State.PLAYING and event.keycode == KEY_ESCAPE:
