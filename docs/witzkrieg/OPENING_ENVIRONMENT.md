@@ -905,3 +905,29 @@ structure in it, the sky beyond brighter); the puddle edges are too clean.
 haze there), without the reference's cloud and post silhouettes in it; the line between the
 dark and bright parts is smooth. The exact fix would be a planar reflection (a second, mirrored
 camera at reduced resolution for the water), at a frame-time cost to measure on the Mac.
+
+## 25. The puddles' planar reflection (4 Dec 2026)
+
+Andrew approved trying the exact fix from §24: a mirrored camera for the water.
+
+![The puddles' planar reflection against the reference](reference/opening/review4/puddle_reflection_vs_reference.jpg)
+
+- **How:** a second camera (`MirrorCamera` in the `PuddleReflection` SubViewport) follows the
+  player's camera mirrored in the water's plane (the near puddle's surface;
+  `WitzkriegOpening.mirror_transform`) and renders the trench at 40 % of the screen's size.
+  The puddles and the water under the duckboards sample that image where they stand on screen
+  (flipped left to right, bent a little by the rain rings), at about two thirds of its
+  brightness, tinted warm by the silt; murky brown silt shows under it.
+- **What it shows:** the leaning left wall and its parapet dark in the water, the sky beyond
+  them pale, pickets and wire in it, the slats' undersides in the water under the duckboards.
+- **Kept cheap:** it renders only while a puddle (or the walk's water) is in view and within
+  25 m; its own air has no volumetric fog, screen-space effects, glow or omni shadows; it
+  leaves out the water itself (layer 5), the rain, drips and the view model (layer 2). When
+  it is on, the puddles skip the probe and screen-space reflections (no double reflection).
+- **Cost:** not measured yet. The F9 benchmark has a new step, "opening: puddle mirror off",
+  which gives it on the Mac (run it in the opening, looking at the puddles).
+- **Checks:** `test_witzkrieg_m1` 0 failed (headless), with a new check that the mirror
+  renders while the puddles are in view, from the camera mirrored in the water.
+- **Limits:** one plane for all the water (the farther puddles sit up to ~2 cm higher: not
+  visible); anything below the water's plane is not clipped from the mirror (only the ground's
+  underside, which is culled).
