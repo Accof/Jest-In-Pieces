@@ -1400,3 +1400,12 @@ mist.
   G−B +0.019…0.029; lights cold.
 - `test_witzkrieg_m1`: checks the climb (3.35 m at the T, the opening's walls unchanged, lower
   stretches, the land falling back, mist in the trench, no JunctionHaze). 0 failed (headless).
+- **F9, 5 Dec 15:39, on 3e38016** (Andrew, the usual spot, with some tuning settings changed and
+  not reset): baseline 31.0 ms (32 fps), window 2046 × 1021. Not a clean comparison: SSR off
+  saved 4.5 ms though the opening leaves SSR off, and the trial soft-shadow sizes 5 and 14 came
+  out *faster* than the baseline (both were 4–7 ms slower before), so the tuning had SSR on and
+  the sun's shadow blur raised. The figure that points at this round's work: volumetric fog off
+  saved 6.0 ms (0.7 before the trench mist). The mist's box covered the land and the near
+  trench, where its density is zero, and ran all seven texture reads there anyway. It now
+  skips them outside the mist (floor −0.4 m to its top, from Z 10 on), and the box is trimmed
+  to Z 10–29 and the mist's height (6cf21ff); same look. Clean re-run to do.
