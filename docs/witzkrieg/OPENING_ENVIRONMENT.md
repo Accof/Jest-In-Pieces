@@ -1277,3 +1277,37 @@ haze, high up, like the reference's hill.
   strip of the earth behind (the same flaw as the left wall's bend, sharper here); a row of the
   hill's bags reads as dashes above the far wall from the reference camera.
 - **Checks:** `test_witzkrieg_m1` 0 failed (headless).
+
+### 29.1 The T far off in the haze, a dark mid hill, the ruin far away (5 Dec)
+
+Andrew: the church is on a hill far away, as in the reference; something else lies between,
+a smaller dark hill with dead trees; the T-junction must be seen from the reference's place,
+hazy.
+
+![Reference, last round, now](reference/opening/junction/reference_view_v2.jpg)
+
+- **The trench runs on** (layout.py): from Z 9 bending gently right to a cross-trench ~21 m off
+  (near wall Z ≈ 21.4, far wall Z ≈ 24.5); the left arm runs ~6.6 m west to its blockage
+  (X −1.1); the right arm runs off east to X 28 into the haze. Duckboards follow. Projected
+  through the reference camera (draw.py) the cross-trench lies across the frame's middle-right
+  as the reference's does. `AREA` 46 × 42 m; wire on to Z 28 / 26; the blockage moved with the
+  arm (`BLOCK_END` −1.1, `BLOCK_ARM` Z 21.3–24.6).
+- **Haze over the junction:** `JunctionHaze`, an ellipsoid fog volume (44 × 9 × 22 m, density
+  0.05) over the T and its arms: the cross-trench reads half-lost while the near trench stays
+  clear.
+- **The far hill restored and the ruin far away:** RIDGE back to its first shape, its middle a
+  little nearer (crest Z ~178–190); RUIN at (55, 186) at its own scale (was 215). Far haze at
+  most 0.5 (was 0.6) so the ruin shows over the mid hill.
+- **The mid hill** (`MID_HILL`: X 8, Z 66, 46 × 20 m, 6 m high): a low rise between, its ground
+  darkened (vertex colour on the background, to 0.3), a stand of shattered trees on it (~18 %
+  of the 110), every tree now with one to four broken limbs (bare poles read as masts).
+- **Corners:** panels overlap up to 0.62 m at square corners (`_turn`); the flat strip of earth
+  at the junction's right corner still shows from the right arm (to find).
+- Frame 0.261 (reference 0.279). `test_witzkrieg_m1` 0 failed (headless).
+
+- **F9, 5 Dec 10:18** (Andrew, the usual spot): baseline **32.2 ms** (31 fps), against 30.9 ms
+  on 4 Dec 21:14 — +1.3 ms for the longer trench, the junction and the far scenery. This run was
+  on the first junction pass (commit c0138e9); the rework above reached the Mac only after it, so
+  the figure needs re-taking. Costliest switches unchanged: SSAO +2.5, sun shadows +2.5, flat
+  timber +3.1, puddle mirror +2.2. Volumetric fog now saves 1.6 ms (0.9 before), most likely the
+  junction haze volume.
