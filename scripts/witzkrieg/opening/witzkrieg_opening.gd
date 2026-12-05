@@ -23,6 +23,7 @@ const AREA := Rect2(-14.0, -12.0, 46.0, 42.0)   ## X, Z of that grid (5 Dec: lar
 const WALL_T := 0.3                      ## the boarding's thickness behind its face
 const LEAN := 0.12                       ## (Andrew, 3 Dec) the revetment leans back into the earth (rad, ~7 degrees)
 const CUT_PAD := 0.35                    ## the floor runs this far under the walls (more than STEP, so the
+const LAND_RISE := 2.45                  ## (5 Dec) the land's level behind the climbing walls (layout height)
                                          ## grid's slope up to the ground stays hidden behind the boarding)
 
 var layers := {}
@@ -125,9 +126,9 @@ func set_geometry_only(on: bool) -> void:
 ## The trench outline: the board faces pushed CUT_PAD outwards, closed at both ends.
 func _outline() -> PackedVector2Array:
 	var pts := PackedVector2Array()
-	for p: Vector2 in _offset_line(L.LEFT, -1.0, CUT_PAD):
+	for p: Vector2 in _offset_line(L.LEFT, -1.0, CUT_PAD, true):
 		pts.append(p)
-	var r := _offset_line(L.RIGHT, 1.0, CUT_PAD)
+	var r := _offset_line(L.RIGHT, 1.0, CUT_PAD, true)
 	r.reverse()
 	for p: Vector2 in r:
 		pts.append(p)
@@ -135,10 +136,23 @@ func _outline() -> PackedVector2Array:
 
 
 ## A wall's face line moved d outwards (side -1 left, +1 right), mitred at the joints.
-func _offset_line(wall: Array, side: float, d: float) -> PackedVector2Array:
+## (5 Dec) leaning: the floor's edge (lean = true) as far back as the boarding's
+## top leans, or the earth's cut stood in front of a tall wall's upper boards
+## (a flat strip of mud where the boards should be)
+func _offset_line(wall: Array, side: float, d: float, lean := false) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for i in wall.size():
-		out.append(_pt(wall, i) + _out_normal(wall, i, side) * d)
+		var dd := d
+		var n := _out_normal(wall, i, side)
+		if lean:
+			dd = maxf(d, lean_off(maxf(float(wall[i][2]), float(wall[i][3]))) + 0.12)
+			# mitred: at a square corner the averaged normal stands only 0.71 of the
+			# way out from each side (the T's corners showed the earth between)
+			var j := i if i < wall.size() - 1 else i - 1
+			var sd := (_pt(wall, j + 1) - _pt(wall, j)).normalized()
+			var ns := Vector2(-sd.y, sd.x) if side < 0.0 else Vector2(sd.y, -sd.x)
+			dd /= maxf(n.dot(ns), 0.6)
+		out.append(_pt(wall, i) + n * dd)
 	return out
 
 
@@ -180,6 +194,14 @@ func _ground_h(p: Vector2, outline: PackedVector2Array) -> float:
 				var za := L.floor_y(a.y) + float(wall[i][3])
 				var zb := L.floor_y(b.y) + float(wall[i + 1][3])
 				h = lerpf(za, zb, t)
+	# (Andrew, 5 Dec: walls climbing toward the T) where the walls stand higher
+	# than the opening's ground, the earth behind them is a bank that falls away
+	# to the land's level a few metres back, not a plateau to the grid's edge
+	if h > LAND_RISE:
+		h = LAND_RISE + (h - LAND_RISE) * (1.0 - smoothstep(1.8, 5.5, sqrt(best)))
+		# and down to the plain's level (2.0) at the grid's edge, where the plain takes over
+		var edge := minf(minf(p.x - AREA.position.x, AREA.end.x - p.x), minf(p.y - AREA.position.y, AREA.end.y - p.y))
+		h = lerpf(2.0, h, smoothstep(0.2, 3.0, edge))
 	return h + (_spoil(p) if _real else 0.0)
 
 
@@ -1090,6 +1112,8 @@ func mud_material() -> ShaderMaterial:
 	mat.set_shader_parameter("floor_depth", 0.07)
 	mat.set_shader_parameter("floor_normal_strength", 1.7)
 	mat.set_shader_parameter("wall_normal_strength", 1.0)
+	# (Andrew, 5 Dec: monotone) patches of clay, soaked dark and cold grey through the mud
+	mat.set_shader_parameter("mottle", 0.85)
 	if WitzkriegMaterials.enabled:
 		WitzkriegMaterials.ground(mat)
 	else:
@@ -1166,6 +1190,44 @@ func _tint(r: RandomNumberGenerator) -> Color:
 	return Color(1, 1, 1, 0)
 
 
+## (Andrew, 5 Dec: "monotone", not much variation, but staying in the colour
+## scheme) one panel or bag differs from the next: soaked dark, raw tan where
+## the weather has not greyed it, silvered grey, a green-grey of mould; bags
+## also bleached pale on the top course. A multiplier and its strength, as the
+## instance colour is (alb = mix(alb, alb * rgb, a)). Drawn from the piece's
+## place, not the wall's dice, so nothing else moves.
+const VARY := {
+	panel = [[0.26, Color(1, 1, 1), 0.0, 0.0], [0.22, Color(0.6, 0.53, 0.46), 0.5, 0.75],
+		[0.18, Color(1.22, 1.03, 0.8), 0.45, 0.7], [0.2, Color(1.14, 1.13, 1.14), 0.5, 0.75],
+		[0.14, Color(0.84, 0.93, 0.74), 0.4, 0.65]],
+	bag = [[0.3, Color(1, 1, 1), 0.0, 0.0], [0.22, Color(0.58, 0.52, 0.45), 0.5, 0.75],
+		[0.2, Color(1.25, 1.12, 0.92), 0.4, 0.65], [0.16, Color(0.72, 0.58, 0.42), 0.45, 0.7],
+		[0.12, Color(0.86, 0.92, 0.8), 0.4, 0.6]],
+}
+
+
+func _vary(base: Color, kind: String, at: Vector3) -> Color:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(Vector3i(roundi(at.x * 37.0), roundi(at.y * 53.0), roundi(at.z * 41.0))) ^ hash(kind)
+	var table: Array = VARY.panel if kind == "panel" else VARY.bag
+	var u := r.randf()
+	# the top course of bags dries and bleaches: pale more often
+	if kind == "bag2" and r.randf() < 0.25:
+		u = 0.56
+	var pick: Array = table[-1]
+	for e: Array in table:
+		u -= float(e[0])
+		if u < 0.0:
+			pick = e
+			break
+	var k := r.randf_range(float(pick[2]), float(pick[3]))
+	# the piece's own tint (the odd warm one, mud caking) and this one, multiplied:
+	# the shader's (1 - a) + rgb * a for each, folded into one colour at full strength
+	var own := Color(1, 1, 1).lerp(base, base.a)
+	var mine := Color(1, 1, 1).lerp(pick[1], k)
+	return Color(own.r * mine.r, own.g * mine.g, own.b * mine.b, 1.0)
+
+
 ## The timber along one wall: each segment whose boarding stands above the
 ## revetment, at the model's own proportions, the full height of its timber,
 ## cut at a post at each end (the art pass's way, WitzkriegDressing._run).
@@ -1198,6 +1260,15 @@ func _real_walls(wall: Array, side: float) -> void:
 		if length < 0.3:
 			continue
 		var inw := -((_out_normal(wall, i, side) + _out_normal(wall, i + 1, side)) * 0.5).normalized()
+		# (5 Dec: the flat strip of earth at the T's corners, found) the panels run
+		# square to inw; next to a square corner the averaged normal is skewed by
+		# up to 45 degrees, so a run drifted off its face line, back behind the
+		# earth's cut, and the cut showed where the boards should be. Square to the
+		# run itself wherever the two differ by more than a few degrees.
+		var dseg := (b - a).normalized()
+		var sn := Vector2(dseg.y, -dseg.x) if side < 0.0 else Vector2(-dseg.y, dseg.x)
+		if inw.dot(sn) < 0.995:
+			inw = sn
 		var inn := Vector3(inw.x, 0, -inw.y)
 		var base := minf(L.floor_y(a.y), L.floor_y(b.y)) - 0.08
 		var top := maxf(L.floor_y(a.y) + ta, L.floor_y(b.y) + tb)
@@ -1215,7 +1286,11 @@ func _real_walls(wall: Array, side: float) -> void:
 		pb += along * (0.12 + 0.5 * smoothstep(0.5, 1.4, _turn(wall, i + 1)))
 		var start := pa if (pb - pa).dot(bx) > 0.0 else pb
 		var run := Vector2(pb.x - pa.x, pb.z - pa.z).length()
-		var ys := h / (float(spec.top) - box.position.y)
+		# (5 Dec: the tall walls at the T) past ~2.75 m the boarding is two panels
+		# stacked, so its boards keep the opening's size instead of swelling
+		var tiers := 1 if h < 2.75 else 2
+		var th := h / float(tiers)
+		var ys := th / (float(spec.top) - box.position.y)
 		var i0 := r.randi_range(0, posts.size() - 1)
 		var ws: float = posts[i0][0]
 		var best_q := i0 + 1
@@ -1241,11 +1316,16 @@ func _real_walls(wall: Array, side: float) -> void:
 			var at := start + bx * ((j * period - ws) * xs) + off + Vector3(0, r.randf_range(-0.02, 0.015), 0)
 			# leaning back (top away from the trench), each bay a little out of
 			# true: the lean, a twist along the wall, a sag
-			var rb := bas.rotated(bas.x, -(LEAN + r.randf_range(-0.035, 0.035)))
+			var lean := LEAN + r.randf_range(-0.035, 0.035) / float(tiers)
+			var rb := bas.rotated(bas.x, -lean)
 			rb = rb.rotated(Vector3.UP, r.randf_range(-0.018, 0.018)).rotated(inn, r.randf_range(-0.012, 0.012))
-			_put("%s@%.4f,%.4f" % [key, lo, hi], WitzkriegKit.clipped(key, info.mesh, lo, hi), mat,
-				Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at), _tint(r), "Structure/Tripo")
-		counts.panels = int(counts.get("panels", 0)) + jn + 1
+			var col := _vary(_tint(r), "panel", at)
+			for t in tiers:
+				# the upper panel stands on the lower one, set back along the lean
+				var lift := Vector3(0, t * th - (0.03 if t > 0 else 0.0), 0) - inn * tan(lean) * t * th
+				_put("%s@%.4f,%.4f" % [key, lo, hi], WitzkriegKit.clipped(key, info.mesh, lo, hi), mat,
+					Transform3D(rb.scaled_local(Vector3(xs, ys, sz)), at + lift), col if t == 0 else _vary(_tint(r), "panel", at + lift), "Structure/Tripo")
+		counts.panels = int(counts.get("panels", 0)) + (jn + 1) * tiers
 
 
 # --- (Andrew, 4 Dec) the trial: boarded walls of single planks --------------------------------
@@ -1705,7 +1785,11 @@ func _joint_posts(wall: Array, side: float) -> void:
 		var p := _pt(wall, i)
 		var n := _out_normal(wall, i, side)
 		var fl := L.floor_y(p.y)
-		var h := maxf(float(wall[i][2]), float(wall[i][3]) - 0.05) + 0.12
+		# (5 Dec) as tall as the taller bay beside it: the boarding steps up at the posts
+		var h := 0.0
+		for k in [i - 1, i, i + 1]:
+			h = maxf(h, maxf(float(wall[k][2]), float(wall[k][3]) - 0.05))
+		h += 0.12
 		var r := _rng_for("joint%s%d" % ["L" if side < 0.0 else "R", i])
 		var n3 := Vector3(n.x, 0, -n.y)
 		var ax := n3.cross(Vector3.UP).normalized()
@@ -1779,6 +1863,7 @@ func _sandbags(wall: Array, side: float, tag: String) -> void:
 			var col := _tint(r)
 			if r.randf() < 0.25:
 				col = Color(0.45, 0.38, 0.3, r.randf_range(0.25, 0.5))      # caked with mud
+			col = _vary(col, "bag%d" % c, Vector3(at.x, y, at.y))
 			_put("bags_%s_%d" % [tag, int(here / 3.0)], info.mesh, bag_m,
 				Transform3D(bas.scaled_local(k), L.world(at.x, y, at.y)), col, "Parapets")
 			counts.bags = int(counts.get("bags", 0)) + 1
@@ -1801,6 +1886,12 @@ func _wall_at(wall: Array, side: float, cum: Array[float], s: float) -> Dictiona
 	var tim := lerpf(float(wall[i][2]), float(wall[i + 1][2]), t)
 	var gr := lerpf(float(wall[i][3]), float(wall[i + 1][3]), t)
 	var par := lerpf(float(wall[i][4]), float(wall[i + 1][4]), t)
+	# (5 Dec) beyond the opening the boarding steps bay by bay (each run at its
+	# higher end's height): the bags step with it
+	if a.y >= 9.0 and b.y >= 9.0:
+		tim = maxf(float(wall[i][2]), float(wall[i + 1][2]))
+		gr = maxf(float(wall[i][3]), float(wall[i + 1][3]))
+		par = maxf(float(wall[i][4]), float(wall[i + 1][4]))
 	return {p = p, n = n, d = d, fl = fl, seat = fl + maxf(tim, gr), par = fl + par}
 
 
@@ -2560,7 +2651,10 @@ const LOOK := {
 	# (5 Dec) at most half the far distance lost (was 0.6): the ruin on its far hill shows, as
 	# in the reference, over the dark mid hill
 	haze_begin = 12.0, haze_end = 110.0, haze_max = 0.5, haze_curve = 1.3,
-	air_density = 0.012, ambient = 0.74, contrast = 1.18, saturation = 0.4, exposure = 0.95,
+	# (Andrew, 5 Dec: still monotone; the haze a white screen) the even air thinner
+	# (0.012) so the trench mist's wisps carry the depth; a little more colour
+	# left in (0.4) for the boards', bags' and mud's own differences to show
+	air_density = 0.009, ambient = 0.74, contrast = 1.18, saturation = 0.48, exposure = 0.95,
 	# (5 Dec, the earth) the air a little colder (was 0.53, 0.545, 0.56): the
 	# reference's far air and sky are blue-grey against its brown near trench
 	air_tint = Color(0.51, 0.54, 0.575), mist_density = 0.035,
@@ -2592,7 +2686,7 @@ const EARTH := {
 	cool = 0.026, cool_lo = 0.38, cool_hi = 0.75,   # cold in the lights (the sky, the far air)
 	# degrees: olive turned toward red-brown, lows and mids (-12 went maroon on the bags)
 	hue = -4.0,
-	chroma = 1.15, chroma_hi = 0.85,                # colour in the lows and mids / in the lights
+	chroma = 1.1, chroma_hi = 0.85,                  # colour in the lows and mids / in the lights
 	toe = 0.02, shoulder = 0.05,                    # deeper darks, a little more top
 }
 const EARTH_N := 48
@@ -2700,7 +2794,15 @@ static func grade(env: Environment) -> void:
 var weather: WitzkriegAtmosphere
 var ambience: OpeningAmbience
 var mist: FogVolume
-const JUNCTION_HAZE := 0.05
+## (5 Dec) the mist in the trench toward and at the T (shaders/witzkrieg_trench_mist):
+## its box (layout X, Z centre and size) and the shader's settings
+const TRENCH_MIST := {
+	centre = Vector2(13.5, 18.5), box = Vector2(36.0, 21.0),
+	# (the first try's wisps, 0.16/m, were finer than the volumetric fog's cells
+	# and averaged out into an even veil: these are metres across)
+	shader = {density = 0.3, lie = 0.5, upper_k = 0.32, top = 3.0, gather = Vector2(-10.0, -19.0), wisp_scale = 0.05, sheets = 0.5},
+}
+var trench_mist: FogVolume
 
 
 ## The opening's air: the experiment's rain, drips and rain sounds from the
@@ -2769,22 +2871,27 @@ func atmosphere(p: Node3D) -> void:
 	fm.set_shader_parameter("density", LOOK.mist_density)
 	mist.material = fm
 	add_child(mist)
-	# (Andrew, 5 Dec: the T-junction seen from the reference's place, but hazy) a
-	# bank of thicker air lying over the junction and its arms, so the cross-
-	# trench reads half-lost, as the reference's does, while the near trench
-	# stays clear
-	var jh := FogVolume.new()
-	jh.name = "JunctionHaze"
-	jh.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
-	jh.size = Vector3(44.0, 9.0, 22.0)
-	jh.position = L.world(11.0, L.floor_y(23.0) + 1.5, 25.0)
-	var jm := FogMaterial.new()
-	jm.density = JUNCTION_HAZE
-	jm.albedo = (LOOK.air_tint as Color).lightened(0.08)
-	jm.height_falloff = 0.12
-	jm.edge_fade = 0.6
-	jh.material = jm
-	add_child(jh)
+	# (Andrew, 5 Dec: the T-junction seen from the reference's place, but hazy;
+	# then: the haze "just looks like a translucent white screen", not a mist)
+	# the even ellipsoid of air over the junction is gone; mist lies in the
+	# trench instead, thick at the floor, in wisps and sheets, darker where it is
+	# thickest, gathering from the bend toward the T and filling it
+	var tm := FogVolume.new()
+	tm.name = "TrenchMist"
+	tm.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
+	tm.size = Vector3(TRENCH_MIST.box.x, 4.4, TRENCH_MIST.box.y)
+	tm.position = L.world(TRENCH_MIST.centre.x, L.floor_y(20.0) + 1.6, TRENCH_MIST.centre.y)
+	var tmm := ShaderMaterial.new()
+	tmm.shader = load("res://shaders/witzkrieg_trench_mist.gdshader")
+	tmm.set_shader_parameter("noise_tex", TrenchArt.tex("noise"))
+	tmm.set_shader_parameter("floor_y", L.floor_y(20.0))
+	tmm.set_shader_parameter("tint", (LOOK.air_tint as Color).darkened(0.04))
+	tmm.set_shader_parameter("deep_tint", (LOOK.air_tint as Color).darkened(0.3))
+	for k: String in TRENCH_MIST.shader:
+		tmm.set_shader_parameter(k, TRENCH_MIST.shader[k])
+	tm.material = tmm
+	add_child(tm)
+	trench_mist = tm
 	_occlusion()
 
 

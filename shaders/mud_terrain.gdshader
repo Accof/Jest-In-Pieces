@@ -92,6 +92,12 @@ uniform float puddle_amount = 1.0;
 uniform vec3 puddle_col : source_color = vec3(0.075, 0.068, 0.058);   // dark muddy water
 // how dry the open ground away from the trenches is: rougher, a little lighter, in patches
 uniform float dry_ground = 0.6;
+// (Witzkrieg opening, 5 Dec: monotone) broad patches of colour in the mud: lighter
+// ochre clay, darker soaked ground, a cold grey wash. 0: none (every other level).
+uniform float mottle = 0.0;
+uniform vec3 mottle_clay : source_color = vec3(1.25, 1.06, 0.82);
+uniform vec3 mottle_dark : source_color = vec3(0.6, 0.55, 0.5);
+uniform vec3 mottle_cold : source_color = vec3(0.9, 0.94, 0.98);
 uniform float sky_occlusion = 1.0;   // how much the baked sky visibility (UV2.x) takes from the ambient light
 uniform float rain = 0.0;            // (Witzkrieg) rain on the standing water: 0 none (the Front), 1 steady
 // (Witzkrieg, the art pass) the reusable wetness (shaders/include/wetness.gdshaderinc):
@@ -367,6 +373,17 @@ void fragment() {
 	alb = mix(alb, f_alb, fw);
 	rough = mix(rough, f_rough, fw);
 	wn_world = normalize(mix(wn_world, f_n, fw));
+	if (mottle > 0.0) {
+		float m1 = texture(noise_tex, wpos.xz * 0.06 + vec2(0.13, 0.41) + wpos.y * 0.03).r;
+		float m2 = texture(noise_tex, wpos.xz * 0.21 + vec2(0.71, 0.29) + wpos.y * 0.08).g;
+		float clay = smoothstep(0.56, 0.74, m1 * 0.7 + m2 * 0.3);
+		float dark = smoothstep(0.58, 0.78, (1.0 - m1) * 0.6 + m2 * 0.4);
+		float cold = smoothstep(0.6, 0.82, texture(noise_tex, wpos.xz * 0.04 + vec2(0.6, 0.2)).b);
+		vec3 k = mix(vec3(1.0), mottle_clay, clay);
+		k = mix(k, mottle_dark, dark);
+		k = mix(k, mottle_cold, cold * 0.7);
+		alb *= mix(vec3(1.0), k, mottle);
+	}
 	// --- drier ground up top, away from the trenches: matte, a little lighter, in patches
 	float dry = smoothstep(1.2, 3.5, sd) * smoothstep(0.35, 0.7, nz.r) * dry_ground * (1.0 - on_floor);
 	alb *= mix(1.0, 1.12, dry);

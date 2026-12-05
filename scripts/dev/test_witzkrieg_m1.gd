@@ -382,6 +382,21 @@ func _run() -> void:
 		and lo.x > lo.y and lo.y > lo.z and hi.z > hi.x
 		and wenv.adjustment_color_correction == FrontAtmosphere.make_grade(),
 		"the earth grade: the lows brown (%.3f %.3f %.3f), the lights cold, the region's own grade untouched" % [lo.x, lo.y, lo.z])
+	# (Andrew, 5 Dec: a labyrinth at the T) the walls the opening's height by the
+	# reference camera, climbing to over 3 m at the T, with lower stretches; the
+	# land behind falls back; mist in the trench, no even veil over the junction
+	var tall := 0.0
+	var dips := 0
+	for wall: Array in [OpeningLayout.LEFT, OpeningLayout.RIGHT]:
+		for i in wall.size():
+			if float(wall[i][1]) > 21.0:
+				tall = maxf(tall, float(wall[i][3]))
+				if float(wall[i][3]) < 2.7:
+					dips += 1
+	var behind := op._ground_h(Vector2(14.0, 29.5), op._outline())
+	_check(is_equal_approx(float(OpeningLayout.LEFT[0][3]), 1.85) and tall >= 3.3 and dips >= 4
+		and behind < 2.6 and op.trench_mist != null and op.get_node_or_null(^"JunctionHaze") == null,
+		"the walls climb to %.2f m at the T, with lower stretches; the land behind at %.2f; mist in the trench" % [tall, behind])
 	# the puddles' planar reflection: on while a puddle is in view (the reference
 	# camera looks straight at them), its camera the player's mirrored in the water
 	var tools: OpeningDev = wk3._opening_tools

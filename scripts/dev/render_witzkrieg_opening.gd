@@ -41,6 +41,8 @@ func _ready() -> void:
 		# (4 Dec) the walls' trial: each style from the reference camera, at the
 		# left wall by lantern 1, and at the right wall
 		var close := {left = [0.55, 1.65, 1.2, -62.0, 6.0], right = [0.9, 1.65, 2.2, 68.0, 8.0]}
+		if "noclose" in args:
+			close = {}
 		var styles: Array = ["planks"] if "planks_only" in args else ["tripo", "planks"]
 		if not WitzkriegOpening.build_planks:
 			styles = ["tripo"]                          # (4 Dec eve) the planks no longer built
@@ -77,13 +79,23 @@ func _ready() -> void:
 		# blockage and right along the way on, and from above
 		var jv := {j_ahead = [3.4, 1.65, 13.0, 18.0, 2.0], j_left = [7.0, 1.65, 23.0, -95.0, -4.0],
 			j_right = [7.0, 1.65, 23.1, 88.0, 0.0], j_above = [3.0, 12.0, 8.0, 15.0, -40.0]}
+		if "noabove" in args:
+			jv.erase("j_above")
 		for k: String in jv:
 			var v: Array = jv[k]
 			dev.ref_cam.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(float(v[4])), -deg_to_rad(float(v[3])), 0.0), EULER_ORDER_YXZ),
 				OpeningLayout.world(float(v[0]), OpeningLayout.floor_y(float(v[2])) + float(v[1]), float(v[2])))
-			for i in 4:
+			for i in 12:                               # (5 Dec) the volumetric mist settles over a few frames
 				await get_tree().process_frame
 			await dev.capture(k)
+			if k == "j_left" and "jdebug" in args:
+				# (5 Dec) what the flat grey patch at the blocked end is: each layer hidden in turn
+				for ln: String in ["Ground", "Props", "Parapets"]:
+					(wk.opening.layers[ln] as Node3D).visible = false
+					for i in 3:
+						await get_tree().process_frame
+					await dev.capture("j_left_no%s" % ln.to_lower())
+					(wk.opening.layers[ln] as Node3D).visible = true
 		dev.ref_cam.global_transform = OpeningLayout.camera_transform()
 	if "views" in args:
 		# extra viewpoints (layout X, height above the floor, Z, yaw right, pitch up)
