@@ -31,6 +31,7 @@ const FOG_END := 140.0
 const FOG_DENSITY := 0.9           # what is left of the far trees: shapes
 
 static var _grade: ImageTexture3D
+static var grade_images: Array[Image] = []
 
 
 ## (24 Nov) The light of the crossing (FrontVariant.Light): DAY is the look
@@ -167,6 +168,7 @@ static func make_grade() -> ImageTexture3D:
 	var t := ImageTexture3D.new()
 	t.create(Image.FORMAT_RGB8, n, n, n, false, images)
 	_grade = t
+	grade_images = images     # (5 Dec) kept: the Witzkrieg opening grades over it (a GPU texture reads back empty headless)
 	return t
 
 

@@ -374,6 +374,14 @@ func _run() -> void:
 	# (4 Dec eve) all four extra puddles kept clear of the walls and props; a glint light per lantern on layer 6
 	_check(op._puds.size() == 7 and op.glints.size() == 3 and op.glints[0].light_cull_mask == WitzkriegOpening.GLINT,
 		"seven puddles (%d), a lantern glint light each, lighting layer 6 only" % op._puds.size())
+	# (Andrew, 5 Dec: ashy, grey taken over) the opening's earth grade: a dark grey turns brown
+	# (R > G > B), a light grey cold (B > R), and the region keeps the experiment's grade
+	var lo := WitzkriegOpening._earth_grade(Vector3.ONE * 0.2)
+	var hi := WitzkriegOpening._earth_grade(Vector3.ONE * 0.7)
+	_check(wk3._world_env.environment.adjustment_color_correction == WitzkriegOpening.earth_lut()
+		and lo.x > lo.y and lo.y > lo.z and hi.z > hi.x
+		and wenv.adjustment_color_correction == FrontAtmosphere.make_grade(),
+		"the earth grade: the lows brown (%.3f %.3f %.3f), the lights cold, the region's own grade untouched" % [lo.x, lo.y, lo.z])
 	# the puddles' planar reflection: on while a puddle is in view (the reference
 	# camera looks straight at them), its camera the player's mirrored in the water
 	var tools: OpeningDev = wk3._opening_tools

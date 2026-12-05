@@ -2561,7 +2561,9 @@ const LOOK := {
 	# in the reference, over the dark mid hill
 	haze_begin = 12.0, haze_end = 110.0, haze_max = 0.5, haze_curve = 1.3,
 	air_density = 0.012, ambient = 0.74, contrast = 1.18, saturation = 0.4, exposure = 0.95,
-	air_tint = Color(0.53, 0.545, 0.56), mist_density = 0.035,
+	# (5 Dec, the earth) the air a little colder (was 0.53, 0.545, 0.56): the
+	# reference's far air and sky are blue-grey against its brown near trench
+	air_tint = Color(0.51, 0.54, 0.575), mist_density = 0.035,
 	# (Andrew, 4 Dec pm: the wow factor) a heavier storm: ours was flat and
 	# bright (mean 0.71, 95th percentile 0.77 against the reference's 0.62 and
 	# 0.85); darker masses and bellies, brighter breaks between, more contrast
@@ -2574,7 +2576,95 @@ const LOOK := {
 }
 
 
+## (Andrew, 5 Dec: "monotone", "ashy", grey has taken over; a tad more warmth
+## and browns, grittier, dirtier) measured: the reference's lows and mids lean
+## red-brown (R above G above B, by ~0.015 each) and its lights cold, so the
+## near trench reads earthy against a cool sky; ours leaned olive in the lows
+## (G above R) and neutral in the lights, all one grey. The fix is a grade laid
+## over the experiment's (FrontAtmosphere.make_grade, which stays under it as
+## before): the lows' and mids' colour turned from olive toward umber and a
+## little stronger, a warm umber laid in the lows and mids, the lights cooled,
+## a deeper toe and a little more top. In display values, as Godot's colour
+## correction works (measured 5 Dec: input = the display value, the LUT read at
+## raw coordinates, no half-texel remap; texel i holds input (i + 0.5) / n).
+const EARTH := {
+	warm = 0.012, warm_b = 1.3, warm_lo = 0.02, warm_hi = 0.42,   # umber in the lows and mids (warm_b: its yellow)
+	cool = 0.026, cool_lo = 0.38, cool_hi = 0.75,   # cold in the lights (the sky, the far air)
+	# degrees: olive turned toward red-brown, lows and mids (-12 went maroon on the bags)
+	hue = -4.0,
+	chroma = 1.15, chroma_hi = 0.85,                # colour in the lows and mids / in the lights
+	toe = 0.02, shoulder = 0.05,                    # deeper darks, a little more top
+}
+const EARTH_N := 48
+static var _earth: ImageTexture3D
+
+
+## The opening's colour-correction LUT: EARTH over the experiment's grade.
+static func earth_lut() -> ImageTexture3D:
+	if _earth:
+		return _earth
+	var under := FrontAtmosphere.make_grade()
+	var src: Array[Image] = FrontAtmosphere.grade_images
+	var m := under.get_width()
+	var n := EARTH_N
+	var images: Array[Image] = []
+	for b in n:
+		var img := Image.create(n, n, false, Image.FORMAT_RGBAH)
+		for g in n:
+			for r in n:
+				var c := (Vector3(r, g, b) + Vector3.ONE * 0.5) / float(n)
+				var o := _earth_grade(_lut_read(src, m, c))
+				img.set_pixel(r, g, Color(o.x, o.y, o.z))
+		images.append(img)
+	_earth = ImageTexture3D.new()
+	_earth.create(Image.FORMAT_RGBAH, n, n, n, false, images)
+	return _earth
+
+
+## A LUT read as Godot reads it: raw coordinates, clamped, trilinear.
+static func _lut_read(src: Array[Image], m: int, c: Vector3) -> Vector3:
+	var p := (c * float(m) - Vector3.ONE * 0.5).clamp(Vector3.ZERO, Vector3.ONE * float(m - 1))
+	var i0 := Vector3i(floori(p.x), floori(p.y), floori(p.z))
+	var i1 := (i0 + Vector3i.ONE).min(Vector3i.ONE * (m - 1))
+	var f := p - Vector3(i0)
+	var out := Vector3.ZERO
+	for k in 8:
+		var ix := i1.x if k & 1 else i0.x
+		var iy := i1.y if k & 2 else i0.y
+		var iz := i1.z if k & 4 else i0.z
+		var w := (f.x if k & 1 else 1.0 - f.x) * (f.y if k & 2 else 1.0 - f.y) * (f.z if k & 4 else 1.0 - f.z)
+		var s := src[iz].get_pixel(ix, iy)
+		out += Vector3(s.r, s.g, s.b) * w
+	return out
+
+
+static func _earth_grade(c: Vector3) -> Vector3:
+	var e := EARTH
+	c = c.clamp(Vector3.ZERO, Vector3.ONE)
+	var y := c.dot(Vector3(0.2126, 0.7152, 0.0722))
+	var cb := c.z - y
+	var cr := c.x - y
+	var g := lerpf(e.chroma, e.chroma_hi, smoothstep(0.35, 0.7, y))
+	var th := deg_to_rad(e.hue) * (1.0 - smoothstep(0.35, 0.6, y))
+	var cb2 := (cb * cos(th) - cr * sin(th)) * g
+	var cr2 := (cb * sin(th) + cr * cos(th)) * g
+	var w: float = smoothstep(0.0, e.warm_lo, y) * (1.0 - smoothstep(e.warm_lo + 0.1, e.warm_hi, y)) * e.warm
+	var k: float = smoothstep(e.cool_lo, e.cool_hi, y) * e.cool
+	cr2 += w - k * 0.7
+	cb2 += -w * e.warm_b + k
+	var y2 := y
+	if y < 0.4:
+		y2 -= e.toe * sin(PI * y / 0.4)
+	else:
+		y2 += e.shoulder * sin(PI * (y - 0.4) / 0.6)
+	var r := y2 + cr2
+	var bl := y2 + cb2
+	var gr := (y2 - 0.2126 * r - 0.0722 * bl) / 0.7152
+	return Vector3(r, gr, bl).clamp(Vector3.ZERO, Vector3.ONE)
+
+
 static func grade(env: Environment) -> void:
+	env.adjustment_color_correction = earth_lut()
 	env.fog_depth_begin = LOOK.haze_begin
 	env.fog_depth_end = LOOK.haze_end
 	env.fog_density = LOOK.haze_max
