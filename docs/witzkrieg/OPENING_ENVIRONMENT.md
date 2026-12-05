@@ -1347,3 +1347,56 @@ browns; grey has taken over; it should feel grittier and dirtier, not ashy.
   0.197 (was 0.175; reference 0.214).
 - `FrontAtmosphere.grade_images` keeps the experiment grade's images (a GPU texture reads back
   empty headless). `test_witzkrieg_m1` checks the grade: 0 failed (headless).
+
+### 29.3 Into the labyrinth: the walls climb to the T; a mist, not a screen; more variation (5 Dec)
+
+Andrew: the grade is slightly better but the colour still reads monotone, with little variation
+while staying in the scheme. Coming up to the T it still feels very open: as the player nears
+it they should feel they are entering a labyrinth, oppressed by the structures round them. The
+walls should climb gradually toward the T and be higher at it, as the drowned trenches were in
+the atmosphere test. Keep the wider trench and lower walls in the opening, and have higher, more
+claustrophobic stretches as well. Like the reference, the wall should be lower in places and then
+rise again. The haze over the T and down the trenches reads as a translucent white screen, not
+mist.
+
+![Reference and now](reference/opening/junction/labyrinth_main.jpg)
+![Toward the T, the left arm, the right arm, from above](reference/opening/junction/labyrinth_views.jpg)
+
+- **The walls climb** (`layout.py`): unchanged to Z 9 (the reference's opening). From there the
+  boarding rises: left 1.70 → 1.85 m by Z 12, 2.25–2.65 m by Z 17–19, 2.9 m at the T's corner;
+  right 2.0 → 2.15 → 2.4 → 2.7 → 3.0 m. The T and its arms are 3.0–3.35 m of boarding with three
+  courses of bags on top. The cross-trench is ~2.9 m wide. Lower, slumped stretches come between
+  taller ones: left Z 14.3–16.3 at 1.70 m (seen from the reference camera), the left arm's near
+  side at 2.5 m, the cross-trench's far wall at X 9.8–11.5 (2.6 m), and the right arm at
+  X 12.6–14.9 (2.55 m).
+- **`_subdiv`** (`layout.py`) cuts every run beyond Z 9 into bays of ≤ 1.8 m. The boarding is one
+  panel set per run, at the run's higher end, so a climbing wall steps up bay by bay. The bags
+  (`_wall_at`) and the joint posts step with it.
+- **Stacked panels:** boarding over ~2.75 m is two Tripo panels, one on the other and set back
+  along the lean, so the boards stay the opening's size instead of swelling to 30 cm.
+- **The land behind** a wall taller than the opening's falls back to `LAND_RISE` (2.45) within
+  5.5 m, and to the plain's level (2.0) at the grid's edge. This avoids a plateau or a cliff.
+- **The flat strip of earth at the corners, found:** each run's panels lie square to the normal
+  averaged over its two ends. Next to a square corner that normal is skewed by up to 45°, so the
+  run drifted off its face line, back behind the earth's cut, and the cut showed in place of
+  boards (the T's right corner since 4 Dec, and the blocked end). Each run is now square to itself
+  where the two differ by more than ~6°. The floor's edge (`_outline`) also stands as far back as
+  the boarding's top leans, mitred at corners.
+- **The mist** (`shaders/witzkrieg_trench_mist.gdshader`, `TRENCH_MIST`): the even ellipsoid of
+  air over the junction (`JunctionHaze`) is gone. Mist lies in the trench instead, as a low blanket
+  on the floor (to ~0.5 m, its top rising and falling over ~0.9 m) with thinner wisps and sheets
+  up the walls. It is darker where it is thickest, and it gathers from the bend (Z 10) to the T
+  (Z 19 on). The first try's wisps (1 m) were finer than the volumetric fog's cells and averaged
+  into a veil again; they are now ~3.5 m and ~1.6 m across. The even volumetric air is thinner
+  (0.012 → 0.009).
+- **Variation within the scheme:**
+  - Each panel and bag has its own weathering (`VARY`, `_vary`): soaked dark, raw tan, silvered
+    grey, or green-grey mould. Top-course bags are pale more often. The choice is drawn from the
+    piece's place, so the wall's own dice are untouched.
+  - The mud (`mud_terrain` `mottle`, 0.85 here, 0 elsewhere) has patches of ochre clay, soaked
+    dark ground and a cold grey wash.
+  - A little more colour is left in (saturation 0.4 → 0.48, the earth grade's chroma 1.15 → 1.1).
+- **Measured:** frame luma 0.238 (reference 0.262 on the same crop); lows and mids R−G +0.020…0.028,
+  G−B +0.019…0.029; lights cold.
+- `test_witzkrieg_m1`: checks the climb (3.35 m at the T, the opening's walls unchanged, lower
+  stretches, the land falling back, mist in the trench, no JunctionHaze). 0 failed (headless).
