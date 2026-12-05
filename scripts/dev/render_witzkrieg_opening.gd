@@ -75,8 +75,8 @@ func _ready() -> void:
 	if "junction" in args:
 		# (4 Dec) the T-junction: from up the trench toward it, at it looking left to the
 		# blockage and right along the way on, and from above
-		var jv := {j_ahead = [1.6, 1.65, 6.0, 25.0, 2.0], j_left = [3.0, 1.65, 12.0, -95.0, -4.0],
-			j_right = [3.0, 1.65, 12.3, 88.0, 0.0], j_above = [2.0, 9.0, 2.0, 15.0, -38.0]}
+		var jv := {j_ahead = [3.4, 1.65, 13.0, 18.0, 2.0], j_left = [7.0, 1.65, 23.0, -95.0, -4.0],
+			j_right = [7.0, 1.65, 23.1, 88.0, 0.0], j_above = [3.0, 12.0, 8.0, 15.0, -40.0]}
 		for k: String in jv:
 			var v: Array = jv[k]
 			dev.ref_cam.global_transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(float(v[4])), -deg_to_rad(float(v[3])), 0.0), EULER_ORDER_YXZ),

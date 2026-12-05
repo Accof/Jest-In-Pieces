@@ -19,7 +19,7 @@ extends Node3D
 
 const L := preload("res://scripts/witzkrieg/opening/opening_layout.gd")
 const STEP := 0.15                       ## the ground grid near the trench (m): fine enough for the lumps
-const AREA := Rect2(-14.0, -12.0, 38.0, 38.0)   ## X, Z of that grid (4 Dec: wider, for the T-junction's right arm)
+const AREA := Rect2(-14.0, -12.0, 46.0, 42.0)   ## X, Z of that grid (5 Dec: larger, for the T-junction ~21 m off and its arms)
 const WALL_T := 0.3                      ## the boarding's thickness behind its face
 const LEAN := 0.12                       ## (Andrew, 3 Dec) the revetment leans back into the earth (rad, ~7 degrees)
 const CUT_PAD := 0.35                    ## the floor runs this far under the walls (more than STEP, so the
@@ -245,8 +245,8 @@ func _spoil(p: Vector2) -> float:
 ## (Andrew, 4 Dec: the T-junction's short left arm leads to a blockage) the
 ## arm's far end caved in: a lumpy slope of earth rising to about 1.2 m
 ## against its end, spilling 2.5 m back toward the junction.
-const BLOCK_END := -4.5                     ## the arm's blocked end (layout X)
-const BLOCK_ARM := Vector2(10.6, 13.8)      ## the arm's span in Z
+const BLOCK_END := -1.1                     ## the arm's blocked end (layout X)
+const BLOCK_ARM := Vector2(21.3, 24.6)      ## the arm's span in Z
 
 
 func _blockage_h(p: Vector2) -> float:
@@ -755,6 +755,10 @@ func _background() -> void:
 			var n := (b - a).cross(d - a).normalized()
 			if n.y < 0.0:
 				n = -n
+			if _real:
+				# the mid hill darker: churned, burnt, wet
+				var k := _mid_hill(float(xs[i]) + 3.0, float(zs[j]) + 3.0)
+				st.set_color(Color.WHITE.lerp(Color(0.3, 0.29, 0.28), smoothstep(0.1, 0.6, k)))
 			_quad(st, a, b, c2, d, n)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
@@ -799,8 +803,24 @@ func _background() -> void:
 
 ## The background's height: the ground level near the trench, rising to the
 ## ridge's crest (interpolated along X) and falling away behind it.
+## (Andrew, 5 Dec: "the church is on a hill far away like in the reference
+## image, there must be something else in between ... another small hill with
+## dead trees ... mostly dark") a low dark rise between the trench and the far
+## hill, thick with shattered trees, the old trench lines on its face.
+const MID_HILL := [8.0, 66.0, 46.0, 20.0, 6.0]   ## X, Z, half-width, half-depth, height (low: the far hill's ruin shows over it)
+
+
+func _mid_hill(x: float, z: float) -> float:
+	var m: Array = MID_HILL
+	var dx := (x - float(m[0])) / float(m[2])
+	var dz := (z - float(m[1])) / float(m[3])
+	return exp(-(dx * dx + dz * dz) * 1.4)
+
+
 func _bg_h(x: float, z: float, ridge: Array) -> float:
 	var h := _bg_base(x, z, ridge)
+	if _real:
+		h += _mid_hill(x, z) * float(MID_HILL[4]) * (1.0 + 0.15 * _noise("mid_hill", 0.05).get_noise_2d(x, z))
 	if _real:
 		h += _ground_scars(x, z, _crest(x, ridge).x)
 		# (Andrew, 4 Dec eve: the church floated) its ground levelled to the
@@ -896,6 +916,7 @@ func _far_ground() -> StandardMaterial3D:
 		_far_m.uv1_scale = Vector3.ONE / 5.0
 		_far_m.albedo_color = Color(0.9, 0.88, 0.85)
 		_far_m.roughness = 0.85
+		_far_m.vertex_color_use_as_albedo = true
 	return _far_m
 
 
@@ -965,18 +986,23 @@ func _far_scatter() -> void:
 	while placed < 110:
 		var x := rt.randf_range(-130.0, 170.0)
 		# thicker toward the crest
-		var z := lerpf(34.0, 150.0, pow(rt.randf(), 0.7))           # (4 Dec) up the hill's face to its crown
+		var z := lerpf(34.0, 230.0, pow(rt.randf(), 0.6))
+		if rt.randf() < 0.18:
+			# (5 Dec) a stand on the mid hill: a few, big
+			var m: Array = MID_HILL
+			x = float(m[0]) + rt.randf_range(-1.0, 1.0) * float(m[2]) * 0.8
+			z = float(m[1]) + rt.randf_range(-1.0, 1.0) * float(m[3]) * 0.8
 		if Vector2(x, z).distance_to(Vector2(float(ruin[0]), float(ruin[1]))) < 24.0:
 			continue
 		if absf(x - 2.0) < 10.0 and z < 60.0:
 			continue                                            # keep the near view down the trench clear
 		placed += 1
-		var h := rt.randf_range(3.5, 11.0) * (1.0 + 0.5 * smoothstep(90.0, 135.0, z))   # the crown's stand the tallest
-		var w := 0.25 + h * 0.025
+		var h := rt.randf_range(3.5, 10.0) * (1.0 + 0.15 * _mid_hill(x, z))
+		var w := (0.25 + h * 0.025) * (1.0 + 0.8 * _mid_hill(x, z))
 		var base := L.world(x, _bg_h(x, z, L.RIDGE) - 0.3, z)
 		var tilt := Basis(Vector3(rt.randf_range(-1, 1), 0, rt.randf_range(-1, 1)).normalized(), rt.randf_range(0.0, 0.12))
 		txf.append(Transform3D(tilt.scaled_local(Vector3(w, h, w)), base + tilt.y * h * 0.5))
-		for k in rt.randi_range(0, 3):
+		for k in rt.randi_range(1, 4):            # (5 Dec) every one with a broken limb or more: bare poles read as masts
 			var lh := h * rt.randf_range(0.18, 0.4)
 			var y := h * rt.randf_range(0.4, 0.85)
 			var lb := tilt * Basis(Vector3.UP, rt.randf() * TAU) * Basis(Vector3.FORWARD, rt.randf_range(0.5, 1.1))
@@ -1183,8 +1209,10 @@ func _real_walls(wall: Array, side: float) -> void:
 		var pa := L.world(a.x, base, a.y)
 		var pb := L.world(b.x, base, b.y)
 		var along := (pb - pa).normalized()
-		pa -= along * 0.12                          # overlapping at the bends: leaning, the bays would part there
-		pb += along * 0.12
+		# overlapping at the bends: leaning, the bays would part there; (5 Dec) far
+		# more at the T-junction's square corners, where the earth showed between
+		pa -= along * (0.12 + 0.5 * smoothstep(0.5, 1.4, _turn(wall, i)))
+		pb += along * (0.12 + 0.5 * smoothstep(0.5, 1.4, _turn(wall, i + 1)))
 		var start := pa if (pb - pa).dot(bx) > 0.0 else pb
 		var run := Vector2(pb.x - pa.x, pb.z - pa.z).length()
 		var ys := h / (float(spec.top) - box.position.y)
@@ -1880,7 +1908,7 @@ func _real_wire() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var smat := _stake_mat()
 	# (4 Dec: the T-junction) on along the cross-trench too
-	for run: Array in [[L.LEFT, -1.0, "L", -6.5, 18.0, WIRE_BACK], [L.RIGHT, 1.0, "R", -1.0, 17.0, WIRE_BACK + 0.35]]:
+	for run: Array in [[L.LEFT, -1.0, "L", -6.5, 28.0, WIRE_BACK], [L.RIGHT, 1.0, "R", -1.0, 26.0, WIRE_BACK + 0.35]]:
 		var line := _offset_line(run[0], float(run[1]), float(run[5]))
 		var pts: Array[Vector2] = []
 		for q: Vector2 in line:
@@ -2120,6 +2148,16 @@ static func _leaf_tex() -> ImageTexture:
 			img.set_pixel(x, y, Color(shade, shade, shade, 1.0 if inside else 0.0))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
+
+
+## The angle (radians) a wall turns through at its point K (0 at its ends).
+func _turn(wall: Array, k: int) -> float:
+	if k <= 0 or k >= wall.size() - 1:
+		return 0.0
+	var a := Vector2(float(wall[k - 1][0]), float(wall[k - 1][1]))
+	var b := Vector2(float(wall[k][0]), float(wall[k][1]))
+	var c := Vector2(float(wall[k + 1][0]), float(wall[k + 1][1]))
+	return absf((b - a).angle_to(c - b))
 
 
 ## (Andrew, 4 Dec pm: the dressing round) a box-post made a rough baulk in
@@ -2519,7 +2557,9 @@ func _process(delta: float) -> void:
 ## cloud is heavy and defined. Only the opening: the experiment's region
 ## keeps its own air.
 const LOOK := {
-	haze_begin = 12.0, haze_end = 110.0, haze_max = 0.6, haze_curve = 1.3,
+	# (5 Dec) at most half the far distance lost (was 0.6): the ruin on its far hill shows, as
+	# in the reference, over the dark mid hill
+	haze_begin = 12.0, haze_end = 110.0, haze_max = 0.5, haze_curve = 1.3,
 	air_density = 0.012, ambient = 0.74, contrast = 1.18, saturation = 0.4, exposure = 0.95,
 	air_tint = Color(0.53, 0.545, 0.56), mist_density = 0.035,
 	# (Andrew, 4 Dec pm: the wow factor) a heavier storm: ours was flat and
@@ -2570,6 +2610,7 @@ static func grade(env: Environment) -> void:
 var weather: WitzkriegAtmosphere
 var ambience: OpeningAmbience
 var mist: FogVolume
+const JUNCTION_HAZE := 0.05
 
 
 ## The opening's air: the experiment's rain, drips and rain sounds from the
@@ -2638,6 +2679,22 @@ func atmosphere(p: Node3D) -> void:
 	fm.set_shader_parameter("density", LOOK.mist_density)
 	mist.material = fm
 	add_child(mist)
+	# (Andrew, 5 Dec: the T-junction seen from the reference's place, but hazy) a
+	# bank of thicker air lying over the junction and its arms, so the cross-
+	# trench reads half-lost, as the reference's does, while the near trench
+	# stays clear
+	var jh := FogVolume.new()
+	jh.name = "JunctionHaze"
+	jh.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
+	jh.size = Vector3(44.0, 9.0, 22.0)
+	jh.position = L.world(11.0, L.floor_y(23.0) + 1.5, 25.0)
+	var jm := FogMaterial.new()
+	jm.density = JUNCTION_HAZE
+	jm.albedo = (LOOK.air_tint as Color).lightened(0.08)
+	jm.height_falloff = 0.12
+	jm.edge_fade = 0.6
+	jh.material = jm
+	add_child(jh)
 	_occlusion()
 
 
