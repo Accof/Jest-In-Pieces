@@ -1311,3 +1311,9 @@ hazy.
   the figure needs re-taking. Costliest switches unchanged: SSAO +2.5, sun shadows +2.5, flat
   timber +3.1, puddle mirror +2.2. Volumetric fog now saves 1.6 ms (0.9 before), most likely the
   junction haze volume.
+- **F9 again, 5 Dec 10:39, on 887bb83:** baseline **29.0 ms** (34 fps), but in a smaller window
+  (2012 × 1037, ~17 % fewer pixels than the 10:18 and 4 Dec runs), so not directly comparable;
+  scaled for pixels it sits roughly where the 10:18 run did (~32–34 ms). The junction haze is
+  cheap: volumetric fog off saves 0.7 ms. Draw calls up (529 at baseline, 281 before: the
+  trees, limbs and mid hill), CPU still 1.6 ms. Steps that "cost" up to 1.4 ms when switched
+  off show the noise is about ±1 ms. Next F9 at the usual window size for a clean comparison.
