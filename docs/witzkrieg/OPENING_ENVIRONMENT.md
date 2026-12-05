@@ -1317,3 +1317,33 @@ hazy.
   cheap: volumetric fog off saves 0.7 ms. Draw calls up (529 at baseline, 281 before: the
   trees, limbs and mid hill), CPU still 1.6 ms. Steps that "cost" up to 1.4 ms when switched
   off show the noise is about ±1 ms. Next F9 at the usual window size for a clean comparison.
+
+### 29.2 The earth grade: warmer browns near, colder air far (5 Dec)
+
+Andrew: very close, but the colour feels monotone, with little earthiness; a tad more warmth and
+browns; grey has taken over; it should feel grittier and dirtier, not ashy.
+
+![Reference, before, now](reference/opening/junction/earth_grade.jpg)
+
+- **Measured** (mean R−G and G−B by brightness band, reference crop against our capture): the
+  reference's lows and mids lean red-brown (R−G +0.015…0.018, G−B +0.009…0.012) and its lights
+  cold (both negative); ours leaned olive in the lows (G−B above R−G) and nearly neutral in the
+  lights. The overall saturation was already the reference's (0.14 vs 0.13): the problem was
+  the hue and the lack of warm-near / cold-far separation, not the amount of colour.
+- **`WitzkriegOpening.EARTH` / `earth_lut()`**: a 48³ colour-correction LUT for the opening only,
+  laid over the experiment's grade (`FrontAtmosphere.make_grade`, read as Godot reads it): the
+  lows' and mids' colour turned 4° from olive toward umber and raised ×1.15, a warm umber laid in
+  them (0.012), the lights cooled (0.026), a deeper toe (0.02) and a little more top (0.05). The
+  region keeps its own grade. Built at level load (~0.7 s in the container's software renderer).
+- **Godot's LUT read, measured 5 Dec** (`.bench/luttest`): input is the display value; the 3D
+  texture is read at raw coordinates with no half-texel remap, so an `i/(n−1)` identity LUT is not
+  an identity (0.11 → 0.086). The LUT is built with texel i holding input `(i + 0.5)/n`; the
+  render matches the offline preview to 0.002 on average. (The experiment's own 24³ grade is
+  built the old way; it stays as it is, and the opening's grade composes over it exactly.)
+- **Tried and dropped:** hue −12° with more warmth turned the bags and boards maroon.
+- **The air** a little colder (`air_tint` 0.51, 0.54, 0.575, was 0.53, 0.545, 0.56).
+- **Now:** lows/mids R−G +0.023…0.026, G−B +0.017…0.027 (about 1.5× the reference's warmth, as
+  asked); lights R−G −0.011…−0.022, G−B −0.012…−0.029. Frame luma 0.258 (reference 0.279), std
+  0.197 (was 0.175; reference 0.214).
+- `FrontAtmosphere.grade_images` keeps the experiment grade's images (a GPU texture reads back
+  empty headless). `test_witzkrieg_m1` checks the grade: 0 failed (headless).
