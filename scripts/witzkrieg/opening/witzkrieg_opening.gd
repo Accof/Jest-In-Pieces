@@ -2797,7 +2797,7 @@ var mist: FogVolume
 ## (5 Dec) the mist in the trench toward and at the T (shaders/witzkrieg_trench_mist):
 ## its box (layout X, Z centre and size) and the shader's settings
 const TRENCH_MIST := {
-	centre = Vector2(13.5, 18.5), box = Vector2(36.0, 21.0),
+	centre = Vector2(13.5, 19.5), box = Vector2(36.0, 19.0),     # (5 Dec, F9) Z 10-29: none nearer than Z 10 anyway
 	# (the first try's wisps, 0.16/m, were finer than the volumetric fog's cells
 	# and averaged out into an even veil: these are metres across)
 	shader = {density = 0.3, lie = 0.5, upper_k = 0.32, top = 3.0, gather = Vector2(-10.0, -19.0), wisp_scale = 0.05, sheets = 0.5},
@@ -2879,8 +2879,8 @@ func atmosphere(p: Node3D) -> void:
 	var tm := FogVolume.new()
 	tm.name = "TrenchMist"
 	tm.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
-	tm.size = Vector3(TRENCH_MIST.box.x, 4.4, TRENCH_MIST.box.y)
-	tm.position = L.world(TRENCH_MIST.centre.x, L.floor_y(20.0) + 1.6, TRENCH_MIST.centre.y)
+	tm.size = Vector3(TRENCH_MIST.box.x, 3.6, TRENCH_MIST.box.y)     # floor - 0.5 to its top (3.0) and a little over
+	tm.position = L.world(TRENCH_MIST.centre.x, L.floor_y(20.0) + 1.3, TRENCH_MIST.centre.y)
 	var tmm := ShaderMaterial.new()
 	tmm.shader = load("res://shaders/witzkrieg_trench_mist.gdshader")
 	tmm.set_shader_parameter("noise_tex", TrenchArt.tex("noise"))

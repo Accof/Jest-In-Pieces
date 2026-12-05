@@ -31,30 +31,35 @@ float n3(vec3 p) {
 void fog() {
 	vec3 p = WORLD_POSITION;
 	float above = p.y - floor_y;
-	vec3 w = vec3(wind.x, 0.0, wind.y) * TIME;
-	// two sizes of wisp, drifting at different speeds; the noise is narrow
-	// (std ~0.13), so it is stretched before it is cut into wisps
-	float big = n3((p - w) * wisp_scale);
-	float small = n3((p - w * 1.6) * wisp_scale * 2.2 + vec3(0.5, 0.2, 0.8));
-	float n = (big * 0.68 + small * 0.32 - 0.5) * 4.2 + 0.5;
-	float wisps = smoothstep(0.2, 0.85, n);
-	// a low blanket on the floor with a soft top you look down onto, its top
-	// rising and falling with the wisps, and thinner mist above it up the walls
-	// (a veil of even air is what read as a screen)
-	float lie_here = lie + (wisps - 0.5) * 0.8;
-	float blanket = 1.0 - smoothstep(lie_here, lie_here + 0.9, above);
-	float upper = upper_k * (1.0 - smoothstep(lie + 0.4, top, above));
-	float ground = smoothstep(-0.4, 0.05, above);
-	// thin sheets at wavering heights
-	float lay = texture(noise_tex, (p.xz - w.xz * 0.5) * 0.05 + vec2(0.3, 0.6)).r;
-	float sheet = 0.5 + 0.5 * sin((above + (lay - 0.5) * 3.0) * 5.5);
-	float s = mix(1.0, 0.35 + 1.1 * sheet, sheets);
+	// (5 Dec, F9) most of the box is air above the land or the near trench,
+	// where the mist is nothing: skip the seven texture reads there (fog() may not return)
 	float far = 1.0 - smoothstep(gather.y, gather.x, p.z);
-	vec3 e = min(UVW, 1.0 - UVW);
-	float edge = smoothstep(0.0, 0.08, min(e.x, e.z));
-	// the blanket rolls (its top rises and falls with the wisps); the mist above
-	// it is all wisps and sheets
-	float d = blanket * mix(0.45, 1.4, wisps) + upper * (1.0 - blanket) * 2.0 * wisps * wisps * s;
-	DENSITY = density * d * ground * far * edge;
-	ALBEDO = mix(tint, deep_tint, wisps * blanket);
+	DENSITY = 0.0;
+	if (above <= top && above >= -0.4 && far > 0.0) {
+		vec3 w = vec3(wind.x, 0.0, wind.y) * TIME;
+		// two sizes of wisp, drifting at different speeds; the noise is narrow
+		// (std ~0.13), so it is stretched before it is cut into wisps
+		float big = n3((p - w) * wisp_scale);
+		float small = n3((p - w * 1.6) * wisp_scale * 2.2 + vec3(0.5, 0.2, 0.8));
+		float n = (big * 0.68 + small * 0.32 - 0.5) * 4.2 + 0.5;
+		float wisps = smoothstep(0.2, 0.85, n);
+		// a low blanket on the floor with a soft top you look down onto, its top
+		// rising and falling with the wisps, and thinner mist above it up the walls
+		// (a veil of even air is what read as a screen)
+		float lie_here = lie + (wisps - 0.5) * 0.8;
+		float blanket = 1.0 - smoothstep(lie_here, lie_here + 0.9, above);
+		float upper = upper_k * (1.0 - smoothstep(lie + 0.4, top, above));
+		float ground = smoothstep(-0.4, 0.05, above);
+		// thin sheets at wavering heights
+		float lay = texture(noise_tex, (p.xz - w.xz * 0.5) * 0.05 + vec2(0.3, 0.6)).r;
+		float sheet = 0.5 + 0.5 * sin((above + (lay - 0.5) * 3.0) * 5.5);
+		float s = mix(1.0, 0.35 + 1.1 * sheet, sheets);
+		vec3 e = min(UVW, 1.0 - UVW);
+		float edge = smoothstep(0.0, 0.08, min(e.x, e.z));
+		// the blanket rolls (its top rises and falls with the wisps); the mist above
+		// it is all wisps and sheets
+		float d = blanket * mix(0.45, 1.4, wisps) + upper * (1.0 - blanket) * 2.0 * wisps * wisps * s;
+		DENSITY = density * d * ground * far * edge;
+		ALBEDO = mix(tint, deep_tint, wisps * blanket);
+	}
 }
